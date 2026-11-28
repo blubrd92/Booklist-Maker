@@ -2545,6 +2545,13 @@ body.has-custom-qr #generate-qr-button:disabled {
 /* --- PRINT MODE --- */
 .print-mode .page { box-shadow: none; border: none !important; outline: none; }
 .print-mode .panel { padding: 24px; border: none !important; }
+/* Put back the book panels' 3px descender buffer (see .book-panel). The
+   rule above outranks .book-panel, so without this the PDF's inside pages
+   got 24px and every block sat 3px lower than in the preview. Same
+   specificity as the rule above, so it must stay after it.
+   #back-cover-panel.all-books keeps its 27px on its own: its id outranks
+   .print-mode .panel. */
+.print-mode .book-panel { padding-bottom: 27px; }
 .print-mode .list-item-controls, .print-mode .page-divider, .print-mode .placeholder-text { display: none !important; }
 .print-mode .cover-uploader, .print-mode .custom-uploader, .print-mode .editable-field:not(#qr-code-text), .print-mode #front-cover-uploader {
   border: none !important; outline: none !important; background: transparent !important;
