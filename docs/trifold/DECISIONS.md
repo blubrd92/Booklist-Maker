@@ -1,0 +1,64 @@
+# Tri-fold decisions log
+
+Three kinds of entry, newest last within each section:
+
+- **Owner decisions** are final. They are also written into `SPEC.md`.
+- **Defaults set during planning** were proposed and not objected to. The
+  owner can overturn one at any checkpoint.
+- **Agent decisions** are calls an agent made because the spec was silent.
+  Each is reviewed at the next checkpoint.
+
+## When the spec is silent
+
+Do not stop to ask the owner. Choose, in this order:
+
+1. Whatever matches how the **bifold already behaves**.
+2. If the choice is a trade-off between two measurable things (a size
+   against a gap, a count against legibility), **measure a range of values
+   and choose from the curve**. Record the numbers, not just the pick.
+3. Otherwise the option that is **simplest to undo**.
+
+Then add an entry under "Agent decisions" with the chunk ID, what was
+decided, why, and what would change it. The runner lists new entries on the
+next checkpoint page.
+
+Never decide by yourself to: change the bifold, change saved-file formats
+beyond what `SPEC.md` describes, change Firestore rules, regenerate the
+bifold baseline, change `privacy.html` or `terms.html`, or turn on
+`CONFIG.TRIFOLD_ENABLED`. Those wait for the owner.
+
+## Owner decisions
+
+| ID | Decision | Date |
+|---|---|---|
+| O1 | Panel widths 348 / 354 / 354 px (flap and inside right 1/16 in narrower). | 2026-11-28 |
+| O2 | Title blocks behave exactly like the bifold's: even spacing, drag, 27 px bottom buffer when a title is last. | 2026-11-28 |
+| O3 | Type sizes stay at the bifold defaults (13 / 12 / 11 pt). | 2026-11-28 |
+| O4 | Descriptions wrap under the cover box: on by default for the tri-fold; also offered on the bifold, off by default there. | 2026-11-28 |
+| O5 | Covers sit in the box exactly as on the bifold: centered, fitted whole. No top alignment, no wrapping around the image. | 2026-11-28 |
+| O6 | Cover box keeps the bifold's 5:6 shape, scaled to 86 %: 95 x 114 px. | 2026-11-28 |
+| O7 | 4 titles per panel. | 2026-11-28 |
+| O8 | Title order: inside spread first (inside left, middle, right, flap, back). | 2026-11-28 |
+| O9 | The tri-fold has its own title limits: 18 / 19 / 20 (QR and logo / one / neither). Lists keep 20 slots underneath. | 2026-11-28 |
+| O10 | QR block 144 px tall; QR code 120 px on the tri-fold. | 2026-11-28 |
+| O11 | Logo box 144 px tall; each format has its own logo, routed by format. | 2026-11-28 |
+| O12 | Front cover counts 15 and 18. | 2026-11-28 |
+| O13 | All six cover layouts come to the tri-fold, adapted to its dimensions. | 2026-11-28 |
+| O14 | Agents work with five owner checkpoints: after stage 2, after stage 4, stage 5 (print), after stage 7, launch. | 2026-11-28 |
+| O15 | Work lands on `main` behind `CONFIG.TRIFOLD_ENABLED`, chunk by chunk. | 2026-11-28 |
+
+## Defaults set during planning
+
+| ID | Default | Why |
+|---|---|---|
+| P1 | 15 is the default front cover count (of 15 and 18). | Closest to today's cover size; the owner did not name a default. |
+| P2 | With no tri-fold logo, the bifold logo is fitted into the tri-fold box with a hint to upload one. | A list switched to tri-fold suddenly losing its logo would read as a bug. |
+| P3 | Branded instances: an admin console checkbox "Has a tri-fold logo" writes `brandingImagePathTrifold`. | Explicit, and avoids requesting a file that may not exist on every load. |
+| P4 | Each format remembers its own wrap setting. | Switching formats should not silently change the other format's look. |
+| P5 | The tri-fold has no extra-covers grid. | Its 15 and 18 covers come from a list of up to 20. |
+| P6 | Panel IDs: existing ones kept, `#flap-panel` and `#inside-middle-panel` added. | The PDF export, tour and image tools use the existing IDs. |
+
+## Agent decisions
+
+| ID | Chunk | Decision | Why | Reviewed |
+|---|---|---|---|---|

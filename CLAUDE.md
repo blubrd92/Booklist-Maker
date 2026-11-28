@@ -41,6 +41,8 @@ npm run sri                # re-stamp CDN integrity hashes (node builtins only)
 npm run sri -- --check     # verify committed hashes still match the CDN
 npm run stamp              # re-stamp ?v= cache-busting tokens (node builtins only)
 npm run stamp -- --check   # verify committed tokens match the files
+npm run check:bifold       # pixel-compare the bifold against tools/trifold-check/baseline/ (needs Chromium + cdnjs)
+npm run check:trifold      # run every tri-fold chunk acceptance script
 ```
 
 **Run `npm run stamp` after editing any local stylesheet or script.** The
@@ -51,6 +53,23 @@ they match. Unlike `sri`, it needs no network.
 `integrity` attribute pins the bytes, so a version bump without a re-stamp
 leaves a hash that no longer matches and the browser will refuse to load the
 resource. Both commands need network access to cdnjs.
+
+## Tri-fold format (in progress)
+
+A tri-fold format is being built by agents, chunk by chunk, behind
+`CONFIG.TRIFOLD_ENABLED` (off on booklister.org until the owner launches it).
+Everything about it lives in `docs/trifold/`: `SPEC.md` (what, all owner
+decisions), `PLAN.md` (chunks and the progress ledger), `DECISIONS.md`,
+`NOTES.md`, and `mockup.html`. Run it with `/trifold`
+(`.claude/skills/trifold/`), which drives the `trifold-implementer`,
+`trifold-verifier` and `trifold-reviewer` agents in `.claude/agents/`.
+
+**`npm run check:bifold` must stay 19/19 identical after any change to shared
+rendering code** (title blocks, panels, back cover, collage, print mode, PDF
+export), tri-fold work or not. It builds two real lists and compares screen,
+print-mode, PDF and cover images pixel for pixel. Never pass `--update`
+without the owner's approval; see `tools/trifold-check/README.md`.
+This section is folded into the rest of CLAUDE.md when the format launches.
 
 ## Architecture
 

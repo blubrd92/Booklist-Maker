@@ -1,0 +1,353 @@
+# Tri-fold build plan
+
+Run with `/trifold` (see `.claude/skills/trifold/SKILL.md`). The runner reads
+the ledger, hands the next chunk to the implementer, verifier and reviewer
+agents (`.claude/agents/`), commits it, and continues until a checkpoint.
+
+**Sources of truth**: `SPEC.md` (what to build), `DECISIONS.md` (who decided
+what, and the rule for gaps), this file (in what order, and how to prove
+it). `mockup.html` is the visual reference.
+
+## Ledger
+
+The runner keeps this table current: status is `todo`, `done`,
+`blocked: <why>`, and checkpoint rows read `waiting` or `approved <date>`.
+One short note per row, for the next session. A chunk's commit is found with
+`git log --grep "Tri-fold <id>:"`.
+
+| Chunk | Title | Status | Note |
+|---|---|---|---|
+| 1.1 | Flag and format table | todo | |
+| 1.2 | Format setting and control | todo | |
+| 1.3 | The three-panel sheet | todo | |
+| 2.1 | Twenty slots underneath | todo | |
+| 2.2 | Titles into the panels | todo | |
+| 2.3 | Reordering across panels | todo | |
+| 2.4 | Switching formats, phone check | todo | |
+| CP-A | **Checkpoint A**: titles in place | todo | |
+| 3.1 | Back panel parity | todo | |
+| 3.2 | Two logos in the tool | todo | |
+| 3.3 | Two logos on branded instances | todo | |
+| 4.1 | Title block rebuilt for wrapping | todo | |
+| 4.2 | Tri-fold block sizing | todo | |
+| 4.3 | Fit warning | todo | |
+| 4.4 | Wrapped text in the PDF | todo | |
+| CP-B | **Checkpoint B**: the new title blocks | todo | |
+| 5.1 | Print kit | todo | |
+| CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
+| 6.1 | Collage canvas per format | todo | |
+| 6.2 | Tri-fold cover counts | todo | |
+| 6.3 | Tri-fold cover header sizes | todo | |
+| 6.4 | Honeycomb and Jigsaw | todo | |
+| 7.1 | Classic and Bookshelf | todo | |
+| 7.2 | Masonry | todo | |
+| 7.3 | Staggered | todo | |
+| 7.4 | Tilted | todo | |
+| CP-D | **Checkpoint D**: covers | todo | |
+| 8.1 | Tour, phone, help text, CLAUDE.md | todo | |
+| CP-E | **Checkpoint E**: launch (owner turns the flag on) | todo | |
+
+## Rules for every chunk
+
+- **Done means**, all four, in this order:
+  1. `npm run lint` and `npm run test` pass.
+  2. `npm run stamp` has been run if any local CSS/JS changed, and
+     `npm run stamp -- --check` passes.
+  3. `npm run check:bifold` reports 19/19 identical.
+  4. `npm run check:trifold` passes: the chunk's own acceptance script plus
+     every earlier chunk's, so nothing built before breaks.
+- **Acceptance scripts**: a chunk that changes behavior adds
+  `tools/trifold-check/chunks/<id>.mjs` (for example `chunks/2.3.mjs`). It
+  imports from `../lib.mjs`, opens the app with `?trifold=1`, prints one line
+  per check (`ok   <what>` / `FAIL <what>: <why>`) and exits 1 on any FAIL.
+  Checks assert numbers from `SPEC.md`, not just "renders".
+- **Read narrowly.** `app.js` is ~12,000 lines. Read only the functions this
+  plan names (grep for `function <name>`), then follow calls outward as
+  needed. Use an Explore agent for broad searches. Do not read whole files.
+- **Notes**: anything the next chunk must know (a surprise, a trap, an
+  invariant) goes in `docs/trifold/NOTES.md`, not CLAUDE.md. CLAUDE.md is
+  updated once, in 8.1. Exception: if a chunk changes a rule CLAUDE.md
+  states (a schema, a cross-file dependency), fix that sentence in place so
+  CLAUDE.md is never wrong.
+- **Decisions** the spec doesn't cover follow `DECISIONS.md`.
+- **Trade-offs**: when a value balances two measurable things, measure a
+  range and choose from the curve; record the numbers.
+- **Branded instances** cannot be exercised end to end from the cloud
+  environment (Firebase hosts are not allowed). Drive them by setting
+  `window.LIBRARY_CONFIG` and dispatching `library-config-ready` in the
+  acceptance script, which is the event `applyLibraryConfig` listens for.
+
+## Stage 1: format switch and the three-panel sheet
+
+No owner checkpoint: automated checks decide.
+
+### 1.1 Flag and format table
+- **Goal**: everything format-specific lives in one table; nothing visible
+  changes.
+- **Read**: `config.js`; `tests/config.test.js`; `SPEC.md` sections 1, 2,
+  4-7.
+- **Do**: add `CONFIG.TRIFOLD_ENABLED: false` and `CONFIG.FORMATS` with a
+  `bifold` and a `trifold` entry holding every number from the spec: pages
+  and their panels (id, width, role), titles per panel, title order, limits
+  by number of back elements, cover box, QR code size, collage canvas
+  size, cover counts and default. Bifold values must equal what the code
+  uses today. Add `BookUtils.isTrifoldAvailable({ enabled, hostname,
+  search })` (pure: enabled, or localhost / 127.0.0.1 / `*.pages.dev` with
+  `trifold=1`). Tests for the table's invariants (each page's widths sum to
+  1056; limits are per - elements; bifold numbers match today's constants)
+  and for the helper.
+- **Traps**: don't remove or rename existing constants yet; other code uses
+  them.
+- **Accept**: unit tests; `check:bifold`. No script needed (nothing visible).
+
+### 1.2 Format setting and control
+- **Goal**: a list can be bifold or tri-fold; the choice is saved.
+- **Read**: `serializeState`, `applyState`, `init`; `TOUR_SAMPLE_STATE` in
+  tour.js; `enterTourMode` / `exitTourMode`; `MOBILE_MENU_CONTROLS` if the
+  control goes in the header.
+- **Do**: `ui.format` per spec section 8. The control appears only when
+  `isTrifoldAvailable`. Switching sets a format marker on `#preview-area`
+  (and whatever else rendering keys off) and re-renders. When the tri-fold
+  is not available, a saved `'trifold'` renders as bifold and is saved back
+  unchanged. Tour forces bifold and restores. Log the control's placement in
+  `DECISIONS.md`.
+- **Traps**: `serializeState` schema couplings (CLAUDE.md cross-file table):
+  `applyState`, `TOUR_SAMPLE_STATE`, `isDraftStateEffectivelyEmpty` (format
+  is a setting, so it does not count as content). A new `<select>` must not
+  use `.font-select`.
+- **Accept** (`chunks/1.2.mjs`): control absent without `?trifold=1`,
+  present with it; switching flips the marker; a saved `.booklist` (capture
+  the Save download) carries `ui.format` and reloads into the same format;
+  an older file without it opens as bifold.
+
+### 1.3 The three-panel sheet
+- **Goal**: tri-fold pages render as three panels at printer widths.
+- **Read**: `index.html` preview markup (`#print-page-1/2`); the `.page`,
+  `.panel`, `.page-divider` and `.print-mode` rules in styles.css; `exportPdf`.
+- **Do**: add `#flap-panel` and `#inside-middle-panel` (hidden in bifold),
+  widths and fold lines from `CONFIG.FORMATS`, padding per spec section 2
+  **including print mode**.
+- **Traps**: `[hidden]` vs `display` specificity (CLAUDE.md "Known CSS
+  Pitfalls"); `.print-mode .panel` resets padding; the bifold's
+  `.page-divider` must stay as is.
+- **Accept** (`chunks/1.3.mjs`): panel widths 348/354/354 and 354/354/348 on
+  screen and in print mode; fold lines visible in the editor, hidden in
+  print mode; a tri-fold PDF exports two pages.
+
+## Stage 2: titles into the panels
+
+### 2.1 Twenty slots underneath
+- **Goal**: every list holds 20 slots; the bifold still shows and uses 15.
+- **Read**: every `CONFIG.TOTAL_SLOTS` use (grep; about 5 in app.js, plus
+  tests); `applyState`'s slice/pad; `createBlankBook`; the star caps
+  (`starCap`, `maxStars`); `renderExtraCoversGrid`'s "from list" covers
+  13-15; Quick Add's fill-blank-slots logic; search-add.
+- **Do**: the array holds 20 (suggested: a new `CONFIG.LIST_SLOTS: 20`,
+  keeping `TOTAL_SLOTS` where it means the bifold's 15). The bifold renders
+  and counts only its first 15.
+- **Traps**: anything that walks `myBooklist` (starring, collage covers,
+  Quick Add's blank-slot search, Folio's context, the extras grid) must
+  only see the format's visible slots, or a hidden title 16 would land on
+  a bifold cover. Old files pad to 20; nothing may slice a 20-slot list to
+  15 and lose titles.
+- **Accept** (`chunks/2.1.mjs`): an old 15-slot state opens with 20 slots and
+  15 visible; a 20-row Quick Add paste on the bifold adds 13 and leaves the
+  rest in the textarea as today; starring and the collage ignore hidden
+  slots.
+
+### 2.2 Titles into the panels
+- **Goal**: tri-fold titles fill inside left, middle, right, flap, back, 4
+  per panel; limits 18 / 19 / 20.
+- **Read**: `renderBooklist`, `createListItem`, `getListItemsInOrder`,
+  `updateBackCoverVisibility`, `handleLayoutChange`, `renumberListItems`.
+- **Do**: drive placement, back-slot count and `MAX_BOOKS` from
+  `CONFIG.FORMATS`. Back panel order: titles, QR block, logo.
+- **Traps**: list order is not DOM order (the back cover precedes the inside
+  pages); `getListItemsInOrder` is the one place that knows the order.
+- **Accept** (`chunks/2.2.mjs`): 18 titles land 1-4 / 5-8 / 9-12 / 13-16 /
+  17-18 with QR and logo; 19 and 20 with one or neither; position numbers
+  match.
+
+### 2.3 Reordering across panels
+- **Goal**: drag, arrow keys, the position box and the phone sheet's Up /
+  Down work across all five tri-fold title panels.
+- **Read**: `initializeSortable`, `handleBookReorder`, `commitPosition`,
+  `createListItemControls`, `updateBookEditActions`; CLAUDE.md "Drag reorder
+  shows where a title will land" and "Testing drags headlessly".
+- **Do**: Sortable on every title panel of the current format
+  (`draggable: '.list-item'`), the controls-on-the-right rule for
+  right-hand panels, live renumbering mid-drag.
+- **Accept** (`chunks/2.3.mjs`): pointer drags across every panel boundary in
+  both directions land where the live numbers said; arrow-key moves and
+  position-box commits; undo restores; a no-op drop pushes no undo step.
+
+### 2.4 Switching formats, phone check
+- **Goal**: switching never loses a title; the tri-fold works in the phone
+  layout.
+- **Read**: the format switch from 1.2; `setMobileView`,
+  `computeFitToWidthZoom`, `openBookEditSheet`; Folio's context provider in
+  `init`.
+- **Accept** (`chunks/2.4.mjs`): 18-title tri-fold to bifold shows 13 (or 15
+  with QR and logo off), back to tri-fold shows all 18, in the same order;
+  autosave survives a reload in between; at 390 px wide the preview fits and
+  the tap-to-edit sheet moves titles with the right "N of M".
+
+### Checkpoint A: titles in place
+The runner publishes the review page (see the skill) with tri-fold
+screenshots of both pages, a full and a nearly empty list, the format
+control, and every agent decision since the start. Wait for approval.
+
+## Stage 3: back panel and two logos
+
+### 3.1 Back panel parity
+- **Do**: tri-fold back per spec section 5: titles, QR block (144 px tall,
+  120 px code) and logo box (144 px tall) spread evenly; bottom padding 24
+  when QR/logo is last, 27 when a title is.
+- **Accept** (`chunks/3.1.mjs`): measured block heights and code size; equal
+  gaps between all pieces; padding in both modes for all four QR/logo
+  combinations; nothing overflows with every description at maximum.
+
+### 3.2 Two logos in the tool
+- **Read**: `serializeState` (`brandingIsLibraryDefault`), `applyState`,
+  `_extractImages`, `_resolveImageRef`, the branding uploader wiring and its
+  Use Default button, `BookUtils.isDraftStateEffectivelyEmpty` and its tests.
+- **Do**: spec section 6 for the public tool.
+- **Traps**: the draft-empty helper is coupled to the saved schema (CLAUDE.md
+  says so explicitly); the IndexedDB image store must resolve both logos
+  after a reload; Load-file rollback must keep both.
+- **Accept** (`chunks/3.2.mjs`, plus unit tests): upload in each format shows
+  only there; switching swaps logos with no upload; the fallback shows the
+  bifold logo fitted, with the hint; save, reload and Load round-trip both;
+  delete removes only the current format's.
+
+### 3.3 Two logos on branded instances
+- **Read**: `applyLibraryConfig`; `admin/admin.js` `brandingPathFromId`,
+  `openLibraryModal`, `handleLibraryFormSubmit`; CLAUDE.md "Library doc
+  schema" row of the cross-file table.
+- **Do**: spec section 6, branded part. Add a generated
+  `assets/img/libraries/test/logo-trifold.png` (1900 x 900) for testing.
+- **Traps**: admin save is a whole-document `setDoc`; the admin console
+  shares no code with `assets/`; library-default flags for both logos.
+- **Accept** (`chunks/3.3.mjs`): with `window.LIBRARY_CONFIG` set and
+  `library-config-ready` dispatched, each format shows its logo; with no
+  `brandingImagePathTrifold`, the fallback; Use Default restores the right
+  one. Admin form: a unit-level or DOM check that the checkbox round-trips
+  the field. Note in the ledger that a real branded sign-in was not run.
+
+## Stage 4: title blocks and wrapping
+
+### 4.1 Title block rebuilt for wrapping
+- **Goal**: the description can flow under the cover box; with wrapping off
+  every pixel is as today.
+- **Read**: `createListItem`, `createListItemDetails`, the `.list-item`,
+  `.cover-uploader` and `.list-item-details` rules; `setupPlaceholderField`;
+  `handlePastePlainText`; `captureStyleGroups` (its GOTCHA comment);
+  CLAUDE.md on contenteditable placeholders and native undo.
+- **Do**: per spec section 3. The wrap setting per format in saved state,
+  defaults tri-fold on, bifold off; the control in the Description box.
+- **Traps**: the cover box is also the click and drop target for uploads
+  (`setupDragDropUpload` only answers file drags); drag handles and
+  controls are absolutely positioned against the block; the phone sheet
+  edits the same fields.
+- **Accept** (`chunks/4.1.mjs`): with wrap on, text below the box's bottom
+  edge spans the full column; with it off, `check:bifold` is identical;
+  typing, pasting, undo, drag and cover upload still work in a wrapped block.
+
+### 4.2 Tri-fold block sizing
+- **Do**: cover box 95 x 114 in the tri-fold, cover centered and fitted
+  whole; block min-height 114; text column fills the panel.
+- **Accept** (`chunks/4.2.mjs`): box size; a square, a wide and a book cover
+  each fitted and centered; gap between blocks at least 10 px with every
+  description at ~293 characters (spec measured ~15 px).
+
+### 4.3 Fit warning
+- **Do**: when a panel's contents are taller than its space, a visible,
+  non-blocking warning in the editor naming the panel (both formats;
+  hidden in print mode and the PDF).
+- **Accept** (`chunks/4.3.mjs`): an overfull fixture warns, the standard ones
+  don't; the warning never reaches the PDF.
+
+### 4.4 Wrapped text in the PDF
+- **Do**: confirm html2canvas reproduces wrapped blocks; fix if not.
+- **Accept** (`chunks/4.4.mjs`): the PDF page images of a wrapped tri-fold
+  match print-mode screenshots in text placement (compare downscaled images;
+  only antialiasing-level differences allowed).
+
+### Checkpoint B: the new title blocks
+Review page with both formats, wrap on and off, the mixed cover shapes, the
+fit warning, and agent decisions since checkpoint A.
+
+## Stage 5: first real print
+
+### 5.1 Print kit
+- **Do**: produce PDFs (an 18-title tri-fold with QR and logo; a tri-fold
+  with mixed cover shapes and the longest descriptions; the same list as a
+  bifold, for comparison) and a one-page checklist: print double-sided the
+  way the bifold is printed, fold flap-in first, then check that the folds
+  meet the panel edges, the flap closes flat, the QR code scans on two or
+  three phones including an older one, type and logo read well.
+
+### Checkpoint C: owner prints, folds, scans
+The only step no agent can do. Findings go back as new chunks (for example
+a narrower flap, which is one number in `CONFIG.FORMATS`).
+
+## Stage 6: front cover, canvas and first layouts
+
+### 6.1 Collage canvas per format
+- **Read**: `createCollageCanvas`, `renderLookCoverCanvas` (scratch canvas),
+  `generateCoverCollage`, the front cover uploader, `compressImage` callers.
+- **Do**: spec section 7 canvas and upload sizes.
+- **Accept** (`chunks/6.1.mjs`): tri-fold cover image 1913 x 4800; uploader
+  box 306 x 768; bifold covers unchanged.
+
+### 6.2 Tri-fold cover counts
+- **Read**: `getCollageCoverCount`, `setCollageCoverCount`,
+  `renderExtraCoversGrid`, the BookUtils counting functions and their tests.
+- **Do**: 15 (default) and 18; no extras grid in tri-fold; auto-starring and
+  refusal messages as on the bifold.
+- **Accept** (`chunks/6.2.mjs`): the count control shows 15/18 in tri-fold and
+  12/16/20 in bifold; too few starred covers is refused with the bifold's
+  message.
+
+### 6.3 Tri-fold cover header sizes
+- **Read**: `drawTitleBarAt`, `getCoverTitleStyles`.
+- **Do**: measure the title bar at 1913 px for the default header and for
+  long ones, across a range of sizes; pick starting sizes from the curve;
+  log the numbers in `DECISIONS.md`.
+
+### 6.4 Honeycomb and Jigsaw
+- **Read**: `planHoneycomb`, `assignHoneycombTitles`, `planJigsaw`,
+  `layoutJigsaw`, `cutJigsawSeams` and their tests; `drawLayoutHoneycomb`,
+  `drawLayoutJigsaw`.
+- **Do**: both layouts at the tri-fold canvas, 15 and 18 covers; the other
+  four layouts are unavailable in tri-fold with a short explanation (the way
+  Stretch is disabled with a hint for Masonry).
+- **Accept**: new unit tests at 1913 x 4800 for both rules (every title whole
+  at least once; repeats never touch) at every bar position and Cover Size;
+  `chunks/6.4.mjs` draws both and checks the image size; bifold covers
+  unchanged.
+
+## Stage 7: the other four layouts
+
+One chunk per layout (7.1 Classic with its Shelves option, 7.2 Masonry, 7.3
+Staggered, 7.4 Tilted, which is last because its patterns are hand-tuned per
+count). Each: geometry for 15 and 18 on the tri-fold canvas, every title bar
+position, the layout's own settings; the layout becomes available in
+tri-fold; `check:bifold` identical. Acceptance scripts draw every count and
+bar position and save the images to `tools/trifold-check/out/` for the
+checkpoint.
+
+### Checkpoint D: covers
+Review page with every layout at 15 and 18 covers and the cover header
+sizes from 6.3.
+
+## Stage 8: finish
+
+### 8.1 Tour, phone, help text, CLAUDE.md
+- Tour runs in bifold (verified); phone layout pass over a tri-fold;
+  any help text or hints that name page counts or panel names; one concise
+  CLAUDE.md section on the tri-fold (pointing here for history) and updates
+  to the cross-file dependency table; fold `NOTES.md` into it.
+
+### Checkpoint E: launch
+The owner turns on `CONFIG.TRIFOLD_ENABLED`. Not an agent's call.

@@ -1,0 +1,412 @@
+/**
+ * Shared helpers for driving the real Booklister app in Chromium.
+ *
+ * Built for the tri-fold work (docs/trifold/PLAN.md) so every chunk reuses
+ * one tested harness instead of writing throwaway Playwright scripts.
+ * check.mjs (the bifold regression check) is the first consumer; a chunk's
+ * own acceptance script can import the same helpers:
+ *
+ *   import { openApp, buildFixture, capturePages } from './lib.mjs';
+ *
+ * Like tools/og-image, nothing here is a project dependency. Chromium and
+ * Playwright come from the machine: `playwright-core` if installed,
+ * otherwise the globally installed `playwright` (the Claude Code cloud
+ * image has one, found through NODE_PATH).
+ *
+ * Callbacks passed to page.evaluate() run in the browser. The tools/ ESLint
+ * block only knows a handful of browser globals, so these callbacks reach
+ * everything else through `window.` on purpose.
+ */
+
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = resolve(TOOL_DIR, '..', '..');
+
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css', '.json': 'application/json', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain',
+};
+
+/** Serve the repo root on 127.0.0.1. Resolves to { server, origin }. */
+export function serveRepo(port = 8732) {
+  const server = createServer((req, res) => {
+    let rel = decodeURIComponent(req.url.split('?')[0]);
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = join(REPO_ROOT, rel);
+    if (!file.startsWith(REPO_ROOT) || !existsSync(file)) {
+      res.writeHead(404).end('not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  return new Promise((ok, fail) => {
+    server.once('error', fail);
+    server.listen(port, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${port}` }));
+  });
+}
+
+/** Launch Chromium. Exits with instructions if Playwright is missing. */
+export async function launchBrowser() {
+  let chromium;
+  try {
+    ({ chromium } = await import('playwright-core'));
+  } catch {
+    try {
+      ({ chromium } = createRequire(import.meta.url)('playwright'));
+    } catch {
+      console.error(
+        '\nPlaywright is not available. It is intentionally not a project\n' +
+        'dependency; install it just for this run:\n\n' +
+        '  npm install --no-save playwright-core\n' +
+        '  npx playwright install chromium\n');
+      process.exit(1);
+    }
+  }
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM
+    || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+  return chromium.launch(executablePath ? { executablePath } : {});
+}
+
+/**
+ * Open the tool in a fresh context (empty IndexedDB and localStorage, so
+ * no draft restores and Folio stays hidden). Fixed viewport so the
+ * preview's fit-to-width zoom, and therefore every screenshot, is stable.
+ */
+export async function openApp(browser, origin, { path = '/index.html', viewport = { width: 1600, height: 1200 } } = {}) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, acceptDownloads: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(origin + path);
+  // BooklistApp is a top-level const: a global name, but not a window property.
+  await page.waitForFunction(() => typeof BooklistApp !== 'undefined' && document.querySelector('#inside-left-panel .list-item'));
+  // Toasts and the preview-host chip sit over the preview and would land in
+  // element screenshots. Hiding them changes nothing on the print pages.
+  await page.addStyleTag({ content: '#notification-area, .preview-helper-chip { display: none !important; }' });
+  await page.waitForTimeout(300);
+  return { context, page, errors };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Fixtures                                                                 */
+/* ------------------------------------------------------------------------ */
+
+/** Invented titles; no real books. Authors are "Last, First" as catalogs give them. */
+export const SAMPLE_TITLES = [
+  ['The Salt Orchard', 'Etxeberria, Marisol', 'FIC ETXEBERRIA'],
+  ['Night Shift at the Lantern Hotel', 'Oduya, Kwame', 'FIC ODUYA'],
+  ['Small Weathers', 'Park-Delgado, Ines', '811.6 PARK'],
+  ["The Cartographer's Daughter", 'Abramsky, Lior', 'FIC ABRAMSKY'],
+  ['Feeding Twelve: Recipes for a Crowded Table', 'Tamayo, Rosa', '641.5 TAMAYO'],
+  ['Iron Kite', 'Malhotra, Dev', 'SF MALHOTRA'],
+  ['What the River Keeps', 'Lightfoot, Amara', 'FIC LIGHTFOOT'],
+  ['Patron Saint of Lost Keys', 'Bell, Teodoro', 'FIC BELL'],
+  ['Quiet Machines', 'Sato, Hana', '609 SATO'],
+  ['The Last Good Summer', 'Achebe-Ross, Jordan', 'FIC ACHEBE-ROSS'],
+  ['Bone Garden', 'Navarro, Celeste', 'MYS NAVARRO'],
+  ['Letters to the Next Librarian', 'Okonkwo, Mabel', '020 OKONKWO'],
+  ['Glass Tigers', 'Mehta-Collins, Arjun', 'GN MEHTA'],
+  ['A Map of Unsent Things', 'Haddad, Yusra', 'FIC HADDAD'],
+  ['Low Tide Choir', 'Whitaker, Fen', 'FIC WHITAKER'],
+  ['The Patient Garden', 'Adeyemi, Oluwaseun', '635 ADEYEMI'],
+  ['Sunday at the Laundromat', 'Ortega, Paz', 'FIC ORTEGA'],
+  ['Northbound', 'Reyes, Callum', 'FIC REYES'],
+  ['Thread and Bone', 'Rahman, Ayesha', 'FAN RAHMAN'],
+  ['The Weight of Light', 'Moreau, Ellis', 'FIC MOREAU'],
+];
+
+/**
+ * Descriptions of deliberately mixed length. Index 3 is about as long as the
+ * Magic button ever writes (~293 characters) and ends in descenders, so it
+ * exercises the bottom-padding buffer wherever it lands.
+ */
+export const SAMPLE_DESCRIPTIONS = [
+  'A widowed beekeeper inherits a failing orchard on the Basque coast, along with a feud older than the trees.',
+  'A desk clerk at a crumbling Accra hotel starts logging the strange requests of guests who check in after midnight. Each note brings him closer to the one room nobody is allowed to book.',
+  'Poems about rain on bus windows, a grandmother’s kitchen radio, and the quiet weather that lives inside a family.',
+  'A ferry pilot’s daughter finds a stranger asleep in the wheelhouse, carrying a letter for her mother and a map of a town that does not exist. Following it north means leaving everything she knows, gripping hope, judging nothing, and quietly jumping toward a joyful, giggly, puppy-happy August.',
+  'A home cook raising a blended family of ten shares the recipes, budgets, and small rituals that keep everyone fed.',
+  'On a tidally locked moon, a teenage glider pilot races the storm line that divides endless day from endless night. Winning means a seat off-world.',
+];
+
+/**
+ * Width/height of each sample cover, cycling. Mostly books (2:3), plus the
+ * shapes catalogs really hold: square (music, many audiobooks), wide
+ * picture books, DVD cases.
+ */
+export const SAMPLE_COVER_ASPECTS = [2 / 3, 2 / 3, 1, 2 / 3, 4 / 3, 2 / 3, 0.71, 2 / 3];
+
+/** Draw deterministic abstract covers in the page; returns PNG data URLs. */
+async function makeCovers(page, count) {
+  return page.evaluate(({ count, aspects }) => {
+    const rand = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const a = aspects[i % aspects.length];
+      const W = 300, H = Math.round(300 / a);
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d'); const r = rand(i * 7919 + 17);
+      const hue = Math.floor(r() * 360), hue2 = (hue + 140) % 360;
+      x.fillStyle = `hsl(${hue} 45% 32%)`; x.fillRect(0, 0, W, H);
+      x.fillStyle = `hsl(${hue2} 60% 60%)`;
+      if (i % 3 === 0) { x.beginPath(); x.arc(W / 2, H * 0.6, W * 0.3, 0, Math.PI * 2); x.fill(); }
+      else if (i % 3 === 1) { for (let k = 0; k < 6; k++) x.fillRect(0, H * 0.35 + k * H * 0.08, W, H * 0.04); }
+      else { x.beginPath(); x.moveTo(0, H * 0.9); x.lineTo(W / 2, H * 0.4); x.lineTo(W, H * 0.9); x.fill(); }
+      x.fillStyle = 'rgba(255,255,255,0.9)';
+      x.fillRect(W * 0.2, H * 0.08, W * 0.6, H * 0.05);
+      out.push(c.toDataURL('image/png'));
+    }
+    return out;
+  }, { count, aspects: SAMPLE_COVER_ASPECTS });
+}
+
+/** Upload a generated image to a file input inside `selector`. */
+async function uploadGenerated(page, inputSelector, { width, height, label }) {
+  await page.evaluate(async ({ inputSelector, width, height, label }) => {
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    const x = c.getContext('2d');
+    x.fillStyle = '#1f3a5f'; x.fillRect(0, 0, width, height);
+    x.fillStyle = '#f2c14e'; x.fillRect(height * 0.15, height * 0.15, height * 0.7, height * 0.7);
+    x.fillStyle = '#ffffff'; x.font = `bold ${Math.round(height * 0.3)}px sans-serif`;
+    x.textBaseline = 'middle'; x.fillText(label, height * 1.05, height / 2);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+    const dt = new window.DataTransfer();
+    dt.items.add(new window.File([blob], 'generated.png', { type: 'image/png' }));
+    const input = document.querySelector(inputSelector);
+    input.files = dt.files;
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  }, { inputSelector, width, height, label });
+}
+
+/**
+ * Set a form field that may sit in a sidebar tab that isn't open (Playwright
+ * won't type into hidden fields), firing the input event a keystroke would.
+ */
+export async function setFieldValue(page, selector, value) {
+  await page.evaluate(({ selector, value }) => {
+    const el = document.querySelector(selector);
+    el.value = value;
+    el.dispatchEvent(new window.Event('input', { bubbles: true }));
+    el.dispatchEvent(new window.Event('change', { bubbles: true }));
+  }, { selector, value });
+}
+
+/** List-item blocks in list order (inside left, inside right, back), as app.js orders them. */
+async function setDescriptions(page, texts) {
+  await page.evaluate(texts => {
+    const blocks = ['#inside-left-panel', '#inside-right-panel', '#back-cover-panel']
+      .flatMap(sel => Array.from(document.querySelectorAll(`${sel} > .list-item`)))
+      .filter(b => b.style.display !== 'none');
+    blocks.forEach((b, i) => {
+      const d = b.querySelector('.description-field');
+      if (!d || !b.querySelector('.title-field').innerText.trim() || b.querySelector('.title-field').innerText.includes('[')) return;
+      d.focus(); d.innerText = texts[i % texts.length];
+      d.dispatchEvent(new window.Event('input', { bubbles: true })); d.blur();
+    });
+  }, texts);
+}
+
+/**
+ * Build a list the way a librarian would: Quick Add paste (covers included),
+ * descriptions typed in, header text, QR code and branding.
+ *
+ *   titles:   how many titles to add (Quick Add auto-stars the first 12)
+ *   qr:       keep the QR code on and generate one (false switches it off)
+ *   branding: keep the logo on and upload a generated one (false: off)
+ */
+export async function buildFixture(page, { titles = 13, qr = true, branding = true } = {}) {
+  // Toggle the back-cover elements first, so the title limit is right when
+  // the paste lands.
+  for (const [id, want] of [['#toggle-qr-code', qr], ['#toggle-branding', branding]]) {
+    if (await page.isChecked(id) !== want) await page.evaluate(sel => document.querySelector(sel).click(), id);
+  }
+  const covers = await makeCovers(page, titles);
+  const tsv = SAMPLE_TITLES.slice(0, titles).map(([t, a, c], i) => [t, a, c, covers[i]].join('\t')).join('\n');
+  await page.click('#quickAddBtn');
+  await page.click('#quick-add-tab-multi');
+  await page.fill('#quick-add-multi-text', tsv);
+  await page.click('#quick-add-submit-btn');
+  await page.waitForFunction(n => {
+    const filled = Array.from(document.querySelectorAll('.list-item .title-field'))
+      .filter(f => f.innerText.trim() && !f.innerText.includes('['));
+    return filled.length >= n;
+  }, titles);
+  await setDescriptions(page, SAMPLE_DESCRIPTIONS);
+  await page.fill('#list-name-input', 'Staff Picks');
+  await setFieldValue(page, '#cover-title-input', 'Staff Picks\nWinter Reads');
+  if (qr) {
+    await page.evaluate(() => {
+      const t = document.querySelector('#qr-code-text');
+      t.focus(); t.innerText = 'Scan to find every title on this list in the catalog and place a hold.';
+      t.dispatchEvent(new window.Event('input', { bubbles: true })); t.blur();
+    });
+    await setFieldValue(page, '#qr-url-input', 'https://example.org/lists/staff-picks');
+    await page.evaluate(() => document.querySelector('#generate-qr-button').click());
+  }
+  if (branding) {
+    await uploadGenerated(page, '#branding-uploader input[type="file"]', { width: 3000, height: 900, label: 'LIBRARY' });
+    await page.waitForFunction(() => {
+      const img = document.querySelector('#branding-uploader img');
+      return img && img.src.startsWith('data:') && img.getAttribute('data-is-placeholder') !== 'true' && img.complete;
+    });
+  }
+  await settle(page);
+}
+
+/** Wait out debounced saves, cover regeneration and image decoding. */
+export async function settle(page, ms = 900) {
+  await page.waitForTimeout(ms);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images).map(i => (i.decode ? i.decode().catch(() => {}) : null)));
+  });
+}
+
+/* ------------------------------------------------------------------------ */
+/* Cover collage                                                            */
+/* ------------------------------------------------------------------------ */
+
+/** The collage variants the bifold offers: six layouts, Classic with and without shelves. */
+export const COLLAGE_VARIANTS = [
+  { name: 'classic', layout: 'classic', shelves: false },
+  { name: 'bookshelf', layout: 'classic', shelves: true },
+  { name: 'honeycomb', layout: 'honeycomb', shelves: false },
+  { name: 'jigsaw', layout: 'jigsaw', shelves: false },
+  { name: 'masonry', layout: 'masonry', shelves: false },
+  { name: 'staggered', layout: 'staggered', shelves: false },
+  { name: 'tilted', layout: 'tilted', shelves: false },
+];
+
+/** Select a layout and press Create Cover; resolves when the new cover is in place. */
+export async function createCover(page, { layout, shelves }) {
+  const before = await page.evaluate(() => document.querySelector('#front-cover-uploader img').src);
+  await page.evaluate(({ layout, shelves }) => {
+    document.querySelector(`.layout-option[data-layout="${layout}"]`).click();
+    const t = document.querySelector('#show-shelves-toggle');
+    if (t && t.checked !== shelves) t.click();
+    document.querySelector('#generate-cover-button').click();
+  }, { layout, shelves });
+  await page.waitForFunction(prev => {
+    const img = document.querySelector('#front-cover-uploader img');
+    const btn = document.querySelector('#generate-cover-button');
+    return img.src.startsWith('data:') && img.src !== prev && img.complete && !btn.disabled;
+  }, before, { timeout: 60000 });
+  await settle(page, 400);
+}
+
+/** The current front cover image, downscaled to width x height, as a PNG buffer. */
+export async function frontCoverPng(page, width = 500, height = 800) {
+  const b64 = await page.evaluate(({ width, height }) => {
+    const img = document.querySelector('#front-cover-uploader img');
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    c.getContext('2d').drawImage(img, 0, 0, width, height);
+    return c.toDataURL('image/png').split(',')[1];
+  }, { width, height });
+  return Buffer.from(b64, 'base64');
+}
+
+/* ------------------------------------------------------------------------ */
+/* Page captures                                                            */
+/* ------------------------------------------------------------------------ */
+
+const PAGE_IDS = ['print-page-1', 'print-page-2'];
+
+/** Screenshots of both print pages as the editor shows them. */
+export async function captureScreen(page) {
+  // Park the pointer off the preview: hovering a title reveals its controls,
+  // so wherever the last click left it would leak into the image.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(250);
+  const out = {};
+  for (const id of PAGE_IDS) out[id] = await (await page.$('#' + id)).screenshot();
+  return out;
+}
+
+/** Screenshots with print-mode on, the state the PDF export captures from. */
+export async function capturePrintMode(page) {
+  await page.evaluate(() => document.getElementById('preview-area').classList.add('print-mode'));
+  await settle(page, 200);
+  const out = await captureScreen(page);
+  await page.evaluate(() => document.getElementById('preview-area').classList.remove('print-mode'));
+  return out;
+}
+
+/**
+ * Run the real Generate PDF button and keep the page images html2canvas
+ * produced (600 DPI), downscaled by `shrink`. Also returns the PDF's size.
+ */
+export async function capturePdf(page, { shrink = 4 } = {}) {
+  await page.hover('#export-pdf-button');
+  await page.waitForFunction(() => window.html2canvas && window.jspdf, null, { timeout: 60000 });
+  await page.evaluate(shrink => {
+    if (window.__trifoldWrapped) { window.__trifoldCaps = {}; return; }
+    const orig = window.html2canvas;
+    window.__trifoldCaps = {};
+    window.html2canvas = async (el, opts) => {
+      const c = await orig(el, opts);
+      const s = document.createElement('canvas');
+      s.width = Math.round(c.width / shrink); s.height = Math.round(c.height / shrink);
+      s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+      window.__trifoldCaps[el.id] = s.toDataURL('image/png').split(',')[1];
+      return c;
+    };
+    window.__trifoldWrapped = true;
+  }, shrink);
+  const download = page.waitForEvent('download', { timeout: 180000 });
+  await page.click('#export-pdf-button');
+  const d = await download;
+  const pdfPath = await d.path();
+  const pdfBytes = pdfPath ? readFileSync(pdfPath) : Buffer.alloc(0);
+  const caps = await page.evaluate(() => window.__trifoldCaps);
+  const out = {};
+  for (const id of PAGE_IDS) {
+    if (!caps[id]) throw new Error(`PDF export did not capture #${id}`);
+    out[id] = Buffer.from(caps[id], 'base64');
+  }
+  return { pages: out, pdfBytes };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Pixel comparison                                                         */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Compare two PNG buffers pixel by pixel in the browser. Returns
+ * { same, width, height, diffPixels, maxDelta, diffPng } where diffPng marks
+ * every differing pixel red over a faded copy of the expected image.
+ */
+export async function comparePng(page, expected, actual) {
+  const r = await page.evaluate(async ({ a, b }) => {
+    const load = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+    const [ia, ib] = await Promise.all([load('data:image/png;base64,' + a), load('data:image/png;base64,' + b)]);
+    if (ia.width !== ib.width || ia.height !== ib.height) {
+      return { same: false, width: ib.width, height: ib.height, sizeMismatch: `${ia.width}x${ia.height} expected, ${ib.width}x${ib.height} got`, diffPixels: -1, maxDelta: 255 };
+    }
+    const w = ia.width, h = ia.height;
+    const ca = document.createElement('canvas'); ca.width = w; ca.height = h;
+    const cb = document.createElement('canvas'); cb.width = w; cb.height = h;
+    const xa = ca.getContext('2d'); xa.drawImage(ia, 0, 0);
+    const xb = cb.getContext('2d'); xb.drawImage(ib, 0, 0);
+    const da = xa.getImageData(0, 0, w, h).data, db = xb.getImageData(0, 0, w, h).data;
+    const diff = xa.createImageData(w, h); const dd = diff.data;
+    let n = 0, max = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]), Math.abs(da[i + 3] - db[i + 3]));
+      if (d > 0) { n++; if (d > max) max = d; dd[i] = 255; dd[i + 1] = 0; dd[i + 2] = 0; dd[i + 3] = 255; }
+      else { dd[i] = 255 - (255 - da[i]) * 0.25; dd[i + 1] = 255 - (255 - da[i + 1]) * 0.25; dd[i + 2] = 255 - (255 - da[i + 2]) * 0.25; dd[i + 3] = 255; }
+    }
+    let diffPng = null;
+    if (n) { xa.putImageData(diff, 0, 0); diffPng = ca.toDataURL('image/png').split(',')[1]; }
+    return { same: n === 0, width: w, height: h, diffPixels: n, maxDelta: max, diffPng };
+  }, { a: expected.toString('base64'), b: actual.toString('base64') });
+  if (r.diffPng) r.diffPng = Buffer.from(r.diffPng, 'base64');
+  return r;
+}

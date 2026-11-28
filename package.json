@@ -11,7 +11,9 @@
     "build:og": "node tools/og-image/build.mjs",
     "build:store": "node tools/store-images/build.mjs",
     "sri": "node tools/sri/add-sri.mjs",
-    "stamp": "node tools/asset-version/stamp.mjs"
+    "stamp": "node tools/asset-version/stamp.mjs",
+    "check:bifold": "node tools/trifold-check/check.mjs",
+    "check:trifold": "node tools/trifold-check/run-chunks.mjs"
   },
   "keywords": [],
   "author": "",

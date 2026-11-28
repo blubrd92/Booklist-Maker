@@ -1,0 +1,25 @@
+{
+  "captures": {
+    "full13-screen-p1": true,
+    "full13-screen-p2": true,
+    "full13-print-p1": true,
+    "full13-print-p2": true,
+    "full13-pdf-p1": true,
+    "full13-pdf-p2": true,
+    "full13-cover-classic": true,
+    "full13-cover-bookshelf": true,
+    "full13-cover-honeycomb": true,
+    "full13-cover-jigsaw": true,
+    "full13-cover-masonry": true,
+    "full13-cover-staggered": true,
+    "full13-cover-tilted": true,
+    "allbooks15-screen-p1": true,
+    "allbooks15-screen-p2": true,
+    "allbooks15-print-p1": true,
+    "allbooks15-print-p2": true,
+    "allbooks15-pdf-p1": true,
+    "allbooks15-pdf-p2": true
+  },
+  "chromium": "158.0.8127.36",
+  "note": "Drawn by tools/trifold-check/check.mjs --update. Do not edit by hand."
+}

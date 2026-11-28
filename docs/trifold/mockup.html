@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- Tri-fold planning mockup (docs/trifold/). The visual reference for SPEC.md;
+     not part of the site and not linked from it. Invented titles, abstract covers. -->
+<title>Booklister Tri-fold Proof</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!-- Carlito is metric-compatible with Calibri, Booklister's default author and
+     description face. Its own link so a failed request can't take the UI fonts down. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap">
+<style>
+/* Layout: a printer's proof. UI chrome around two true-scale letter sheets,
+   with non-repro-blue fold guides and red overflow flags on the paper. */
+:root {
+  --bg: #eceff6;
+  --surface: #ffffff;
+  --fg: #1c2132;
+  --muted: #5a6176;
+  --line: #d3d8e4;
+  --accent: #4a59b3;
+  --accent-soft: #e3e7f8;
+  --ok: #2c7d52;
+  --warn: #c22c43;
+  --font-display: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  /* Paper never changes with the theme: it is white stock in both. */
+  --paper: #ffffff;
+  --ink: #1f1f1f;
+  --ink-soft: #383838;
+  --guide: #2b9ed6;
+  --flag: #d3243d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141722; --surface: #1d2130; --fg: #e5e8f1; --muted: #9ba2b7;
+    --line: #333a4e; --accent: #93a0f2; --accent-soft: #2a3150;
+    --ok: #5cc58b; --warn: #ff6f82; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141722; --surface: #1d2130; --fg: #e5e8f1; --muted: #9ba2b7;
+  --line: #333a4e; --accent: #93a0f2; --accent-soft: #2a3150;
+  --ok: #5cc58b; --warn: #ff6f82; color-scheme: dark;
+}
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.35rem; font-weight: 700; }
+h3 { font-size: 1.02rem; font-weight: 700; }
+p { margin: 0; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.intro { display: grid; gap: 10px; max-width: 70ch; }
+.lede { color: var(--muted); font-size: 1.02rem; }
+.section-head { display: grid; gap: 6px; max-width: 72ch; margin-bottom: 16px; }
+.section-head p { color: var(--muted); }
+
+/* Controls */
+.controls {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: flex-end;
+}
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+legend, .ctl-label { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0; margin-bottom: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 7px 12px; font-size: 0.88rem; cursor: pointer; border-right: 1px solid var(--line); background: var(--surface); color: var(--fg); user-select: none; }
+.seg label:last-of-type { border-right: 0; }
+.seg input:checked + label { background: var(--accent); color: var(--surface); font-weight: 600; }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -3px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; padding: 7px 0; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* Summary */
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: -26px; }
+.stat { background: var(--surface); padding: 12px 14px; display: grid; gap: 2px; align-content: start; }
+.stat dt { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.stat dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .sub { font-weight: 400; color: var(--muted); font-size: 0.82rem; }
+.stat.is-ok dd:first-of-type { color: var(--ok); }
+.stat.is-warn dd:first-of-type { color: var(--warn); }
+
+/* Sheets */
+.sheet-frame { width: 100%; overflow: hidden; position: relative; }
+.sheet-wrap { width: 1056px; transform-origin: 0 0; }
+.ruler { display: flex; height: 40px; align-items: flex-end; padding-bottom: 6px; box-sizing: border-box; }
+.rcell { display: grid; justify-items: center; gap: 1px; font-family: var(--font-mono); text-align: center; }
+.rlabel { font-size: 13px; color: var(--fg); font-weight: 500; }
+.rmeas { font-size: 11.5px; color: var(--guide); }
+.rflag { font-size: 11.5px; color: var(--flag); font-weight: 500; }
+.sheet {
+  width: 1056px; height: 816px; background: var(--paper); position: relative; display: flex;
+  box-shadow: 0 1px 2px rgba(20,25,45,.12), 0 10px 34px rgba(20,25,45,.14); border-radius: 2px;
+  color: var(--ink);
+}
+.fold { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--guide); opacity: .8; pointer-events: none; }
+.no-guides .fold, .no-guides .badge { display: none; }
+
+.panel { height: 816px; box-sizing: border-box; padding: 24px 24px 27px; position: relative; flex-shrink: 0; }
+.panel.over { box-shadow: inset 0 0 0 2px var(--flag); }
+/* Same as Booklister's .book-panel: blocks spread evenly down the panel
+   (space-between), each at least as tall as its cover, and the bottom
+   padding is 27px, 3px more than the sides, so the last line's g, j, p
+   and y are never cut off. */
+.stack { height: 100%; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.item { position: relative; flex-shrink: 0; }
+.badge {
+  position: absolute; left: 3px; top: 3px; z-index: 2; min-width: 19px; height: 19px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 10px; background: var(--guide); color: #fff; font: 600 11px/19px var(--font-mono); text-align: center;
+}
+
+.entry { display: flex; gap: 10px; align-items: flex-start; }
+/* As in Booklister's .cover-uploader: a fixed box, the cover fitted inside
+   it whole and centered, never cropped or stretched. */
+.thumb { flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.thumb img { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 0 0 0.5px rgba(0,0,0,.25); }
+.det { flex: 1; min-width: 0; }
+/* Wrap option: the cover floats, so title and author sit beside it and the
+   description runs underneath once it passes the cover's bottom edge. */
+.wrap-text .entry { display: block; }
+.wrap-text .thumb { float: left; margin: 0 10px 3px 0; }
+.wrap-text .entry::after { content: ''; display: block; clear: both; }
+.e-t { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: var(--tpx); line-height: 1.1; color: var(--ink); }
+.e-a { font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-size: var(--apx); line-height: 1.1; margin-top: 2px; color: var(--ink-soft); }
+.e-d { font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-size: var(--dpx); line-height: 1.1; margin-top: 2px; color: var(--ink-soft); overflow-wrap: break-word; }
+
+/* As on the bifold's back cover: titles, QR block and logo are separate
+   pieces spread evenly down the panel, not a footer pinned to the bottom. */
+.stack > .qr-block, .stack > .logo-box { flex-shrink: 0; }
+/* Bifold sizes: the QR block and the logo block are both 144 px (1.5 in)
+   tall there, and the QR image is 144 px square. */
+.qr-block { display: flex; gap: 14px; align-items: center; height: 144px; }
+.qr-block p { font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-size: 13pt; line-height: 1.2; color: var(--ink-soft); flex: 1; text-align: center; }
+/* The block keeps the bifold's 144 px height; the code itself is a little
+   smaller on the tri-fold (1.25 in), giving the text beside it more width. */
+.qr-block img { width: 120px; height: 120px; image-rendering: pixelated; flex-shrink: 0; }
+.logo-box { height: 144px; border: 1px dashed #c5c9d3; display: grid; place-items: center; }
+/* The tri-fold's own logo, shaped for this box (306 x 144 px, about
+   1900 x 900 at 600 DPI), so it fills it. The bifold keeps its 3000 x 900. */
+.logo-mark { width: 100%; height: 100%; background: #e6e9f0; display: grid; place-content: center; text-align: center; font-family: var(--font-mono); font-size: 12px; line-height: 1.4; color: #6f7587; }
+
+.collage { position: relative; width: 306px; height: 768px; }
+.collage img { position: absolute; object-fit: cover; box-shadow: 0 1px 3px rgba(0,0,0,.22); }
+.cbar { position: absolute; left: 0; right: 0; background: #22365f; color: #fff; display: grid; place-content: center; text-align: center; gap: 4px; }
+.cbar b { font: 800 40px/1 'Archivo', Arial, sans-serif; letter-spacing: 0.01em; }
+.cbar span { font: 500 16px/1.1 'Archivo', Arial, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; opacity: .85; }
+
+/* How it opens */
+.opens { display: flex; flex-wrap: wrap; gap: 20px 34px; align-items: flex-end; }
+.open-step { display: grid; gap: 10px; justify-items: start; }
+.open-step svg { display: block; max-width: 100%; height: auto; }
+.open-step figcaption { font-size: 0.88rem; color: var(--muted); max-width: 30ch; }
+.open-step figcaption strong { color: var(--fg); display: block; font-weight: 600; }
+figure { margin: 0; }
+
+/* Compare */
+.compare-scroll { overflow-x: auto; padding-bottom: 6px; }
+.compare { display: flex; gap: 22px; align-items: flex-start; width: max-content; }
+.paper-card { display: grid; gap: 8px; }
+.paper-card .ctl-label { margin: 0; }
+.paper { background: var(--paper); color: var(--ink); padding: 18px 24px; box-shadow: 0 1px 2px rgba(20,25,45,.12), 0 6px 20px rgba(20,25,45,.10); border-radius: 2px; }
+
+/* Plan */
+.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: stage; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; grid-template-columns: 44px 1fr; gap: 4px 14px; }
+.stage::before { counter-increment: stage; content: counter(stage); grid-row: span 4; font: 800 1.6rem/1 var(--font-display); color: var(--accent); }
+.stage p { max-width: 75ch; }
+.stage .kv { font-size: 0.92rem; color: var(--muted); }
+.stage .kv b { color: var(--fg); font-weight: 600; }
+.decisions { display: grid; gap: 14px; max-width: 75ch; }
+.decisions li { margin-bottom: 8px; }
+.decisions ul { margin: 0; padding-left: 1.2em; }
+.fine { font-size: 0.85rem; color: var(--muted); max-width: 75ch; }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header class="intro">
+    <p class="eyebrow">Mockup · not the live tool</p>
+    <h1>Booklister Tri-fold Proof</h1>
+    <p class="lede">A letter-size tri-fold at true proportions, filled with invented titles and abstract cover art. Change the settings and watch the red flags: a panel turns red when its titles run past where the page would be cut. Nothing here touches Booklister's code.</p>
+  </header>
+
+  <form class="controls" id="controls" aria-label="Mockup settings">
+    <fieldset>
+      <legend>Titles per panel</legend>
+      <div class="seg">
+        <input type="radio" name="per" id="per-3" value="3"><label for="per-3">3</label>
+        <input type="radio" name="per" id="per-4" value="4" checked><label for="per-4">4</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Description</legend>
+      <div class="seg">
+        <input type="radio" name="desc" id="desc-short" value="short"><label for="desc-short">One sentence</label>
+        <input type="radio" name="desc" id="desc-full" value="full" checked><label for="desc-full">Sample length</label>
+        <input type="radio" name="desc" id="desc-longest" value="longest"><label for="desc-longest">Longest draft</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Cover thumbnail</legend>
+      <div class="seg">
+        <input type="radio" name="thumb" id="thumb-r" value="r" checked><label for="thumb-r">Bifold shape, 86%</label>
+        <input type="radio" name="thumb" id="thumb-l" value="l"><label for="thumb-l">Bifold's box</label>
+        <input type="radio" name="thumb" id="thumb-m" value="m"><label for="thumb-m">Trimmed box</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Cover shapes</legend>
+      <div class="seg">
+        <input type="radio" name="shapes" id="shapes-book" value="book"><label for="shapes-book">Book-shaped</label>
+        <input type="radio" name="shapes" id="shapes-mixed" value="mixed" checked><label for="shapes-mixed">Mixed shapes</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Description text</legend>
+      <div class="seg">
+        <input type="radio" name="wrap" id="wrap-off" value="off"><label for="wrap-off">Beside the cover</label>
+        <input type="radio" name="wrap" id="wrap-on" value="on" checked><label for="wrap-on">Wraps under it</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Back panel</legend>
+      <label class="check"><input type="checkbox" id="show-qr" checked> QR code</label>
+      <label class="check"><input type="checkbox" id="show-logo" checked> Library logo</label>
+    </fieldset>
+    <fieldset>
+      <legend>Front cover</legend>
+      <div class="seg">
+        <input type="radio" name="covers" id="covers-15" value="15" checked><label for="covers-15">15</label>
+        <input type="radio" name="covers" id="covers-18" value="18"><label for="covers-18">18</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Title order</legend>
+      <div class="seg">
+        <input type="radio" name="order" id="order-spread" value="spread" checked><label for="order-spread">Inside spread first</label>
+        <input type="radio" name="order" id="order-unfold" value="unfold"><label for="order-unfold">Follow the unfolding</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Guides</legend>
+      <label class="check"><input type="checkbox" id="guides" checked> Show fold lines and numbers</label>
+    </fieldset>
+  </form>
+
+  <dl class="summary" id="summary" aria-live="polite"></dl>
+
+  <section>
+    <div class="section-head">
+      <h2>Outside of the sheet</h2>
+      <p>Side one. Folded, the front cover faces you, the back faces away, and the flap tucks inside, so the flap is the first title panel a reader meets when they open the cover. The flap is cut 1/16 inch narrower so it closes flat.</p>
+    </div>
+    <div class="sheet-frame" id="frame-out"><div class="sheet-wrap" id="wrap-out"></div></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Inside of the sheet</h2>
+      <p>Side two, printed double-sided the same way the bifold is today. Inside right is the back of the flap, which is why it is the narrow one on this side.</p>
+    </div>
+    <div class="sheet-frame" id="frame-in"><div class="sheet-wrap" id="wrap-in"></div></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>How a reader opens it</h2>
+      <p>The order setting above follows from this. The first time the cover swings open, the reader sees inside left beside the folded flap. Opening the flap hides it and shows the three inside panels.</p>
+    </div>
+    <div class="opens" id="opens"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>One title, both formats, actual size</h2>
+      <p>The same entry at today's bifold settings and at the tri-fold settings chosen above. On a phone, scroll sideways.</p>
+    </div>
+    <div class="compare-scroll"><div class="compare" id="compare"></div></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Build stages</h2>
+      <p>Each stage ends with something you can see, test and approve before the next one starts. Bifold stays exactly as it is at every stage, and is checked at every stage.</p>
+    </div>
+    <ol class="stages">
+      <li class="stage">
+        <h3>Format switch and the three-panel sheet</h3>
+        <p>A Format setting, Bifold or Tri-fold. Tri-fold draws both sheets as three panels at printer widths with fold lines. Underneath, the hardcoded two-panel rules move into one table that describes each format, and bifold reads from it too. Saved files gain a format field; older files open as bifold.</p>
+        <p class="kv"><b>We test:</b> bifold screenshots match before and after, pixel for pixel. Tri-fold panels measure 3 5/8 and 3 11/16 in. Save, reload, and open an older .booklist file.</p>
+        <p class="kv"><b>You approve:</b> an empty tri-fold sheet that measures right, and a bifold nobody can tell was touched.</p>
+      </li>
+      <li class="stage">
+        <h3>Titles into the panels</h3>
+        <p>Title blocks behave exactly as they do on the bifold: spaced evenly down the panel, dragged with the same handles, and kept clear of the bottom edge by the same extra 3 px so the tails of g, j, p and y are never clipped. Titles fill the inside panels and the flap, 3 or 4 to a panel, in the order you choose, and the back holds titles above the QR code and logo the way the bifold's does. The tri-fold gets its own title limit, 18 with the QR code and logo at 4 per panel, and every list keeps 20 spots underneath so the bifold can show its first 15. Drag, arrow-key and position-box reordering cross every panel boundary. Switching formats with a full list hides the titles that don't fit instead of deleting them, and switching back brings them back.</p>
+        <p class="kv"><b>We test:</b> moves across every boundary, undo and redo, a full list switched bifold to tri-fold and back with nothing lost, and older 15-title files opening with room for 20.</p>
+        <p class="kv"><b>You approve:</b> titles land where you expect and nothing goes missing.</p>
+      </li>
+      <li class="stage">
+        <h3>The back panel and two logos</h3>
+        <p>Each format gets its own logo, and the tool shows the one that matches the format picked. The logo box keeps the bifold's 1.5 in height. A tri-fold logo is shaped for it, about 1900 × 900 px at print quality, while the bifold keeps its 3000 × 900. Upload, replace, delete and Use Default act on the logo for the format on screen, and the upload hint shows that format's size. Saved files and drafts carry both logos; older files open with their one logo as the bifold's. On branded instances, a library's tri-fold logo sits beside its current one as logo-trifold.png, and the admin console gets a switch saying it exists.</p>
+        <p class="kv"><b>We test:</b> switching formats swaps the logo with no new upload; a list saved with both logos reopens with both; older files keep their logo; a branded instance with and without a tri-fold logo; the “Draft restored” message still ignores a library's own logos.</p>
+        <p class="kv"><b>You approve:</b> the right logo on each format, every time.</p>
+      </li>
+      <li class="stage">
+        <h3>Entry sizing and the fit warning</h3>
+        <p>Today's type sizes and cover size, with the description wrapping under the cover once it runs past the cover's bottom edge. That means rebuilding the title block so text can flow around the cover, the biggest change to existing code in the whole plan, so it is tested on its own. The same rebuilt block gives the bifold a wrapping option too, off by default there, with each format remembering its own setting. Plus a warning, like the red flags here, when a panel's titles run past the bottom edge.</p>
+        <p class="kv"><b>We test:</b> the longest descriptions from your real lists, Quick Add pastes, Helper extension captures, typing and pasting into a wrapped description, a PDF export to confirm wrapped text prints exactly as it shows, and a bifold with wrapping off that matches today's output pixel for pixel.</p>
+        <p class="kv"><b>You approve:</b> entries you would actually print.</p>
+      </li>
+      <li class="stage">
+        <h3>First real print</h3>
+        <p>Export the PDF (the export code itself doesn't change), print double-sided on the library's printers, and fold it. Do the panels line up with the folds? Does the flap close flat? Does the QR code scan? Whatever this turns up goes back into stages 1 to 4 before we move on.</p>
+        <p class="kv"><b>You approve:</b> a folded booklist in your hand.</p>
+      </li>
+      <li class="stage">
+        <h3>Front cover: the canvas and the first layouts</h3>
+        <p>The Create Cover tool comes to the tri-fold whole: all six layouts and every setting they have, adapted to the narrow cover rather than squeezed into it. This stage lays the ground. A collage canvas in the tri-fold's shape, 3.19 × 8 in (1913 × 4800 px at print quality, beside the bifold's 3000 × 4800). Uploaded covers sized to match. The tri-fold's own cover counts, drawn from its larger list, and the extra-covers grid reworked for them. Tri-fold starting sizes for the cover header: the title bar already wraps long lines to fit, so on a narrower cover today's 40 pt header would wrap into a taller bar that crowds the covers. Honeycomb and Jigsaw come first because their geometry already sizes itself to the space it's given; they get new tests at the tri-fold's dimensions beside the existing ones. The other four layouts show as unavailable on the tri-fold, with a short explanation, until stage 7.</p>
+        <p class="kv"><b>We test:</b> Honeycomb's backdrop, color and Cover Size settings, Jigsaw's Recut, every title bar position, every cover count, and a header long enough to wrap.</p>
+        <p class="kv"><b>You approve:</b> covers that look intended, not squeezed.</p>
+      </li>
+      <li class="stage">
+        <h3>The other four layouts</h3>
+        <p>Classic (with its Shelves option, the Bookshelf look), Masonry, Staggered and Tilted, rebuilt for the narrow cover one at a time. Each gets its own columns and rows for each tri-fold cover count, the way each already has its own for 12, 16 and 20 on the bifold. Tilted comes last because its patterns are hand-tuned for every cover count. Each layout ships on its own once you approve it, and none of them changes on the bifold.</p>
+        <p class="kv"><b>We test:</b> each layout at every cover count and title bar position, with its own settings (Stretch, Shelves, Tilted's offset direction and Cover Size), and the bifold's covers drawn exactly as before.</p>
+        <p class="kv"><b>You approve:</b> each layout, one by one.</p>
+      </li>
+      <li class="stage">
+        <h3>Finish</h3>
+        <p>The guided tour, a phone check, help text and project notes. Looks, the cover style presets, is switched off today; if it comes back, its gallery previews need the tri-fold canvas too, so that is noted for the relaunch. Later, and only if real use shows it's needed: shorter Magic button drafts for the tri-fold, which also needs a change in the Apps Script.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Decisions before stage 1</h2>
+    </div>
+    <div class="decisions">
+      <ul>
+        <li><strong>Decided: 4 titles per panel.</strong> With today's type and wrapping on, it fits even when every description is at 293 characters, about the longest the Magic button writes: about 15 px between titles in that worst case, about 60 px at typical lengths.</li>
+        <li><strong>Decided: today's type, wrapping on, the bifold's cover shape.</strong> Title 13 pt, author 12 pt, description 11 pt, as in the bifold. Covers sit in a box with the bifold box's 5:6 shape at 86% of its size, 95 × 114 px (0.99 × 1.19 in), centered and fitted whole exactly as on the bifold, so wide covers, common on children's books, and square ones keep their proportions. A description moves under the box only once it runs past the box's bottom edge. With every description at the Magic button's maximum, titles keep about 15 px apart (5 px at full bifold size); at typical lengths, about 65 px.</li>
+        <li><strong>Decided: the tri-fold has its own title limit.</strong> At 4 per panel the flap and inside hold 16, and the back works like the bifold's: the QR code and the logo each take one title's place. That makes 18 titles with both, 19 with one and 20 with neither, against the bifold's 13, 14 and 15. Every list keeps 20 title spots underneath and the bifold shows its first 15, so switching formats never deletes a title.</li>
+        <li><strong>Decided: inside spread first.</strong> Inside left, middle and right, then the flap, then the back. It reads straight across the opened sheet.</li>
+        <li><strong>Decided: 15 or 18 covers on the front.</strong> 15 at 0.89 in wide (three across, five rows) and 18 at 0.74 in (three across, six rows), both drawn from the list itself. Today's bifold 12 are 1.12 in.</li>
+        <li><strong>A text panel.</strong> Not needed now. Because panels will come from one table, the flap can become a note panel later without reworking anything.</li>
+      </ul>
+      <p class="fine">Panel widths follow common printer guidance for letter tri-folds: two panels at about 3 11/16 in and the fold-in panel about 1/16 in narrower. Check the library's printer before treating them as final. Type and line spacing match Booklister's defaults; Carlito stands in for Calibri where Calibri isn't installed, with the same letter widths.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const TITLES = [
+    { t: 'The Salt Orchard', a: 'Marisol Etxeberria', s1: 'A widowed beekeeper inherits a failing orchard on the Basque coast, along with a feud older than the trees.', s2: 'Her neighbors want the land. The hives want her to stay put and listen.' },
+    { t: 'Night Shift at the Lantern Hotel', a: 'Kwame Oduya', s1: 'A desk clerk at a crumbling Accra hotel starts logging the strange requests of guests who check in after midnight.', s2: 'Each note brings him closer to the one room nobody is allowed to book.' },
+    { t: 'Small Weathers', a: 'Inés Park-Delgado', s1: 'Poems about rain on bus windows, a grandmother’s kitchen radio, and the quiet weather that lives inside a family.', s2: 'Short, plain, and impossible to read only once.' },
+    { t: 'The Cartographer’s Daughter', a: 'Lior Abramsky', s1: 'Sent to finish her late father’s survey of a mountain pass, Noa finds that the map he left behind is wrong on purpose.', s2: 'Following his errors becomes the only way to learn why.' },
+    { t: 'Feeding Twelve: Recipes for a Crowded Table', a: 'Rosa Tamayo', s1: 'A home cook raising a blended family of ten shares the recipes, budgets, and small rituals that keep everyone fed.', s2: 'Practical, funny, and generous with second helpings.' },
+    { t: 'Iron Kite', a: 'Dev Malhotra', s1: 'On a tidally locked moon, a teenage glider pilot races the storm line that divides endless day from endless night.', s2: 'Winning means a seat off-world. Losing means the wind keeps her.' },
+    { t: 'What the River Keeps', a: 'Amara Lightfoot', s1: 'Three generations of women return to the river town that flooded their family out, each carrying her own version of that spring.', s2: 'A novel about memory, land, and who gets to tell the story.' },
+    { t: 'Patron Saint of Lost Keys', a: 'Teodoro Bell', s1: 'A retired Oakland locksmith opens doors for strangers and quietly collects the stories they tell him on the other side.', s2: 'Warm, wry, and full of second chances.' },
+    { t: 'Quiet Machines', a: 'Hana Sato', s1: 'An engineer’s lively history of the unnoticed inventions that run daily life, from the elevator brake to the traffic light.', s2: 'You will never take a crosswalk for granted again.' },
+    { t: 'The Last Good Summer', a: 'Jordan Achebe-Ross', s1: 'In 1994, four friends spend one summer running a pirate radio station out of a Fresno garage.', s2: 'Thirty years later, a lost tape puts them back on the air.' },
+    { t: 'Bone Garden', a: 'Celeste Navarro', s1: 'When a body turns up in the community garden’s compost bin, the volunteer coordinator decides the police are digging in the wrong bed.', s2: 'A cozy mystery with real dirt under its nails.' },
+    { t: 'Letters to the Next Librarian', a: 'Mabel Okonkwo', s1: 'Forty years of advice, complaint, and hope from a branch librarian to the colleague who will take her desk.', s2: 'A love letter to public service and the people who show up.' },
+    { t: 'Glass Tigers', a: 'Arjun Mehta-Collins', s1: 'Two sisters in Mumbai build a cardboard robot for the science fair and accidentally start a neighborhood war.', s2: 'A graphic novel that is bright, fast, and very loud.' },
+    { t: 'A Map of Unsent Things', a: 'Yusra Haddad', s1: 'A translator finds her mother’s unsent letters folded into the books she left behind, one in each language she spoke.', s2: 'Reading them in order changes what she thought she knew.' },
+    { t: 'Low Tide Choir', a: 'Fen Whitaker', s1: 'In a fishing village that lost its cannery, a reluctant music teacher forms a choir from the town’s most stubborn men.', s2: 'Their first concert is a disaster. Their second is the town’s last hope.' },
+    { t: 'The Patient Garden', a: 'Oluwaseun Adeyemi', s1: 'A gardener’s year-long guide to growing food in small, shaded, and borrowed spaces.', s2: 'Plans for balconies, fire escapes, and the strip beside the parking lot.' },
+    { t: 'Sunday at the Laundromat', a: 'Paz Ortega', s1: 'Every Sunday the same eleven strangers share a laundromat in East Los Angeles, and one by one their lives tangle together.', s2: 'A novel told in quarter-hour chapters.' },
+    { t: 'Northbound', a: 'Callum Reyes', s1: 'After his father’s funeral, a young man drives the old truck north to return everything the old man ever borrowed.', s2: 'Every stop turns up a debt he never knew about.' },
+    { t: 'Thread and Bone', a: 'Ayesha Rahman', s1: 'A seamstress who stitches spells into wedding dresses is hired to sew a gown for the queen’s sworn enemy.', s2: 'One wrong thread could start a war.' },
+    { t: 'The Weight of Light', a: 'Ellis Moreau', s1: 'A lighthouse keeper’s apprentice keeps the lamp burning for ships that stopped coming decades ago.', s2: 'Then one night, a ship answers.' },
+  ];
+
+  const PANELS = {
+    flap:  { label: 'Fold-in flap',  w: 348, inch: '3 5/8 in' },
+    back:  { label: 'Back',          w: 354, inch: '3 11/16 in' },
+    front: { label: 'Front cover',   w: 354, inch: '3 11/16 in' },
+    il:    { label: 'Inside left',   w: 354, inch: '3 11/16 in' },
+    im:    { label: 'Inside middle', w: 354, inch: '3 11/16 in' },
+    ir:    { label: 'Inside right',  w: 348, inch: '3 5/8 in' },
+  };
+  const SHEETS = { out: ['flap', 'back', 'front'], in: ['il', 'im', 'ir'] };
+  const PT = 4 / 3;              // CSS px per point
+  // Titles the bifold holds with 2, 1 or 0 of the QR code and logo shown.
+  const BIFOLD_LIMIT = { 2: 13, 1: 14, 0: 15 };
+  // Front cover grids: covers -> [across, rows].
+  const GRIDS = { 8: [2, 4], 12: [3, 4], 15: [3, 5], 18: [3, 6], 20: [4, 5] };
+  // Stress test: about as long as the Magic button's 295-character ceiling.
+  const LONGEST = 'On the night the river freezes for the first time in a century, a ferry pilot’s daughter finds a stranger asleep in the wheelhouse, carrying a letter for her mother and a map of a town that does not exist. Following it north means leaving everything she knows, and trusting him anyway.';
+
+  const state = { per: 4, desc: 'full', thumb: 'r', wrap: true, shapes: 'mixed', qr: true, logo: true, covers: 15, order: 'spread', guides: true };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // Abstract cover art: invented titles get no fabricated jacket art.
+  function drawCover(i, aspect) {
+    const W = 240, H = Math.round(240 / (aspect || 2 / 3));
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const r = mulberry32(i * 7919 + 17);
+    const hue = Math.floor(r() * 360);
+    const hue2 = (hue + 110 + Math.floor(r() * 130)) % 360;
+    x.fillStyle = `hsl(${hue} ${35 + r() * 30}% ${20 + r() * 26}%)`;
+    x.fillRect(0, 0, W, H);
+    const fg = `hsl(${hue2} ${45 + r() * 35}% ${48 + r() * 22}%)`;
+    x.fillStyle = fg; x.strokeStyle = fg;
+    const kind = i % 5;
+    if (kind === 0) {
+      x.beginPath(); x.arc(W * (0.3 + r() * 0.4), H * (0.55 + r() * 0.15), W * (0.28 + r() * 0.2), 0, Math.PI * 2); x.fill();
+    } else if (kind === 1) {
+      for (let k = 0; k < 6; k++) { x.globalAlpha = 0.45 + r() * 0.55; x.fillRect(0, H * 0.36 + k * 30, W, 14); }
+    } else if (kind === 2) {
+      x.lineWidth = 11;
+      for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(W / 2, H * 1.04, 40 + k * 38, Math.PI, 2 * Math.PI); x.stroke(); }
+    } else if (kind === 3) {
+      for (let k = 0; k < 9; k++) { x.globalAlpha = 0.35 + r() * 0.6; x.fillRect(r() * W * 0.8, H * 0.3 + r() * H * 0.55, 30 + r() * 70, 30 + r() * 70); }
+    } else {
+      x.beginPath(); x.moveTo(0, H * 0.86); x.lineTo(W * 0.5, H * (0.36 + r() * 0.14)); x.lineTo(W, H * 0.86); x.closePath(); x.fill();
+      x.globalAlpha = 0.9; x.fillStyle = `hsl(${hue} 30% 86%)`; x.beginPath(); x.arc(W * 0.76, H * 0.3, 20, 0, Math.PI * 2); x.fill();
+    }
+    x.globalAlpha = 1;
+    x.fillStyle = 'rgba(255,255,255,0.9)';
+    const tw = W * (0.5 + r() * 0.3); x.fillRect((W - tw) / 2, H * 0.1, tw, 16);
+    const tw2 = W * (0.3 + r() * 0.3); x.fillRect((W - tw2) / 2, H * 0.1 + 24, tw2, 12);
+    x.fillStyle = 'rgba(255,255,255,0.7)';
+    const aw = W * 0.4; x.fillRect((W - aw) / 2, H * 0.9, aw, 9);
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+
+  // A QR-shaped placeholder. It does not encode anything.
+  function drawQr() {
+    const N = 25, S = 6, c = document.createElement('canvas');
+    c.width = c.height = N * S;
+    const x = c.getContext('2d'); const r = mulberry32(42);
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#111';
+    const finder = (fx, fy) => {
+      x.fillRect(fx * S, fy * S, 7 * S, 7 * S);
+      x.fillStyle = '#fff'; x.fillRect((fx + 1) * S, (fy + 1) * S, 5 * S, 5 * S);
+      x.fillStyle = '#111'; x.fillRect((fx + 2) * S, (fy + 2) * S, 3 * S, 3 * S);
+    };
+    const inFinder = (i, j) => (i < 8 && j < 8) || (i > N - 9 && j < 8) || (i < 8 && j > N - 9);
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (!inFinder(i, j) && r() > 0.52) x.fillRect(i * S, j * S, S, S);
+    finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
+    return c.toDataURL('image/png');
+  }
+
+  const COVERS = TITLES.map((_, i) => drawCover(i));
+  // Width / height of real catalog items: square (music, many audiobooks),
+  // DVD case, wide picture book, book, magazine, tall and narrow.
+  const MIXED_ASPECTS = [1, 0.71, 4 / 3, 2 / 3, 0.77, 1, 0.55, 2 / 3, 3 / 2, 1];
+  const COVERS_MIXED = TITLES.map((_, i) => drawCover(i, MIXED_ASPECTS[i % MIXED_ASPECTS.length]));
+  const QR = drawQr();
+
+  // 'l' is the bifold's own 110 x 132 box, cover fitted inside it. 'm' is
+  // the same cover height with the box trimmed to a typical 2:3 cover, which
+  // gives the text 22 px more width beside it. 's' is a fallback if needed.
+  // 'r' keeps the bifold box's 5:6 shape at 86%: the largest size where,
+  // with every description at the Magic button's maximum, titles keep about
+  // 15 px apart (5 px at 100%; 100% to 91% all sit near 5).
+  const THUMBS = { m: { tw: 88, th: 132 }, r: { tw: 95, th: 114 }, l: { tw: 110, th: 132 } };
+  function metrics() {
+    const type = { tpt: 13, apt: 12, dpt: 11 }; // Booklister's defaults, by decision
+    return Object.assign({}, THUMBS[state.thumb], type);
+  }
+  const BIFOLD = { tw: 110, th: 132, tpt: 13, apt: 12, dpt: 11, fit: 'contain' };
+
+  function descOf(b, mode) {
+    if (mode === 'longest') return LONGEST;
+    return mode === 'full' ? b.s1 + ' ' + b.s2 : b.s1;
+  }
+
+  function titleOrder() {
+    return state.order === 'spread' ? ['il', 'im', 'ir', 'flap', 'back'] : ['il', 'flap', 'im', 'ir', 'back'];
+  }
+
+  function backElements() { return (state.qr ? 1 : 0) + (state.logo ? 1 : 0); }
+
+  function assign() {
+    // Like the bifold's back cover: the QR code and the logo each take one
+    // title's place, so the back holds per - 2, per - 1 or per titles.
+    const backCap = state.per - backElements();
+    const limit = Infinity;
+    const map = {}; let n = 0; let spots = 0;
+    for (const pid of titleOrder()) {
+      const capN = pid === 'back' ? backCap : state.per;
+      spots += capN;
+      const items = [];
+      for (let k = 0; k < capN; k++) {
+        if (n < limit && n < TITLES.length) { items.push(Object.assign({ num: n + 1, idx: n }, TITLES[n])); n++; }
+        else items.push(null);
+      }
+      map[pid] = items;
+    }
+    return { map, total: n, spots };
+  }
+
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+  function entryHTML(b, m, full) {
+    return `<div class="entry">
+      <div class="thumb" style="width:${m.tw}px;height:${m.th}px"><img alt="" src="${(state.shapes === 'mixed' ? COVERS_MIXED : COVERS)[b.idx]}"></div>
+      <div class="det"><div class="e-t">${esc(b.t)}</div><div class="e-a">By ${esc(b.a)}</div><div class="e-d">${esc(descOf(b, full))}</div></div>
+    </div>`;
+  }
+
+  function itemHTML(b, m) {
+    if (!b) return '';
+    return `<div class="item" style="min-height:${m.th}px"><span class="badge">${b.num}</span>${entryHTML(b, m, state.desc)}</div>`;
+  }
+
+  function collageModel(W, cols, rows) {
+    const H = 768, bar = 150, mg = 10;
+    // One row above the title bar, the rest below it, as in Classic.
+    const slotHv = (H - bar - 2 * mg) / (rows + (rows - 2) * 0.08);
+    const slotWv = slotHv * 0.75;
+    const slotWh = W / (cols + (cols + 1) * 0.12);
+    const w = Math.min(slotWv, slotWh);
+    return { w, h: w / 0.75, vg: 0.08 * (w / 0.75), H, bar, mg, rows };
+  }
+
+  function collageHTML() {
+    const W = 306, [cols, rows] = GRIDS[state.covers];
+    const m = collageModel(W, cols, rows);
+    const used = m.h + m.mg + m.bar + m.mg + (rows - 1) * m.h + (rows - 2) * m.vg;
+    const top = (m.H - used) / 2;
+    const gap = (W - cols * m.w) / (cols + 1);
+    const rowsY = [top];
+    const barY = top + m.h + m.mg;
+    for (let j = 0; j < rows - 1; j++) rowsY.push(barY + m.bar + m.mg + j * (m.h + m.vg));
+    let html = `<div class="collage">`;
+    let k = 0;
+    for (const y of rowsY) {
+      for (let c = 0; c < cols; c++) {
+        const x = gap + c * (m.w + gap);
+        html += `<img alt="" src="${COVERS[k % COVERS.length]}" style="left:${x}px;top:${y}px;width:${m.w}px;height:${m.h}px">`;
+        k++;
+      }
+    }
+    html += `<div class="cbar" style="top:${barY}px;height:${m.bar}px"><b>Staff Picks</b><span>Winter Reads 2026</span></div></div>`;
+    return html;
+  }
+
+  function panelHTML(pid, A, m) {
+    const P = PANELS[pid];
+    const style = `width:${P.w}px`;
+    if (pid === 'front') return `<div class="panel" data-pid="front" style="${style}">${collageHTML()}</div>`;
+    const slots = (A.map[pid] || []).map(b => itemHTML(b, m)).join('');
+    if (pid === 'back') {
+      // 24 px at the bottom when the QR or logo is last, 27 px only when a
+      // title is, the same rule as the bifold's all-books class.
+      return `<div class="panel" data-pid="back" style="${style}${backElements() ? ';padding-bottom:24px' : ''}"><div class="stack">${slots}
+        ${state.qr ? `<div class="qr-block"><p>Scan to find every title on this list in the catalog and place a hold.</p><img alt="" src="${QR}"></div>` : ''}${state.logo ? `<div class="logo-box"><div class="logo-mark">Tri-fold library logo<br>about 1900 × 900, fills the box</div></div>` : ''}</div></div>`;
+    }
+    return `<div class="panel" data-pid="${pid}" style="${style}"><div class="stack">${slots}</div></div>`;
+  }
+
+  function sheetHTML(key, A, m) {
+    const ids = SHEETS[key];
+    const ruler = ids.map(pid => `<div class="rcell" data-pid="${pid}" style="width:${PANELS[pid].w}px">
+      <span class="rlabel">${PANELS[pid].label}</span><span class="rmeas">${PANELS[pid].inch}</span><span class="rflag" hidden></span></div>`).join('');
+    let x = 0; const folds = [];
+    ids.slice(0, -1).forEach(pid => { x += PANELS[pid].w; folds.push(`<div class="fold" style="left:${x}px"></div>`); });
+    const vars = `--tpx:${m.tpt * PT}px;--apx:${m.apt * PT}px;--dpx:${m.dpt * PT}px`;
+    return `<div class="ruler">${ruler}</div><div class="sheet${state.wrap ? ' wrap-text' : ''}" style="${vars}">${ids.map(pid => panelHTML(pid, A, m)).join('')}${folds.join('')}</div>`;
+  }
+
+  function rangeOf(items) {
+    const it = (items || []).filter(Boolean);
+    if (!it.length) return '';
+    return it.length === 1 ? String(it[0].num) : `${it[0].num}–${it[it.length - 1].num}`;
+  }
+
+  function stepSVG(panels) {
+    const W = 74, H = 150, G = 4;
+    const total = panels.length * W + (panels.length - 1) * G + 2;
+    let g = '';
+    panels.forEach((p, i) => {
+      const x = 1 + i * (W + G);
+      g += `<rect x="${x}" y="1" width="${W}" height="${H}" rx="2" fill="#ffffff" stroke="#2b9ed6" stroke-width="1.2"/>`;
+      if (p.cover) g += `<rect x="${x + 8}" y="40" width="${W - 16}" height="26" fill="#22365f"/>`;
+      p.lines.forEach((ln, j) => { g += `<text x="${x + W / 2}" y="${18 + j * 13}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#555b6b">${ln}</text>`; });
+      if (p.range) {
+        g += `<text x="${x + W / 2}" y="98" text-anchor="middle" font-family="Archivo, Arial, sans-serif" font-weight="800" font-size="19" fill="#1f1f1f">${p.range}</text>`;
+        g += `<text x="${x + W / 2}" y="114" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#555b6b">titles</text>`;
+      }
+    });
+    return `<svg viewBox="0 0 ${total} ${H + 2}" width="${total}" height="${H + 2}" role="img">${g}</svg>`;
+  }
+
+  function opensHTML(A) {
+    const r = pid => rangeOf(A.map[pid]);
+    const steps = [
+      { title: 'Folded', text: 'The front cover faces the reader. The back is on the reverse.', panels: [{ lines: ['Front', 'cover'], cover: true }] },
+      { title: 'Open the cover', text: 'Inside left appears beside the folded flap.', panels: [{ lines: ['Inside', 'left'], range: r('il') }, { lines: ['Fold-in', 'flap'], range: r('flap') }] },
+      { title: 'Open the flap', text: 'The flap swings out of sight and the inside spread is complete.', panels: [{ lines: ['Inside', 'left'], range: r('il') }, { lines: ['Inside', 'middle'], range: r('im') }, { lines: ['Inside', 'right'], range: r('ir') }] },
+    ];
+    return steps.map(s => `<figure class="open-step">${stepSVG(s.panels)}<figcaption><strong>${s.title}</strong>${s.text}</figcaption></figure>`).join('');
+  }
+
+  function compareHTML() {
+    const b = Object.assign({ num: 2, idx: 1 }, TITLES[1]);
+    const m = metrics();
+    const card = (label, mm, width, wrap) => `<div class="paper-card"><p class="ctl-label">${label}</p>
+      <div class="paper${wrap ? ' wrap-text' : ''}" style="width:${width}px;--tpx:${mm.tpt * PT}px;--apx:${mm.apt * PT}px;--dpx:${mm.dpt * PT}px">${entryHTML(b, mm, state.desc)}</div></div>`;
+    return card('Bifold today · 13 / 12 / 11 pt', BIFOLD, 480, false)
+      + card(`Tri-fold, ${state.per} per panel · ${m.tpt} / ${m.apt} / ${m.dpt} pt`, m, 306, state.wrap);
+  }
+
+  function inches(px) { return (px / 96).toFixed(2) + ' in'; }
+
+  function summaryHTML(A, overflowCount) {
+    const m = metrics();
+    const shown = []; Object.values(A.map).forEach(list => list.forEach(b => { if (b) shown.push(descOf(b, state.desc).length); }));
+    const lo = Math.min(...shown), hi = Math.max(...shown);
+    const tri = collageModel(306, GRIDS[state.covers][0], GRIDS[state.covers][1]).w;
+    const bi = collageModel(480, 3, 4).w;
+    const spotsNote = `the bifold holds ${BIFOLD_LIMIT[backElements()]} with the same back`;
+    const fit = overflowCount === 0
+      ? `<div class="stat is-ok"><dt>Fit</dt><dd>Every panel fits</dd><dd class="sub">checked against the page edge</dd></div>`
+      : `<div class="stat is-warn"><dt>Fit</dt><dd>${overflowCount} panel${overflowCount > 1 ? 's' : ''} run long</dd><dd class="sub">flagged in red on the sheet</dd></div>`;
+    return fit
+      + `<div class="stat"><dt>Titles</dt><dd>${A.total}</dd><dd class="sub">${spotsNote}</dd></div>`
+      + `<div class="stat"><dt>Descriptions</dt><dd>${lo}–${hi} characters</dd><dd class="sub">bifold drafts run 230–295</dd></div>`
+      + `<div class="stat"><dt>Type</dt><dd>${m.tpt} / ${m.apt} / ${m.dpt} pt</dd><dd class="sub">title / author / description; today 13 / 12 / 11</dd></div>`
+      + `<div class="stat"><dt>Cover thumbnail</dt><dd>${inches(m.tw)} × ${inches(m.th)}</dd><dd class="sub">the bifold's box: 1.15 × 1.38 in</dd></div>`
+      + `<div class="stat"><dt>Front cover</dt><dd>${state.covers} covers, ${inches(tri)} wide</dd><dd class="sub">today's 12: ${inches(bi)} wide</dd></div>`;
+  }
+
+  function checkFit() {
+    let over = 0;
+    document.querySelectorAll('.sheet .panel').forEach(panel => {
+      const pid = panel.dataset.pid;
+      // Blocks are spaced, not slotted, so a panel runs long only when its
+      // blocks together are taller than the space above the bottom padding.
+      const stack = panel.querySelector('.stack');
+      const worst = stack ? stack.scrollHeight - stack.clientHeight : 0;
+      // One pixel of slack: fractional point sizes round up by a pixel
+      // without any text actually crossing the padding.
+      const isOver = worst > 1;
+      panel.classList.toggle('over', isOver);
+      const flag = document.querySelector(`.rcell[data-pid="${pid}"] .rflag`);
+      if (flag) { flag.hidden = !isOver; flag.textContent = isOver ? `Runs ${Math.ceil(worst)} px (${(worst / 96).toFixed(2)} in) long` : ''; }
+      if (isOver) over++;
+    });
+    return over;
+  }
+
+  function fitFrames() {
+    document.querySelectorAll('.sheet-frame').forEach(frame => {
+      const inner = frame.firstElementChild;
+      const s = Math.min(1, frame.clientWidth / 1056);
+      inner.style.transform = `scale(${s})`;
+      frame.style.height = (inner.offsetHeight * s) + 'px';
+    });
+  }
+
+  let A = null;
+  function render() {
+    const m = metrics();
+    A = assign();
+    document.getElementById('wrap-out').innerHTML = sheetHTML('out', A, m);
+    document.getElementById('wrap-in').innerHTML = sheetHTML('in', A, m);
+    document.getElementById('opens').innerHTML = opensHTML(A);
+    document.getElementById('compare').innerHTML = compareHTML();
+    document.body.classList.toggle('no-guides', !state.guides);
+    fitFrames();
+    refreshFit();
+  }
+  function refreshFit() {
+    const over = checkFit();
+    document.getElementById('summary').innerHTML = summaryHTML(A, over);
+  }
+
+  const form = document.getElementById('controls');
+  form.addEventListener('change', () => {
+    state.per = Number(form.elements.per.value);
+    state.desc = form.elements.desc.value;
+    state.thumb = form.elements.thumb.value;
+    state.shapes = form.elements.shapes.value;
+    state.wrap = form.elements.wrap.value === 'on';
+    state.qr = document.getElementById('show-qr').checked;
+    state.logo = document.getElementById('show-logo').checked;
+    state.covers = Number(form.elements.covers.value);
+    state.order = form.elements.order.value;
+    state.guides = document.getElementById('guides').checked;
+    render();
+  });
+  form.addEventListener('submit', e => e.preventDefault());
+
+  render();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshFit);
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refreshFit);
+  if (window.ResizeObserver) new ResizeObserver(fitFrames).observe(document.querySelector('.wrap'));
+  else window.addEventListener('resize', fitFrames);
+})();
+</script>
+
+</body>
+</html>
