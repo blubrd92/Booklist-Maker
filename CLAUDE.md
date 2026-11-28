@@ -60,7 +60,9 @@ A tri-fold format is being built by agents, chunk by chunk, behind
 `CONFIG.TRIFOLD_ENABLED` (off on booklister.org until the owner launches it).
 Everything about it lives in `docs/trifold/`: `SPEC.md` (what, all owner
 decisions), `PLAN.md` (chunks and the progress ledger), `DECISIONS.md`,
-`NOTES.md`, and `mockup.html`. Run it with `/trifold`
+`NOTES.md`, and `mockup.html`. `_config.yml` excludes `docs/` from the GitHub
+Pages build, so none of it is published on booklister.org (Cloudflare preview
+builds still carry it). Run it with `/trifold`
 (`.claude/skills/trifold/`), which drives the `trifold-implementer`,
 `trifold-verifier` and `trifold-reviewer` agents in `.claude/agents/`.
 

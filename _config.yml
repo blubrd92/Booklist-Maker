@@ -1,0 +1,9 @@
+# GitHub Pages (Jekyll) build settings for booklister.org.
+#
+# Keeps internal planning material off the live domain. Nothing else changes:
+# pages without front matter (every page in this repo) are copied as-is.
+# Setting `exclude` replaces Jekyll's default list, so node_modules is
+# restated here. Cloudflare Pages preview builds ignore this file.
+exclude:
+  - docs/
+  - node_modules/
