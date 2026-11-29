@@ -24,7 +24,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 1.3 | The three-panel sheet | done | Flap and middle panels (hidden in bifold), widths and fold lines from CONFIG.FORMATS via applyPageLayout; bifold divider kept. Content still overflows the narrow panels until 2.x/4.x/6.x. A5. |
 | 2.1 | Twenty slots underneath | done | Lists hold CONFIG.LIST_SLOTS (20); formats show their own slots via getFormatBooks(); hidden titles kept as saved. Search-add copy keys and result buttons re-synced on switch. Extra owner-approved fix round after 3 checks. A6, A7. For 2.4/CP-A: A6 should also say "Clear content, keep styles" blanks hidden titles 16-20. |
 | 2.2 | Titles into the panels | done | Placement, back-title count and MAX_BOOKS come from CONFIG.FORMATS (getTitlePanels, getMaxBooks, getBackTitleSlots); tri-fold 4 per panel, limits 18/19/20. Drag on flap/middle is 2.3. |
-| 2.3 | Reordering across panels | todo | |
+| 2.3 | Reordering across panels | blocked: third check failed on one test gap; the controls-clearance check covers middle vs inside left but not back vs flap, which A8 claims. Work is uncommitted in the tree. | |
 | 2.4 | Switching formats, phone check | todo | |
 | CP-A | **Checkpoint A**: titles in place | todo | |
 | 3.1 | Back panel parity | todo | |
