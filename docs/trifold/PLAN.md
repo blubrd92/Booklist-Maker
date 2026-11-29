@@ -22,7 +22,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 1.1 | Flag and format table | done | CONFIG.FORMATS (bifold + trifold), TRIFOLD_ENABLED off, BookUtils.isTrifoldAvailable; nothing reads them yet. A1, A2. |
 | 1.2 | Format setting and control | done | ui.format saved (missing = bifold, unavailable trifold shows bifold but saves back); Format switch in the preview toolbar, hidden unless available, locked in the tour. A3, A4. |
 | 1.3 | The three-panel sheet | done | Flap and middle panels (hidden in bifold), widths and fold lines from CONFIG.FORMATS via applyPageLayout; bifold divider kept. Content still overflows the narrow panels until 2.x/4.x/6.x. A5. |
-| 2.1 | Twenty slots underneath | todo | |
+| 2.1 | Twenty slots underneath | blocked: third check failed on one point; A6 says hidden-title stars survive a switch, but a tri-fold reload/undo/Load trims them (applyState cap). Work is uncommitted in the tree. | |
 | 2.2 | Titles into the panels | todo | |
 | 2.3 | Reordering across panels | todo | |
 | 2.4 | Switching formats, phone check | todo | |
