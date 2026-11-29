@@ -1720,6 +1720,17 @@ input[type="color"]:hover {
   position: absolute; left: 50%; top: 0; bottom: 0; width: 1px;
   border-left: 1px dashed #ccc; transform: translateX(-0.5px);
 }
+/* A panel one format has and the other does not (the tri-fold's
+   #flap-panel and #inside-middle-panel) is hidden with the attribute;
+   (0,3,0) so it beats .book-panel's display: flex (the [hidden] trap). */
+.page > .panel[hidden] { display: none; }
+/* Tri-fold fold lines: the bifold's .page-divider look at each panel
+   boundary that is not the page centre. applyPageLayout() in app.js
+   creates them and sets left from CONFIG.FORMATS. */
+.fold-line {
+  position: absolute; top: 0; bottom: 0; width: 1px;
+  border-left: 1px dashed #ccc; transform: translateX(-0.5px);
+}
 
 /* padding-bottom: 27px is 3px more than .panel's default 24px. The
    extra 3px is a buffer so the last line of the bottom book's
@@ -2584,7 +2595,7 @@ body.has-custom-qr #generate-qr-button:disabled {
    #back-cover-panel.all-books keeps its 27px on its own: its id outranks
    .print-mode .panel. */
 .print-mode .book-panel { padding-bottom: 27px; }
-.print-mode .list-item-controls, .print-mode .page-divider, .print-mode .placeholder-text { display: none !important; }
+.print-mode .list-item-controls, .print-mode .page-divider, .print-mode .fold-line, .print-mode .placeholder-text { display: none !important; }
 .print-mode .cover-uploader, .print-mode .custom-uploader, .print-mode .editable-field:not(#qr-code-text), .print-mode #front-cover-uploader {
   border: none !important; outline: none !important; background: transparent !important;
 }

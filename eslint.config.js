@@ -196,6 +196,9 @@ export default [
       "tests/",
       // Vendored third-party library, shipped as-is; not our code to lint.
       "extension/vendor/",
+      // Gitignored scratch output of the tri-fold checks (diff images,
+      // one-off probes); never committed, so never linted.
+      "tools/trifold-check/out/",
     ],
   },
 ];

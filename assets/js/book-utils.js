@@ -974,6 +974,51 @@
       return new URLSearchParams(search).get('trifold') === '1';
     },
 
+    /**
+     * How the two printed pages are laid out in a format, from
+     * CONFIG.FORMATS: each page's panels with their width, and the fold
+     * lines (x offsets from the page's left edge, at every boundary
+     * between two panels). `centreFold` says whether one of those folds
+     * is the page's centre, which is the bifold's `.page-divider`;
+     * `foldsPx` lists only the others, which the editor draws as
+     * `.fold-line` elements. `hiddenPanelIds` are the panels some other
+     * format has and this one does not (the markup carries every
+     * format's panels). An unknown format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {{pages: Array<{id: string, panels: Array<{id: string, widthPx: number}>, centreFold: boolean, foldsPx: number[]}>, hiddenPanelIds: string[]}}
+     */
+    getPageLayout: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      const shown = new Set();
+      const pages = spec.pages.map(function(pageSpec) {
+        const total = pageSpec.panels.reduce(function(sum, p) { return sum + p.widthPx; }, 0);
+        const folds = [];
+        let x = 0;
+        pageSpec.panels.forEach(function(p, i) {
+          shown.add(p.id);
+          x += p.widthPx;
+          if (i < pageSpec.panels.length - 1) folds.push(x);
+        });
+        return {
+          id: pageSpec.id,
+          panels: pageSpec.panels.map(function(p) { return { id: p.id, widthPx: p.widthPx }; }),
+          centreFold: folds.indexOf(total / 2) !== -1,
+          foldsPx: folds.filter(function(f) { return f !== total / 2; }),
+        };
+      });
+      const hidden = [];
+      Object.keys(formats).forEach(function(k) {
+        formats[k].pages.forEach(function(pageSpec) {
+          pageSpec.panels.forEach(function(p) {
+            if (!shown.has(p.id) && hidden.indexOf(p.id) === -1) hidden.push(p.id);
+          });
+        });
+      });
+      return { pages: pages, hiddenPanelIds: hidden };
+    },
+
     isDraftStateEffectivelyEmpty: function(state) {
       if (!state) return true;
       const books = Array.isArray(state.books) ? state.books : [];

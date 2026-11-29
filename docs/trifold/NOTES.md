@@ -53,3 +53,22 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   download) and `loadBooklist(page, state)` (through the Load input).
 - Any styles.css edit restamps all 7 pages, privacy.html and terms.html
   included (only their `?v=` token changes; no policy text).
+
+## 1.3
+
+- `#flap-panel` and `#inside-middle-panel` are in index.html with `hidden`
+  and `.book-panel` (so the 24/27 padding, print mode included, comes from
+  the existing rules). `.page > .panel[hidden] { display: none }` beats
+  `.book-panel`'s flex; don't add an id rule with `display` on them.
+- `applyPageLayout(format)` (app.js, called from `setFormatState`) sets every
+  panel's inline width from `BookUtils.getPageLayout` (bifold panels now
+  carry `width: 528px` inline, identical to the 50% rule), hides the other
+  format's panels, shows the centre `.page-divider` only where a fold is at
+  the page centre, and creates `.fold-line` divs for the other folds.
+- Nothing sizes the contents yet: tri-fold titles (480 px blocks), the QR
+  block, the logo box and the front cover uploader (480 px) overflow their
+  354 px panels. Titles are still placed by the bifold's 5-per-panel logic.
+- New lib.mjs helpers: `measurePageLayout(page, { printMode })` (panels,
+  padding, content widths and fold lines in sheet px, zoom-independent) and
+  `countPdfPages(bytes)`. eslint now ignores `tools/trifold-check/out/`
+  (a leftover gitignored probe there failed lint).

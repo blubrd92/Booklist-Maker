@@ -8203,9 +8203,48 @@ const BooklistApp = (function() {
     _savedFormat = BookUtils.resolveFormat(value, _trifoldAvailable).saved;
     const shown = getFormat();
     if (elements.previewArea) elements.previewArea.dataset.format = shown;
+    applyPageLayout(shown);
     if (elements.formatRadios) {
       elements.formatRadios.forEach(radio => { radio.checked = radio.value === shown; });
     }
+  }
+
+  /**
+   * Size the print pages' panels for a format and draw its fold lines,
+   * all from CONFIG.FORMATS via BookUtils.getPageLayout: each panel the
+   * format uses is shown at its width, the other format's panels are
+   * hidden, the bifold's centre .page-divider shows only where a fold is
+   * at the page centre, and every other fold gets a .fold-line (editor
+   * only; print mode hides it like the divider).
+   */
+  function applyPageLayout(format) {
+    const layout = BookUtils.getPageLayout(format);
+    layout.hiddenPanelIds.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      panel.hidden = true;
+      panel.style.width = '';
+    });
+    layout.pages.forEach(pageLayout => {
+      const pageEl = document.getElementById(pageLayout.id);
+      if (!pageEl) return;
+      pageLayout.panels.forEach(p => {
+        const panel = document.getElementById(p.id);
+        if (!panel) return;
+        panel.hidden = false;
+        panel.style.width = `${p.widthPx}px`;
+      });
+      const divider = pageEl.querySelector(':scope > .page-divider');
+      if (divider) divider.hidden = !pageLayout.centreFold;
+      pageEl.querySelectorAll(':scope > .fold-line').forEach(line => line.remove());
+      pageLayout.foldsPx.forEach(x => {
+        const line = document.createElement('div');
+        line.className = 'fold-line';
+        line.setAttribute('aria-hidden', 'true');
+        line.style.left = `${x}px`;
+        pageEl.appendChild(line);
+      });
+    });
   }
 
   /** The switch: change format and re-render. */

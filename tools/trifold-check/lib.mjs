@@ -340,6 +340,62 @@ export async function frontCoverPng(page, width = 500, height = 800) {
 }
 
 /* ------------------------------------------------------------------------ */
+/* Page layout                                                              */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Measure both print pages in sheet pixels (1056 x 816), whatever the
+ * preview's zoom: every panel in page order with whether it shows, its
+ * left edge, width, padding and content width; the fold lines drawn
+ * (.fold-line) with their x and whether they show; and whether the
+ * centre .page-divider shows. Pass { printMode: true } to measure with
+ * print-mode on, the state the PDF export captures.
+ */
+export async function measurePageLayout(page, { printMode = false } = {}) {
+  if (printMode) {
+    await page.evaluate(() => document.getElementById('preview-area').classList.add('print-mode'));
+    await settle(page, 200);
+  }
+  const out = await page.evaluate(ids => {
+    const shows = el => window.getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    const res = {};
+    for (const id of ids) {
+      const pageEl = document.getElementById(id);
+      const pr = pageEl.getBoundingClientRect();
+      const k = 1056 / pr.width;
+      const px = v => Math.round(v * k * 100) / 100;
+      const panels = Array.from(pageEl.querySelectorAll(':scope > .panel')).map(el => {
+        const r = el.getBoundingClientRect();
+        const cs = window.getComputedStyle(el);
+        const pad = { top: parseFloat(cs.paddingTop), right: parseFloat(cs.paddingRight),
+          bottom: parseFloat(cs.paddingBottom), left: parseFloat(cs.paddingLeft) };
+        return {
+          id: el.id, shown: shows(el), left: px(r.left - pr.left), width: px(r.width), padding: pad,
+          contentWidth: Math.round((px(r.width) - pad.left - pad.right) * 100) / 100,
+        };
+      });
+      const folds = Array.from(pageEl.querySelectorAll(':scope > .fold-line')).map(el => {
+        const r = el.getBoundingClientRect();
+        return { x: px(r.left + r.width / 2 - pr.left), shown: shows(el) };
+      });
+      const divider = pageEl.querySelector(':scope > .page-divider');
+      res[id] = { width: px(pr.width), panels, folds, divider: !!divider && shows(divider) };
+    }
+    return res;
+  }, PAGE_IDS);
+  if (printMode) {
+    await page.evaluate(() => document.getElementById('preview-area').classList.remove('print-mode'));
+    await settle(page, 200);
+  }
+  return out;
+}
+
+/** Number of pages in a PDF file's bytes (page objects, not the /Pages tree). */
+export function countPdfPages(pdfBytes) {
+  return (pdfBytes.toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
+}
+
+/* ------------------------------------------------------------------------ */
 /* Page captures                                                            */
 /* ------------------------------------------------------------------------ */
 

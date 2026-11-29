@@ -2112,3 +2112,52 @@ describe('BookUtils.resolveFormat', () => {
     }
   });
 });
+
+describe('BookUtils.getPageLayout', () => {
+  it('lays the bifold out as today: two 528 px panels per page, the centre fold only', () => {
+    const l = BookUtils.getPageLayout('bifold');
+    expect(l.pages.map(p => p.id)).toEqual(['print-page-1', 'print-page-2']);
+    expect(l.pages[0].panels).toEqual([
+      { id: 'back-cover-panel', widthPx: 528 },
+      { id: 'front-cover-panel', widthPx: 528 },
+    ]);
+    expect(l.pages[1].panels).toEqual([
+      { id: 'inside-left-panel', widthPx: 528 },
+      { id: 'inside-right-panel', widthPx: 528 },
+    ]);
+    for (const p of l.pages) {
+      expect(p.centreFold).toBe(true);
+      expect(p.foldsPx).toEqual([]);
+    }
+    expect(l.hiddenPanelIds.sort()).toEqual(['flap-panel', 'inside-middle-panel']);
+  });
+
+  it('lays the tri-fold out at printer widths (SPEC section 2)', () => {
+    const l = BookUtils.getPageLayout('trifold');
+    expect(l.pages[0].panels).toEqual([
+      { id: 'flap-panel', widthPx: 348 },
+      { id: 'back-cover-panel', widthPx: 354 },
+      { id: 'front-cover-panel', widthPx: 354 },
+    ]);
+    expect(l.pages[1].panels).toEqual([
+      { id: 'inside-left-panel', widthPx: 354 },
+      { id: 'inside-middle-panel', widthPx: 354 },
+      { id: 'inside-right-panel', widthPx: 348 },
+    ]);
+    expect(l.pages[0].foldsPx).toEqual([348, 702]);
+    expect(l.pages[1].foldsPx).toEqual([354, 708]);
+    for (const p of l.pages) expect(p.centreFold).toBe(false);
+    expect(l.hiddenPanelIds).toEqual([]);
+  });
+
+  it('reads an unknown format as the default', () => {
+    expect(BookUtils.getPageLayout('quadfold')).toEqual(BookUtils.getPageLayout(CONFIG.DEFAULT_FORMAT));
+    expect(BookUtils.getPageLayout(undefined)).toEqual(BookUtils.getPageLayout('bifold'));
+  });
+
+  it('returns copies, never the CONFIG table itself', () => {
+    const l = BookUtils.getPageLayout('trifold');
+    l.pages[0].panels[0].widthPx = 1;
+    expect(CONFIG.FORMATS.trifold.pages[0].panels[0].widthPx).toBe(348);
+  });
+});
