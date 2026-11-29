@@ -56,8 +56,10 @@ resource. Both commands need network access to cdnjs.
 
 ## Tri-fold format (in progress)
 
-A tri-fold format is being built by agents, chunk by chunk, behind
-`CONFIG.TRIFOLD_ENABLED` (off on booklister.org until the owner launches it).
+A tri-fold format is being built by agents, chunk by chunk, on the `trifold`
+branch, which is merged into `main` only when the owner approves a checkpoint.
+On `main` it stays behind `CONFIG.TRIFOLD_ENABLED` (off on booklister.org
+until the owner launches it).
 Everything about it lives in `docs/trifold/`: `SPEC.md` (what, all owner
 decisions), `PLAN.md` (chunks and the progress ledger), `DECISIONS.md`,
 `NOTES.md`, and `mockup.html`. `_config.yml` excludes `docs/` from the GitHub

@@ -45,7 +45,7 @@ bifold baseline, change `privacy.html` or `terms.html`, or turn on
 | O12 | Front cover counts 15 and 18. | 2026-11-28 |
 | O13 | All six cover layouts come to the tri-fold, adapted to its dimensions. | 2026-11-28 |
 | O14 | Agents work with five owner checkpoints: after stage 2, after stage 4, stage 5 (print), after stage 7, launch. | 2026-11-28 |
-| O15 | Work lands on `main` behind `CONFIG.TRIFOLD_ENABLED`, chunk by chunk. | 2026-11-28 |
+| O15 | Work lands on the `trifold` branch, chunk by chunk, and is merged into `main` only when the owner approves a checkpoint. Replaces the first version (every chunk straight to `main` behind the switch): the switch hides new controls, not changes to code the bifold already uses, so unreviewed chunks would have reached booklister.org. | 2026-11-29 |
 
 ## Defaults set during planning
 

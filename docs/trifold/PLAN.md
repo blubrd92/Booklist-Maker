@@ -2,7 +2,9 @@
 
 Run with `/trifold` (see `.claude/skills/trifold/SKILL.md`). The runner reads
 the ledger, hands the next chunk to the implementer, verifier and reviewer
-agents (`.claude/agents/`), commits it, and continues until a checkpoint.
+agents (`.claude/agents/`), commits it to the `trifold` branch, and continues
+until a checkpoint. `main` (booklister.org) only receives the work when the
+owner approves a checkpoint (decision O15).
 
 **Sources of truth**: `SPEC.md` (what to build), `DECISIONS.md` (who decided
 what, and the rule for gaps), this file (in what order, and how to prove
