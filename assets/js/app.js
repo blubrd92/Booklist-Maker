@@ -19,6 +19,9 @@ const BooklistApp = (function() {
   let myBooklist = [];
   let extraCollageCovers = []; // Additional covers for collage (beyond book blocks)
   let MAX_BOOKS = CONFIG.MAX_BOOKS_FULL;
+  // Every panel some format puts titles in (renderBooklist empties them all).
+  const ALL_TITLE_PANEL_IDS = Array.from(new Set(
+    Object.keys(CONFIG.FORMATS).flatMap(f => BookUtils.getTitlePanels(f).map(p => p.id))));
   let isDirtyLocal = false;   // True while edits haven't reached localStorage yet (crash guard)
   let hasUnsavedFile = false;  // True while edits haven't been downloaded as a .booklist file
   let isExportingPdf = false; // Guard against concurrent PDF exports
@@ -1907,23 +1910,32 @@ const BooklistApp = (function() {
   }
   
   function handleLayoutChange() {
-    const showQr = elements.toggleQrCode.checked;
-    const showBranding = elements.toggleBranding.checked;
-
-    let newMaxBooks;
-    if (showQr && showBranding) {
-      newMaxBooks = CONFIG.MAX_BOOKS_BOTH_ELEMENTS;
-    } else if (showQr || showBranding) {
-      newMaxBooks = CONFIG.MAX_BOOKS_ONE_ELEMENT;
-    } else {
-      newMaxBooks = CONFIG.MAX_BOOKS_FULL;
-    }
-
-    MAX_BOOKS = newMaxBooks;
+    updateMaxBooks();
     updateBackCoverVisibility();
     debouncedSave();
   }
-  
+
+  /** The back-panel elements (QR block, logo) the toggles show: 0, 1 or 2. */
+  function getBackElementCount() {
+    return BookUtils.countBackElements(
+      !!elements.toggleQrCode?.checked, !!elements.toggleBranding?.checked);
+  }
+
+  /**
+   * The title limit from the format and the QR / logo toggles
+   * (CONFIG.FORMATS[f].maxBooks: bifold 15 / 14 / 13, tri-fold 20 / 19 / 18).
+   */
+  function updateMaxBooks() {
+    MAX_BOOKS = BookUtils.getMaxBooks(getFormat(), getBackElementCount());
+  }
+
+  /** The current format's title panels in list order, as elements. */
+  function getTitlePanelElements() {
+    return BookUtils.getTitlePanels(getFormat())
+      .map(p => document.getElementById(p.id))
+      .filter(Boolean);
+  }
+
   function updateBackCoverVisibility() {
     const showQr = elements.toggleQrCode.checked;
     const showBranding = elements.toggleBranding.checked;
@@ -1931,14 +1943,12 @@ const BooklistApp = (function() {
     elements.qrCodeArea.style.display = showQr ? 'flex' : 'none';
     elements.brandingUploader.style.display = showBranding ? 'flex' : 'none';
     
-    let extraSlotsToShow = 0;
-    if (!showQr) extraSlotsToShow++;
-    if (!showBranding) extraSlotsToShow++;
-    
+    // Each shown QR block or logo takes one title's place on the back
+    // (bifold 5 / 4 / 3 titles, tri-fold 4 / 3 / 2).
+    const backTitleSlots = BookUtils.getBackTitleSlots(getFormat(), getBackElementCount());
     const backCoverBooks = elements.backCoverPanel.querySelectorAll('.list-item');
-    const baseBackCoverSlots = 3;
     backCoverBooks.forEach((item, index) => {
-      if (index < (baseBackCoverSlots + extraSlotsToShow)) {
+      if (index < backTitleSlots) {
         item.style.display = 'flex';
       } else {
         item.style.display = 'none';
@@ -1960,25 +1970,31 @@ const BooklistApp = (function() {
     const scrollContainer = document.querySelector('.main-content');
     const prevScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
 
-    elements.insideLeftPanel.innerHTML = '';
-    elements.insideRightPanel.innerHTML = '';
-
-    elements.backCoverPanel.querySelectorAll('.list-item').forEach(item => item.remove());
-    
-    // Only the format's slots get a block; the rest of the list (16-20
-    // on the bifold) stays in myBooklist, unrendered and untouched.
-    getFormatBooks().forEach((bookItem, index) => {
-      let targetPanel;
-      let insertBeforeElement = null;
-      
-      if (index < CONFIG.SLOTS_PER_INSIDE_PANEL) {
-        targetPanel = elements.insideLeftPanel;
-      } else if (index < CONFIG.SLOTS_PER_INSIDE_PANEL * 2) {
-        targetPanel = elements.insideRightPanel;
+    // Empty every format's title panels (a switch leaves the other
+    // format's blocks behind otherwise). The back keeps its QR and logo.
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      if (panel === elements.backCoverPanel) {
+        panel.querySelectorAll('.list-item').forEach(item => item.remove());
       } else {
-        targetPanel = elements.backCoverPanel;
-        insertBeforeElement = elements.qrCodeArea;
+        panel.innerHTML = '';
       }
+    });
+    
+    // Placement comes from CONFIG.FORMATS (BookUtils.getTitlePanels):
+    // the bifold's 5 per panel, the tri-fold's 4, in each format's
+    // title order. Only the format's slots get a block; the rest of the
+    // list (16-20 on the bifold) stays in myBooklist, unrendered and
+    // untouched.
+    const titlePanels = BookUtils.getTitlePanels(getFormat());
+    getFormatBooks().forEach((bookItem, index) => {
+      const place = titlePanels.find(p => index >= p.start && index < p.start + p.slots)
+        || titlePanels[titlePanels.length - 1];
+      const targetPanel = document.getElementById(place.id);
+      if (!targetPanel) return;
+      // Back titles sit above the QR block and logo.
+      const insertBeforeElement = place.back ? elements.qrCodeArea : null;
       
       const listItem = createListItem(bookItem, index, targetPanel);
       
@@ -2723,11 +2739,7 @@ const BooklistApp = (function() {
    */
   function getListItemsInOrder() {
     const pick = panel => Array.from(panel.querySelectorAll(':scope > .list-item'));
-    return [
-      ...pick(elements.insideLeftPanel),
-      ...pick(elements.insideRightPanel),
-      ...pick(elements.backCoverPanel),
-    ];
+    return getTitlePanelElements().flatMap(pick);
   }
 
   /**
@@ -8239,6 +8251,8 @@ const BooklistApp = (function() {
     const shown = getFormat();
     if (elements.previewArea) elements.previewArea.dataset.format = shown;
     applyPageLayout(shown);
+    // The title limit follows the format (bifold 13-15, tri-fold 18-20).
+    updateMaxBooks();
     if (elements.formatRadios) {
       elements.formatRadios.forEach(radio => { radio.checked = radio.value === shown; });
     }

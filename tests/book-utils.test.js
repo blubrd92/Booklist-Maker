@@ -2276,3 +2276,93 @@ describe('BookUtils.keyMatchesWork / workKeyOf', () => {
     expect(BookUtils.keyMatchesWork(copy, BookUtils.workKeyOf(copy))).toBe(true);
   });
 });
+
+describe('BookUtils.getTitlePanels', () => {
+  it('places the bifold 5 per panel: inside left, inside right, back', () => {
+    expect(BookUtils.getTitlePanels('bifold')).toEqual([
+      { id: 'inside-left-panel', start: 0, slots: 5, back: false },
+      { id: 'inside-right-panel', start: 5, slots: 5, back: false },
+      { id: 'back-cover-panel', start: 10, slots: 5, back: true },
+    ]);
+  });
+
+  it('places the tri-fold 4 per panel, inside spread first, then flap, then back', () => {
+    expect(BookUtils.getTitlePanels('trifold')).toEqual([
+      { id: 'inside-left-panel', start: 0, slots: 4, back: false },
+      { id: 'inside-middle-panel', start: 4, slots: 4, back: false },
+      { id: 'inside-right-panel', start: 8, slots: 4, back: false },
+      { id: 'flap-panel', start: 12, slots: 4, back: false },
+      { id: 'back-cover-panel', start: 16, slots: 4, back: true },
+    ]);
+  });
+
+  it('covers exactly each format\'s slots, one back panel, no gaps', () => {
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      const panels = BookUtils.getTitlePanels(key);
+      let next = 0;
+      for (const p of panels) {
+        expect(p.start).toBe(next);
+        next += p.slots;
+      }
+      expect(next).toBe(BookUtils.getFormatSlotCount(key));
+      expect(panels.filter(p => p.back)).toHaveLength(1);
+      expect(panels[panels.length - 1].back).toBe(true);
+    }
+  });
+
+  it('reads an unknown format as the default', () => {
+    for (const v of [undefined, null, '', 'quadfold', 'toString']) {
+      expect(BookUtils.getTitlePanels(v)).toEqual(BookUtils.getTitlePanels(CONFIG.DEFAULT_FORMAT));
+    }
+  });
+});
+
+describe('BookUtils.countBackElements', () => {
+  it('counts the shown QR block and logo', () => {
+    expect(BookUtils.countBackElements(false, false)).toBe(0);
+    expect(BookUtils.countBackElements(true, false)).toBe(1);
+    expect(BookUtils.countBackElements(false, true)).toBe(1);
+    expect(BookUtils.countBackElements(true, true)).toBe(2);
+  });
+});
+
+describe('BookUtils.getMaxBooks', () => {
+  it('gives the bifold 15 / 14 / 13, as the old constants do', () => {
+    expect(BookUtils.getMaxBooks('bifold', 0)).toBe(CONFIG.MAX_BOOKS_FULL);
+    expect(BookUtils.getMaxBooks('bifold', 1)).toBe(CONFIG.MAX_BOOKS_ONE_ELEMENT);
+    expect(BookUtils.getMaxBooks('bifold', 2)).toBe(CONFIG.MAX_BOOKS_BOTH_ELEMENTS);
+  });
+
+  it('gives the tri-fold 20 / 19 / 18', () => {
+    expect(BookUtils.getMaxBooks('trifold', 0)).toBe(20);
+    expect(BookUtils.getMaxBooks('trifold', 1)).toBe(19);
+    expect(BookUtils.getMaxBooks('trifold', 2)).toBe(18);
+  });
+
+  it('clamps odd counts and reads an unknown format as the default', () => {
+    expect(BookUtils.getMaxBooks('trifold', -1)).toBe(20);
+    expect(BookUtils.getMaxBooks('trifold', 5)).toBe(18);
+    expect(BookUtils.getMaxBooks('trifold', undefined)).toBe(20);
+    expect(BookUtils.getMaxBooks('quadfold', 2)).toBe(BookUtils.getMaxBooks(CONFIG.DEFAULT_FORMAT, 2));
+  });
+});
+
+describe('BookUtils.getBackTitleSlots', () => {
+  it('gives the bifold back 5 / 4 / 3 titles', () => {
+    expect([0, 1, 2].map(n => BookUtils.getBackTitleSlots('bifold', n))).toEqual([5, 4, 3]);
+  });
+
+  it('gives the tri-fold back 4 / 3 / 2 titles', () => {
+    expect([0, 1, 2].map(n => BookUtils.getBackTitleSlots('trifold', n))).toEqual([4, 3, 2]);
+  });
+
+  it('agrees with the limit: the other panels plus the back titles make maxBooks', () => {
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      const front = BookUtils.getTitlePanels(key).filter(p => !p.back)
+        .reduce((sum, p) => sum + p.slots, 0);
+      for (const n of [0, 1, 2]) {
+        expect(front + BookUtils.getBackTitleSlots(key, n)).toBe(BookUtils.getMaxBooks(key, n));
+      }
+    }
+  });
+});

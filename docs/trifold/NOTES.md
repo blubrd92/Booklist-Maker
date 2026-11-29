@@ -114,6 +114,26 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   400 ms autosave debounce; past it (with `?trifold=1`) the draft reopens as
   a tri-fold, as 1.2.mjs already checks.
 
+## 2.2
+
+- Placement, back-slot count and `MAX_BOOKS` all come from `CONFIG.FORMATS`
+  through `BookUtils.getTitlePanels(f)` (`{id, start, slots, back}` in title
+  order), `getMaxBooks(f, n)` and `getBackTitleSlots(f, n)` (n = shown QR
+  block + logo, `countBackElements`). In app.js: `getTitlePanelElements()`
+  (the format's title panels as elements, list order), `updateMaxBooks()`
+  (called from `handleLayoutChange` and `setFormatState`, so a switch,
+  applyState and the tour's reset all set the limit).
+- `getListItemsInOrder()` now walks the format's title order, so Sortable's
+  `onEnd`, the arrow-key focus and `renumberListItems` already follow the
+  tri-fold. Sortable is still created only on the bifold's three panels;
+  the flap and middle get it in 2.3, as does the controls-right rule
+  (today only `#inside-right-panel`, in both formats).
+- `renderBooklist` empties every format's title panels
+  (`ALL_TITLE_PANEL_IDS`), so a switch leaves no blocks behind.
+- Like the bifold, a QR / logo toggle changes `MAX_BOOKS` without a
+  re-render, so the position box's `max` keeps the old limit until the
+  next render (pre-existing; 2.2.mjs reads it right after a Load).
+
 ## For 6.2
 
 - (from 2.1) Decide what a tri-fold `applyState` does with more stars than

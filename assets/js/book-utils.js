@@ -1050,6 +1050,77 @@
     },
 
     /**
+     * Where a format's title slots go: its title panels in list order
+     * (CONFIG.FORMATS[f].titleOrder), each with the list index of its
+     * first slot and its number of slots (titlesPerPanel), and `back`
+     * true for the back panel, whose QR block and logo take some of its
+     * slots (see getBackTitleSlots). Bifold: inside left 1-5, inside
+     * right 6-10, back 11-15. Tri-fold: inside left 1-4, middle 5-8,
+     * inside right 9-12, flap 13-16, back 17-20. The slots add up to
+     * getFormatSlotCount(format). An unknown format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {Array<{id: string, start: number, slots: number, back: boolean}>}
+     */
+    getTitlePanels: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      const backIds = [];
+      spec.pages.forEach(function(pageSpec) {
+        pageSpec.panels.forEach(function(p) { if (p.role === 'back') backIds.push(p.id); });
+      });
+      return spec.titleOrder.map(function(id, i) {
+        return {
+          id: id,
+          start: i * spec.titlesPerPanel,
+          slots: spec.titlesPerPanel,
+          back: backIds.indexOf(id) !== -1,
+        };
+      });
+    },
+
+    /**
+     * How many back-panel elements (QR block, logo) are shown.
+     * @param {boolean} showQr
+     * @param {boolean} showBranding
+     * @returns {number} 0, 1 or 2
+     */
+    countBackElements: function(showQr, showBranding) {
+      return (showQr ? 1 : 0) + (showBranding ? 1 : 0);
+    },
+
+    /**
+     * A format's title limit with `backElements` (0-2) of the QR block and
+     * logo shown: CONFIG.FORMATS[f].maxBooks[n]. Bifold 15 / 14 / 13,
+     * tri-fold 20 / 19 / 18. Out-of-range counts are clamped.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {number} backElements
+     * @returns {number}
+     */
+    getMaxBooks: function(format, backElements) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const limits = formats[key].maxBooks;
+      const n = Math.max(0, Math.min(limits.length - 1, Math.floor(Number(backElements) || 0)));
+      return limits[n];
+    },
+
+    /**
+     * How many title blocks the back panel shows: its slots less one per
+     * shown QR block or logo (each takes one title's place). Bifold
+     * 5 / 4 / 3, tri-fold 4 / 3 / 2.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {number} backElements - 0, 1 or 2
+     * @returns {number}
+     */
+    getBackTitleSlots: function(format, backElements) {
+      const back = this.getTitlePanels(format).filter(function(p) { return p.back; })[0];
+      if (!back) return 0;
+      const max = this.getMaxBooks(format, backElements);
+      return Math.max(0, back.slots - (this.getFormatSlotCount(format) - max));
+    },
+
+    /**
      * A list as loaded from a state, sized to CONFIG.LIST_SLOTS: entries
      * past it are dropped and missing ones are blank slots
      * (createBlankBook unless `makeBlank` is given).
