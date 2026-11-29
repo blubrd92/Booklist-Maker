@@ -1019,6 +1019,80 @@
       return { pages: pages, hiddenPanelIds: hidden };
     },
 
+    /**
+     * How many of a list's slots a format shows and counts: its title
+     * limit with no back elements (CONFIG.FORMATS[f].maxBooks[0]), 15 for
+     * the bifold and 20 for the tri-fold. Every list holds
+     * CONFIG.LIST_SLOTS underneath; slots past this count are kept, not
+     * shown. An unknown format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {number}
+     */
+    getFormatSlotCount: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      return formats[key].maxBooks[0];
+    },
+
+    /**
+     * The slots of a list a format shows and counts: the leading
+     * getFormatSlotCount(format) entries, the same objects (not copies).
+     * Anything that stars, counts or gathers covers walks this rather
+     * than the whole list, so a title the format hides (16-20 on the
+     * bifold) can never be starred onto its cover or counted toward it.
+     * @param {Array} booklist
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {Array}
+     */
+    getFormatBooks: function(booklist, format) {
+      if (!Array.isArray(booklist)) return [];
+      return booklist.slice(0, this.getFormatSlotCount(format));
+    },
+
+    /**
+     * A list as loaded from a state, sized to CONFIG.LIST_SLOTS: entries
+     * past it are dropped and missing ones are blank slots
+     * (createBlankBook unless `makeBlank` is given).
+     * Files saved before the tri-fold hold 15 and are padded to 20;
+     * nothing within LIST_SLOTS is ever cut.
+     * @param {Array} books
+     * @param {function(): Object} [makeBlank]
+     * @returns {Array} a new array
+     */
+    padBooklist: function(books, makeBlank) {
+      const blank = typeof makeBlank === 'function' ? makeBlank : this.createBlankBook.bind(this);
+      const list = Array.isArray(books) ? books.slice(0, CONFIG.LIST_SLOTS) : [];
+      while (list.length < CONFIG.LIST_SLOTS) list.push(blank());
+      return list;
+    },
+
+    /**
+     * Whether a list entry's key is a copy of a search result's work.
+     * Keys stay unique across the whole 20-slot list, so a work added
+     * while a hidden slot already holds it is saved as `<workKey>#<uuid>`
+     * (DECISIONS.md A7). Search results know only the plain work key;
+     * this matches both forms. Open Library keys never contain '#'.
+     * @param {string} key - a book's key in the list
+     * @param {string} workKey - the search result's key
+     * @returns {boolean}
+     */
+    keyMatchesWork: function(key, workKey) {
+      if (typeof key !== 'string' || typeof workKey !== 'string' || !workKey) return false;
+      return key === workKey || key.startsWith(workKey + '#');
+    },
+
+    /**
+     * The work key a list entry's key was made from: the part before the
+     * first '#' (see keyMatchesWork), or the key itself.
+     * @param {string} key
+     * @returns {string} '' for a non-string
+     */
+    workKeyOf: function(key) {
+      if (typeof key !== 'string') return '';
+      const hash = key.indexOf('#');
+      return hash === -1 ? key : key.slice(0, hash);
+    },
+
     isDraftStateEffectivelyEmpty: function(state) {
       if (!state) return true;
       const books = Array.isArray(state.books) ? state.books : [];

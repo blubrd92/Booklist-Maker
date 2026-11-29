@@ -168,6 +168,65 @@ async function makeCovers(page, count) {
   }, { count, aspects: SAMPLE_COVER_ASPECTS });
 }
 
+/**
+ * Plain covers in the given CSS colors (one per entry), as PNG data URLs.
+ * For checks that need to tell which titles reached the generated cover.
+ */
+export async function makeSolidCovers(page, colors, { width = 300, height = 450 } = {}) {
+  return page.evaluate(({ colors, width, height }) => colors.map(color => {
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, width, height);
+    return c.toDataURL('image/png');
+  }), { colors, width, height });
+}
+
+/**
+ * A title as a saved state carries it (serializeState's book shape), for
+ * building .booklist fixtures by hand. `cover` is a data URL or null.
+ */
+export function bookEntry(i, { title, author, callNumber, cover = null, starred = false } = {}) {
+  const [t, a, c] = SAMPLE_TITLES[i % SAMPLE_TITLES.length];
+  const call = callNumber ?? c;
+  return {
+    key: `fixture-${i}-${Math.random().toString(36).slice(2, 8)}`,
+    isBlank: false,
+    title: title ?? t,
+    author: author ?? a,
+    callNumber: call,
+    authorDisplay: `By ${author ?? a} - ${call}`,
+    description: SAMPLE_DESCRIPTIONS[i % SAMPLE_DESCRIPTIONS.length],
+    cover_ids: [],
+    currentCoverIndex: 0,
+    customCoverData: cover,
+    includeInCollage: starred,
+  };
+}
+
+/**
+ * Answer Open Library from the test instead of the network: every search
+ * returns `docs` (Open Library's search.json doc shape: key, title,
+ * author_name, cover_i), and every other openlibrary.org request (the
+ * carousel's editions lookup, cover images) an empty answer. Call before
+ * searching; run a search with `searchFor`.
+ */
+export async function stubOpenLibrary(page, docs) {
+  await page.route(/openlibrary\.org\//, route => {
+    const url = route.request().url();
+    if (url.includes('/search.json')) {
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ numFound: docs.length, docs }) });
+    }
+    if (url.includes('covers.openlibrary.org')) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ entries: [], size: 0 }) });
+  });
+}
+
+/** Run a keyword search from the Search tab and wait for its result cards. */
+export async function searchFor(page, keyword) {
+  await setFieldValue(page, '#keywordInput', keyword);
+  await page.evaluate(() => document.querySelector('#search-form').requestSubmit());
+  await page.waitForSelector('#results-container .add-to-list-button');
+}
+
 /** Upload a generated image to a file input inside `selector`. */
 async function uploadGenerated(page, inputSelector, { width, height, label }) {
   await page.evaluate(async ({ inputSelector, width, height, label }) => {
@@ -284,6 +343,25 @@ export async function loadBooklist(page, state, name = 'fixture.booklist') {
   });
   // The handler clears the input once the file is applied.
   await page.waitForFunction(() => !document.querySelector('#load-list-input').files.length);
+  await settle(page, 300);
+}
+
+/**
+ * Let the autosave land, reload the page and wait for the IndexedDB draft
+ * to be restored. `format` is the format the draft should reopen in: the
+ * restore is async, and the preview's format marker changing to it is the
+ * sign applyState has run. Resolves even if it never does, so the caller's
+ * check reports the mismatch.
+ */
+export async function reloadDraft(page, { format } = {}) {
+  await settle(page, 1200);
+  await page.reload();
+  await page.waitForFunction(() => typeof BooklistApp !== 'undefined' && document.querySelector('#inside-left-panel .list-item'));
+  if (format) {
+    await page.waitForFunction(f => document.querySelector('#preview-area').dataset.format === f, format, { timeout: 5000 })
+      .catch(() => {});
+  }
+  await page.addStyleTag({ content: '#notification-area, .preview-helper-chip { display: none !important; }' });
   await settle(page, 300);
 }
 

@@ -7,7 +7,14 @@
 
   const CONFIG = {
     // Layout
+    // The bifold's title slots (CONFIG.FORMATS.bifold.maxBooks[0]).
     TOTAL_SLOTS: 15,
+    // Slots every list holds underneath, in every format: the largest
+    // format's title limit (the tri-fold's 20). A format shows and counts
+    // only its first FORMATS[f].maxBooks[0] (BookUtils.getFormatBooks),
+    // so a bifold hides titles 16-20 rather than dropping them, and a
+    // file saved before the tri-fold (15 slots) is padded to this.
+    LIST_SLOTS: 20,
     SLOTS_PER_INSIDE_PANEL: 5,
     BACK_COVER_START_INDEX: 10,
 
@@ -59,7 +66,9 @@
     //   titleOrder, titlesPerPanel each; the back panel gives one title's
     //   place to each back element shown (QR block, logo).
     // - maxBooks: title limit indexed by how many back elements are
-    //   shown (0, 1 or 2).
+    //   shown (0, 1 or 2). maxBooks[0] is also the format's slot count:
+    //   the leading slots of the list it shows and counts
+    //   (BookUtils.getFormatSlotCount); the rest of LIST_SLOTS is hidden.
     // - coverBox / blockGapPx / textColumnPx: a title block's cover box,
     //   the gap after it, and the text column (null: the rest of the
     //   panel's content width).

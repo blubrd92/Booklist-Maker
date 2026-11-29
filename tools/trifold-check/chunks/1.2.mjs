@@ -13,7 +13,7 @@
  */
 
 import {
-  buildFixture, launchBrowser, loadBooklist, openApp, saveBooklist, serveRepo, settle,
+  buildFixture, launchBrowser, loadBooklist, openApp, reloadDraft, saveBooklist, serveRepo, settle,
 } from '../lib.mjs';
 
 let failures = 0;
@@ -96,11 +96,7 @@ try {
       `marker ${after.marker}, enabled ${after.enabled}`);
 
     // The autosaved draft keeps the format across a reload.
-    await settle(page, 1200);
-    await page.reload();
-    await page.waitForFunction(() => typeof BooklistApp !== 'undefined' && document.querySelector('#inside-left-panel .list-item'));
-    await page.waitForFunction(() => document.querySelector('#preview-area').dataset.format === 'trifold', null, { timeout: 5000 })
-      .catch(() => {});
+    await reloadDraft(page, { format: 'trifold' });
     check(await marker(page) === 'trifold', 'the autosaved draft reopens as a tri-fold', `got ${await marker(page)}`);
 
     check(!errors.length, 'no page errors (?trifold=1)', errors.join('; '));

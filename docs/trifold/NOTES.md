@@ -72,3 +72,64 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   padding, content widths and fold lines in sheet px, zoom-independent) and
   `countPdfPages(bytes)`. eslint now ignores `tools/trifold-check/out/`
   (a leftover gitignored probe there failed lint).
+
+## 2.1
+
+- `myBooklist` always holds `CONFIG.LIST_SLOTS` (20): `BookUtils.padBooklist`
+  in `initializeBooklist` and `applyState`. A format's slots are its
+  `maxBooks[0]` (`BookUtils.getFormatSlotCount`); in app.js
+  `getFormatBooks()` is that slice. `renderBooklist` renders only it, and
+  starring, cover counts, the collage, the extras grid, the title/byline
+  transforms, the phone count badge and Folio's context walk it. Anything
+  new that stars, counts or gathers covers must use it too.
+- Indices are shared: `getFormatBooks()[i] === myBooklist[i]`, so the
+  `index < MAX_BOOKS` blank-slot searches and reorder splices stay on
+  `myBooklist`; slots past the format are never touched by them.
+- Titles a format hides keep their star as saved (A6): `applyState`'s
+  star cap and the 12-count unstar loop count only the format's slots. So
+  switching a bifold list to the tri-fold can leave more stars than its
+  cover count (12 shown + 5 hidden = 17 in the 2.1 script). But the
+  tri-fold shows all 20, so the next `applyState` there (draft reload,
+  undo/redo, Load) trims the stars to the cap in index order: titles
+  16-20 lose theirs, and switching back to the bifold doesn't restore
+  them. Only the tri-fold does this; 2.1.mjs pins it as current behavior.
+- In 2.1 the tri-fold renders all 20 blocks with the bifold's placement
+  (slots 11-20 in the back panel, 3-5 of them shown) and `MAX_BOOKS` is still
+  the bifold's 13-15. 2.2 replaces both.
+- Search-add: a result whose key a hidden slot already holds is offered as
+  "Add" and the new copy gets `<key>#<uuid>`, keeping keys unique (Sortable's
+  `onEnd` and the drafter find titles by key) (A7). Result buttons keep the
+  plain work key in `data-book-key`; every "is this result in the list"
+  check (card render, add/remove, `handleDeleteBook`'s button reset) goes
+  through `BookUtils.keyMatchesWork` / `workKeyOf`, never `===`.
+- A format change re-marks every search result button
+  (`syncResultButtonsToFormat`, from `setFormat` and from `applyState` when
+  the state's format differs, which covers undo/redo, Load and the tour's
+  exit). The checkmark stays while another copy is still in the format's
+  slots (the tri-fold can show a copy and its once-hidden twin).
+- `setFormat` now also re-renders the extras grid and its count.
+- lib.mjs: `makeSolidCovers(page, colors)` and `bookEntry(i, opts)` build
+  hand-made `.booklist` fixtures (load them with `loadBooklist`).
+- The 1.3 verifier's "tri-fold reloads as bifold" probe reloaded inside the
+  400 ms autosave debounce; past it (with `?trifold=1`) the draft reopens as
+  a tri-fold, as 1.2.mjs already checks.
+
+## For 6.2
+
+- (from 2.1) Decide what a tri-fold `applyState` does with more stars than
+  the cover count, and whether stars a bifold list kept on hidden titles
+  16-20 survive a tri-fold reload (today they are trimmed in index order
+  and lost; see A6). Making them survive, or choosing which to keep, is
+  6.2's job; update the "today a tri-fold reload trims" checks in 2.1.mjs
+  when it changes.
+
+## Suggested for the owner
+
+Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
+
+- (2.1) After a title is deleted from the list, its search result's button
+  goes back to "Add to List" but keeps `aria-label="Remove "<title>" from
+  booklist"`, so a screen reader announces the wrong action. The fix is one
+  line in `handleDeleteBook` (app.js): set the label to `Add "<title>" to
+  booklist` next to the text reset, with the title read from the card's
+  `.book-title`. Not done because it changes the bifold.

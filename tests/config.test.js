@@ -86,6 +86,14 @@ describe('CONFIG value constraints', () => {
     expect(globalThis.CONFIG.TOTAL_SLOTS).toBe(15);
   });
 
+  it('LIST_SLOTS is 20: the largest format slot count, at least TOTAL_SLOTS', () => {
+    const C = globalThis.CONFIG;
+    expect(C.LIST_SLOTS).toBe(20);
+    expect(C.LIST_SLOTS).toBeGreaterThanOrEqual(C.TOTAL_SLOTS);
+    const slotCounts = Object.values(C.FORMATS).map(f => f.maxBooks[0]);
+    expect(C.LIST_SLOTS).toBe(Math.max(...slotCounts));
+  });
+
   it('MIN_COVERS_FOR_COLLAGE equals 12', () => {
     expect(globalThis.CONFIG.MIN_COVERS_FOR_COLLAGE).toBe(12);
   });

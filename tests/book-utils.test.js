@@ -2161,3 +2161,118 @@ describe('BookUtils.getPageLayout', () => {
     expect(CONFIG.FORMATS.trifold.pages[0].panels[0].widthPx).toBe(348);
   });
 });
+
+describe('BookUtils.getFormatSlotCount', () => {
+  it('is each format\'s title limit with no back elements', () => {
+    expect(BookUtils.getFormatSlotCount('bifold')).toBe(15);
+    expect(BookUtils.getFormatSlotCount('trifold')).toBe(20);
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      expect(BookUtils.getFormatSlotCount(key)).toBe(CONFIG.FORMATS[key].maxBooks[0]);
+      expect(BookUtils.getFormatSlotCount(key)).toBeLessThanOrEqual(CONFIG.LIST_SLOTS);
+    }
+  });
+
+  it('the bifold keeps the slot count it has always had', () => {
+    expect(BookUtils.getFormatSlotCount('bifold')).toBe(CONFIG.TOTAL_SLOTS);
+  });
+
+  it('reads an unknown format as the default', () => {
+    for (const v of [undefined, null, '', 'quadfold', 'toString', '__proto__']) {
+      expect(BookUtils.getFormatSlotCount(v)).toBe(BookUtils.getFormatSlotCount(CONFIG.DEFAULT_FORMAT));
+    }
+  });
+});
+
+describe('BookUtils.getFormatBooks', () => {
+  const list = () => Array.from({ length: 20 }, (_, i) => ({ key: 'k' + i, isBlank: false, includeInCollage: true }));
+
+  it('gives the bifold its first 15 slots and the tri-fold all 20', () => {
+    const l = list();
+    expect(BookUtils.getFormatBooks(l, 'bifold').map(b => b.key)).toEqual(l.slice(0, 15).map(b => b.key));
+    expect(BookUtils.getFormatBooks(l, 'trifold')).toHaveLength(20);
+  });
+
+  it('returns the same objects, so edits through it reach the list', () => {
+    const l = list();
+    BookUtils.getFormatBooks(l, 'bifold')[3].title = 'Edited';
+    expect(l[3].title).toBe('Edited');
+  });
+
+  it('does not change the list', () => {
+    const l = list();
+    BookUtils.getFormatBooks(l, 'bifold');
+    expect(l).toHaveLength(20);
+  });
+
+  it('a hidden title is not starred or counted for the bifold cover', () => {
+    const l = list().map((b, i) => ({ ...b, includeInCollage: i >= 15 }));
+    expect(BookUtils.getStarredBooks(BookUtils.getFormatBooks(l, 'bifold'))).toHaveLength(0);
+    expect(BookUtils.getStarredBooks(BookUtils.getFormatBooks(l, 'trifold'))).toHaveLength(5);
+  });
+
+  it('handles a short list and a non-array', () => {
+    expect(BookUtils.getFormatBooks([{ key: 'a' }], 'bifold')).toHaveLength(1);
+    expect(BookUtils.getFormatBooks(null, 'bifold')).toEqual([]);
+    expect(BookUtils.getFormatBooks(undefined, 'trifold')).toEqual([]);
+  });
+});
+
+describe('BookUtils.padBooklist', () => {
+  it('pads a 15-slot list from before the tri-fold to LIST_SLOTS blank slots', () => {
+    const old = Array.from({ length: 15 }, (_, i) => ({ key: 'k' + i, isBlank: false }));
+    const padded = BookUtils.padBooklist(old);
+    expect(padded).toHaveLength(CONFIG.LIST_SLOTS);
+    expect(padded.slice(0, 15)).toEqual(old);
+    expect(padded.slice(15).every(b => b.isBlank)).toBe(true);
+    expect(old).toHaveLength(15); // the input is not changed
+  });
+
+  it('keeps every title of a 20-slot list', () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({ key: 'k' + i, isBlank: false }));
+    expect(BookUtils.padBooklist(full).map(b => b.key)).toEqual(full.map(b => b.key));
+  });
+
+  it('drops only what is past LIST_SLOTS', () => {
+    const long = Array.from({ length: 25 }, (_, i) => ({ key: 'k' + i }));
+    expect(BookUtils.padBooklist(long).map(b => b.key)).toEqual(long.slice(0, 20).map(b => b.key));
+  });
+
+  it('uses the blank factory it is given, else createBlankBook', () => {
+    expect(BookUtils.padBooklist([], () => ({ marker: true })).every(b => b.marker)).toBe(true);
+    const blanks = BookUtils.padBooklist(null);
+    expect(blanks).toHaveLength(20);
+    expect(new Set(blanks.map(b => b.key)).size).toBe(20);
+    expect(blanks.every(b => b.isBlank)).toBe(true);
+  });
+});
+
+describe('BookUtils.keyMatchesWork / workKeyOf', () => {
+  it('matches the plain key and a #-suffixed copy of it', () => {
+    expect(BookUtils.keyMatchesWork('/works/OL1W', '/works/OL1W')).toBe(true);
+    expect(BookUtils.keyMatchesWork('/works/OL1W#3f2a-uuid', '/works/OL1W')).toBe(true);
+  });
+
+  it('does not match another work that shares a prefix', () => {
+    expect(BookUtils.keyMatchesWork('/works/OL12W', '/works/OL1W')).toBe(false);
+    expect(BookUtils.keyMatchesWork('/works/OL12W#x', '/works/OL1W')).toBe(false);
+    expect(BookUtils.keyMatchesWork('/works/OL1W', '/works/OL1W#x')).toBe(false);
+  });
+
+  it('rejects non-strings and an empty work key', () => {
+    expect(BookUtils.keyMatchesWork(null, '/works/OL1W')).toBe(false);
+    expect(BookUtils.keyMatchesWork('/works/OL1W', undefined)).toBe(false);
+    expect(BookUtils.keyMatchesWork('', '')).toBe(false);
+  });
+
+  it('workKeyOf strips the copy suffix and leaves other keys alone', () => {
+    expect(BookUtils.workKeyOf('/works/OL1W#3f2a-uuid')).toBe('/works/OL1W');
+    expect(BookUtils.workKeyOf('/works/OL1W')).toBe('/works/OL1W');
+    expect(BookUtils.workKeyOf('quickadd-1-abc')).toBe('quickadd-1-abc');
+    expect(BookUtils.workKeyOf(42)).toBe('');
+  });
+
+  it('a copy key round-trips to the work it came from', () => {
+    const copy = '/works/OL7W#' + 'a-b-c';
+    expect(BookUtils.keyMatchesWork(copy, BookUtils.workKeyOf(copy))).toBe(true);
+  });
+});
