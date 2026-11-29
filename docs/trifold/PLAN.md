@@ -19,7 +19,7 @@ One short note per row, for the next session. A chunk's commit is found with
 
 | Chunk | Title | Status | Note |
 |---|---|---|---|
-| 1.1 | Flag and format table | todo | |
+| 1.1 | Flag and format table | done | CONFIG.FORMATS (bifold + trifold), TRIFOLD_ENABLED off, BookUtils.isTrifoldAvailable; nothing reads them yet. A1, A2. |
 | 1.2 | Format setting and control | todo | |
 | 1.3 | The three-panel sheet | todo | |
 | 2.1 | Twenty slots underneath | todo | |

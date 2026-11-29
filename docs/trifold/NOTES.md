@@ -20,3 +20,20 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - The cloud environment reaches cdnjs (for jsPDF and html2canvas) but not
   Google Fonts or Firebase. Text renders in fallback faces, which is what
   the bifold baseline was drawn with; branded sign-in can't run here.
+
+## 1.1
+
+- `CONFIG.FORMATS.bifold|trifold` and `CONFIG.DEFAULT_FORMAT` exist; nothing
+  in app.js reads them yet, and the old constants (`TOTAL_SLOTS` 15,
+  `MAX_BOOKS_*`, `COVER_THUMB_*`, `COLLAGE_*_IN`...) are untouched. Panel ids
+  in the table have no `#`. `maxBooks[n]` is the limit with n back elements.
+- Size a collage canvas from `collageCanvas.widthPx`, not inches x DPI (1912.5
+  trap; decision A1).
+- tests/config.test.js checks the bifold entry against literal px values in
+  styles.css (`.panel`, `.book-panel`, `.cover-uploader`, `.list-item`,
+  `.list-item-details`, `.qr-code-container`, `.qr-code-uploader`,
+  `#qr-code-canvas`, `.custom-uploader`, `#front-cover-uploader`) and the
+  upload hints in index.html. Moving one into a CSS variable fails that
+  test: repoint it, don't drop it.
+- `BookUtils.isTrifoldAvailable({ enabled, hostname, search })` takes
+  `CONFIG.TRIFOLD_ENABLED` and `window.location.hostname` / `.search`.

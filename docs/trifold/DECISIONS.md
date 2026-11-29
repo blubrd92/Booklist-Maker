@@ -62,3 +62,5 @@ bifold baseline, change `privacy.html` or `terms.html`, or turn on
 
 | ID | Chunk | Decision | Why | Reviewed |
 |---|---|---|---|---|
+| A1 | 1.1 | `FORMATS.*.collageCanvas` is stored in pixels (3000 x 4800, 1913 x 4800), not inches like `COLLAGE_WIDTH_IN`. | 3.1875 in x 600 DPI is 1912.5; `canvas.width = in * DPI` would truncate it to 1912, not the spec's 1913. Would change if the spec's canvas size changes. | |
+| A2 | 1.1 | The table also carries values the spec states that only CSS or HTML uses today: panel padding (24 / 27), block gap (10), QR gap (14), text column (360 / null), and the upload hint sizes as `[works, ideal]` pairs. | One place for every format number; tests tie the bifold's to styles.css and index.html so they cannot drift. Would change if a later chunk needs a value that is not here: add it. | |

@@ -2030,3 +2030,48 @@ describe('sanitizeImageSrc', () => {
     expect(s({ src: 'https://x' })).toBeNull();
   });
 });
+
+describe('BookUtils.isTrifoldAvailable', () => {
+  const avail = (o) => BookUtils.isTrifoldAvailable(o);
+
+  it('is always available when the flag is on', () => {
+    expect(avail({ enabled: true, hostname: 'booklister.org', search: '' })).toBe(true);
+    expect(avail({ enabled: true })).toBe(true);
+  });
+
+  it('ignores ?trifold=1 on production and branded hosts', () => {
+    for (const hostname of ['booklister.org', 'www.booklister.org', 'sonoma.booklister.org', 'blubrd92.github.io', '192.168.1.5']) {
+      expect(avail({ enabled: false, hostname, search: '?trifold=1' })).toBe(false);
+    }
+  });
+
+  it('accepts ?trifold=1 on localhost, 127.0.0.1 and *.pages.dev', () => {
+    for (const hostname of ['localhost', '127.0.0.1', 'trifold.booklist-maker.pages.dev', 'abc123.x.pages.dev']) {
+      expect(avail({ enabled: false, hostname, search: '?trifold=1' })).toBe(true);
+    }
+  });
+
+  it('needs the parameter to be exactly 1', () => {
+    const base = { enabled: false, hostname: 'localhost' };
+    expect(avail({ ...base, search: '' })).toBe(false);
+    expect(avail({ ...base, search: '?trifold=0' })).toBe(false);
+    expect(avail({ ...base, search: '?trifold=10' })).toBe(false);
+    expect(avail({ ...base, search: '?trifold' })).toBe(false);
+    expect(avail({ ...base, search: '?notrifold=1' })).toBe(false);
+    expect(avail({ ...base, search: '?library=sonoma&trifold=1' })).toBe(true);
+    expect(avail({ ...base, search: 'trifold=1' })).toBe(true);
+  });
+
+  it('does not treat lookalike hosts as previews', () => {
+    expect(avail({ enabled: false, hostname: 'pages.dev', search: '?trifold=1' })).toBe(false);
+    expect(avail({ enabled: false, hostname: 'evilpages.dev', search: '?trifold=1' })).toBe(false);
+    expect(avail({ enabled: false, hostname: 'localhost.example.com', search: '?trifold=1' })).toBe(false);
+  });
+
+  it('is false for missing or malformed input', () => {
+    expect(avail()).toBe(false);
+    expect(avail({})).toBe(false);
+    expect(avail({ enabled: 'yes', hostname: 'booklister.org' })).toBe(false);
+    expect(avail({ enabled: false, hostname: null, search: null })).toBe(false);
+  });
+});

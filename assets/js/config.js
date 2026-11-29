@@ -32,6 +32,118 @@
     COLLAGE_WIDTH_IN: 5,
     COLLAGE_HEIGHT_IN: 8,
 
+    // Tri-fold format (docs/trifold/). Off on booklister.org until the
+    // owner launches it; BookUtils.isTrifoldAvailable also accepts
+    // ?trifold=1 on localhost and *.pages.dev previews. Do not turn this
+    // on as part of building the format.
+    TRIFOLD_ENABLED: false,
+    // The format a list has when nothing says otherwise (ui.format).
+    DEFAULT_FORMAT: 'bifold',
+
+    // Everything format-specific, one entry per format, in CSS pixels at
+    // 96 px/in (the unit of the preview and the PDF export). The numbers
+    // come from docs/trifold/SPEC.md. The bifold entry must equal what
+    // the code uses today; tests/config.test.js ties it to the older
+    // constants above and below (TOTAL_SLOTS, MAX_BOOKS_*,
+    // COVER_THUMB_*, FRONT_COVER_*, BRANDING_*, COLLAGE_*), which stay
+    // until the code reading them moves to this table.
+    //
+    // - pages: the two printed pages, left to right, each panel with its
+    //   element id (no '#'), width and role: 'titles' (title blocks
+    //   only), 'back' (titles, then the QR block and the logo), 'front'
+    //   (the cover). Each page's widths sum to the 1056 px sheet.
+    // - panelPaddingPx: left, right and top padding of every panel, and
+    //   the bottom padding unless a title block is last in the panel, in
+    //   which case it is titleLastPaddingBottomPx (the descender buffer).
+    // - titlesPerPanel / titleOrder: list order fills the panels in
+    //   titleOrder, titlesPerPanel each; the back panel gives one title's
+    //   place to each back element shown (QR block, logo).
+    // - maxBooks: title limit indexed by how many back elements are
+    //   shown (0, 1 or 2).
+    // - coverBox / blockGapPx / textColumnPx: a title block's cover box,
+    //   the gap after it, and the text column (null: the rest of the
+    //   panel's content width).
+    // - qr: the QR block's height and gap, and the on-page size of the
+    //   code itself (always generated at QR_SIZE_PX).
+    // - logoBox / frontCoverBox: on-page boxes; *UploadHint is the
+    //   [works, ideal] pixel size the uploader's hint text names.
+    // - collageCanvas: the generated cover in canvas pixels. Stored in
+    //   pixels, not inches, because the tri-fold's 3.1875 in is 1912.5 px
+    //   at 600 DPI and a canvas would truncate that to 1912.
+    // - coverCounts / defaultCoverCount / extraCoversGrid: the collage
+    //   cover counts offered, the default, and whether counts above the
+    //   list's starred titles come from the extra covers grid.
+    // - wrapDescriptionDefault: whether descriptions flow under the cover
+    //   box by default (each format remembers its own setting).
+    FORMATS: {
+      bifold: {
+        pages: [
+          { id: 'print-page-1', panels: [
+            { id: 'back-cover-panel', widthPx: 528, role: 'back' },
+            { id: 'front-cover-panel', widthPx: 528, role: 'front' },
+          ] },
+          { id: 'print-page-2', panels: [
+            { id: 'inside-left-panel', widthPx: 528, role: 'titles' },
+            { id: 'inside-right-panel', widthPx: 528, role: 'titles' },
+          ] },
+        ],
+        panelPaddingPx: 24,
+        titleLastPaddingBottomPx: 27,
+        titlesPerPanel: 5,
+        titleOrder: ['inside-left-panel', 'inside-right-panel', 'back-cover-panel'],
+        maxBooks: [15, 14, 13],
+        coverBox: { widthPx: 110, heightPx: 132 },
+        blockGapPx: 10,
+        textColumnPx: 360,
+        qr: { blockHeightPx: 144, codePx: 144, gapPx: 14 },
+        logoBox: { widthPx: 480, heightPx: 144 },
+        logoUploadHint: [[1500, 450], [3000, 900]],
+        frontCoverBox: { widthPx: 480, heightPx: 768 },
+        frontCoverUploadHint: [[1500, 2400], [3000, 4800]],
+        collageCanvas: { widthPx: 3000, heightPx: 4800 },
+        coverCounts: [12, 16, 20],
+        defaultCoverCount: 12,
+        extraCoversGrid: true,
+        wrapDescriptionDefault: false,
+      },
+      trifold: {
+        // The flap and the inside right are the two faces of one panel,
+        // 1/16 in narrower so it tucks in and the brochure closes flat.
+        pages: [
+          { id: 'print-page-1', panels: [
+            { id: 'flap-panel', widthPx: 348, role: 'titles' },
+            { id: 'back-cover-panel', widthPx: 354, role: 'back' },
+            { id: 'front-cover-panel', widthPx: 354, role: 'front' },
+          ] },
+          { id: 'print-page-2', panels: [
+            { id: 'inside-left-panel', widthPx: 354, role: 'titles' },
+            { id: 'inside-middle-panel', widthPx: 354, role: 'titles' },
+            { id: 'inside-right-panel', widthPx: 348, role: 'titles' },
+          ] },
+        ],
+        panelPaddingPx: 24,
+        titleLastPaddingBottomPx: 27,
+        titlesPerPanel: 4,
+        // Inside spread first, then the flap, then the back.
+        titleOrder: ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'],
+        maxBooks: [20, 19, 18],
+        // The bifold box's 5:6 shape at 86 %.
+        coverBox: { widthPx: 95, heightPx: 114 },
+        blockGapPx: 10,
+        textColumnPx: null,
+        qr: { blockHeightPx: 144, codePx: 120, gapPx: 14 },
+        logoBox: { widthPx: 306, heightPx: 144 },
+        logoUploadHint: [[950, 450], [1900, 900]],
+        frontCoverBox: { widthPx: 306, heightPx: 768 },
+        frontCoverUploadHint: [[950, 2400], [1900, 4800]],
+        collageCanvas: { widthPx: 1913, heightPx: 4800 },
+        coverCounts: [15, 18],
+        defaultCoverCount: 15,
+        extraCoversGrid: false,
+        wrapDescriptionDefault: true,
+      },
+    },
+
     // QR Code
     QR_SIZE_PX: 900,
     QR_ERROR_CORRECTION: 'H',

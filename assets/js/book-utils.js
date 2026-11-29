@@ -932,6 +932,28 @@
       return null;
     },
 
+    /**
+     * Whether the tri-fold format may be offered on this page. Always
+     * when the flag is on; otherwise only on localhost, 127.0.0.1 and
+     * Cloudflare Pages previews (`*.pages.dev`) whose query string
+     * carries `trifold=1`, mirroring where `?library=` is accepted.
+     * Production hosts ignore the parameter, so booklister.org shows no
+     * trace of the format while CONFIG.TRIFOLD_ENABLED is false.
+     * @param {{enabled?: boolean, hostname?: string, search?: string}} opts
+     *   enabled: CONFIG.TRIFOLD_ENABLED; hostname / search: from
+     *   window.location.
+     * @returns {boolean}
+     */
+    isTrifoldAvailable: function(opts) {
+      const o = opts || {};
+      if (o.enabled === true) return true;
+      const host = typeof o.hostname === 'string' ? o.hostname.toLowerCase() : '';
+      const devHost = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.pages.dev');
+      if (!devHost) return false;
+      const search = typeof o.search === 'string' ? o.search : '';
+      return new URLSearchParams(search).get('trifold') === '1';
+    },
+
     isDraftStateEffectivelyEmpty: function(state) {
       if (!state) return true;
       const books = Array.isArray(state.books) ? state.books : [];

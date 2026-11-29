@@ -484,3 +484,262 @@ describe('BYLINE_PREFIXES', () => {
     });
   });
 });
+
+// The format table (docs/trifold/SPEC.md sections 2, 4-7). The bifold
+// entry must describe the sheet the code draws today, so it is checked
+// against the older constants and against styles.css; the tri-fold entry
+// against the spec's own arithmetic.
+describe('CONFIG.FORMATS', () => {
+  const FORMATS = () => globalThis.CONFIG.FORMATS;
+  const C = () => globalThis.CONFIG;
+  const PAGE_WIDTH_PX = 11 * 96;
+  const PAGE_HEIGHT_PX = 8.5 * 96;
+  const panels = (fmt) => fmt.pages.flatMap((p) => p.panels);
+  const panel = (fmt, id) => panels(fmt).find((p) => p.id === id);
+  const contentWidth = (fmt, p) => p.widthPx - 2 * fmt.panelPaddingPx;
+
+  // First top-level rule in styles.css whose selector is exactly `sel`.
+  const css = readFileSync(resolve('assets/css/styles.css'), 'utf-8');
+  function cssPx(sel, prop) {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&');
+    const block = css.match(new RegExp('^' + esc + '\\s*\\{([^}]*)\\}', 'm'));
+    if (!block) throw new Error('no rule for ' + sel);
+    const decl = block[1].match(new RegExp('(?:^|[;\\s])' + prop + ':\\s*(\\d+)px'));
+    if (!decl) throw new Error(sel + ' has no px ' + prop);
+    return Number(decl[1]);
+  }
+
+  it('the flag ships off and the default format is the bifold', () => {
+    expect(C().TRIFOLD_ENABLED).toBe(false);
+    expect(C().DEFAULT_FORMAT).toBe('bifold');
+    expect(Object.keys(FORMATS()).sort()).toEqual(['bifold', 'trifold']);
+  });
+
+  it('the sheet matches the PDF page size', () => {
+    expect(PAGE_WIDTH_PX).toBe(C().PDF_WIDTH_IN * 96);
+    expect(PAGE_HEIGHT_PX).toBe(C().PDF_HEIGHT_IN * 96);
+  });
+
+  for (const name of ['bifold', 'trifold']) {
+    describe(name, () => {
+      const fmt = () => FORMATS()[name];
+
+      it('has two pages whose panel widths each sum to 1056', () => {
+        expect(fmt().pages.map((p) => p.id)).toEqual(['print-page-1', 'print-page-2']);
+        for (const page of fmt().pages) {
+          const sum = page.panels.reduce((s, p) => s + p.widthPx, 0);
+          expect(sum).toBe(PAGE_WIDTH_PX);
+        }
+      });
+
+      it('panel ids are unique, and there is one back and one front', () => {
+        const ids = panels(fmt()).map((p) => p.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(panels(fmt()).filter((p) => p.role === 'back').map((p) => p.id)).toEqual(['back-cover-panel']);
+        expect(panels(fmt()).filter((p) => p.role === 'front').map((p) => p.id)).toEqual(['front-cover-panel']);
+        for (const p of panels(fmt())) {
+          expect(['titles', 'back', 'front']).toContain(p.role);
+        }
+      });
+
+      it('keeps the shared panel ids', () => {
+        for (const id of ['back-cover-panel', 'front-cover-panel', 'inside-left-panel', 'inside-right-panel']) {
+          expect(panel(fmt(), id)).toBeTruthy();
+        }
+      });
+
+      it('title order covers every title panel once, then ends on the back', () => {
+        const order = fmt().titleOrder;
+        const titlePanels = panels(fmt()).filter((p) => p.role === 'titles').map((p) => p.id);
+        expect(new Set(order).size).toBe(order.length);
+        expect(order[order.length - 1]).toBe('back-cover-panel');
+        expect(order.slice(0, -1).sort()).toEqual(titlePanels.slice().sort());
+      });
+
+      it('limits drop by one per back element shown', () => {
+        const { maxBooks, titlesPerPanel, titleOrder } = fmt();
+        expect(maxBooks).toHaveLength(3);
+        expect(maxBooks[0]).toBe(titlesPerPanel * titleOrder.length);
+        for (let n = 0; n < maxBooks.length; n++) {
+          expect(maxBooks[n]).toBe(maxBooks[0] - n);
+        }
+        // The back holds titlesPerPanel minus the elements shown, so two
+        // elements must still leave it a title's room or more.
+        expect(titlesPerPanel - (maxBooks.length - 1)).toBeGreaterThanOrEqual(1);
+      });
+
+      it('padding is 24 with a 27 px bottom when a title is last', () => {
+        expect(fmt().panelPaddingPx).toBe(24);
+        expect(fmt().titleLastPaddingBottomPx).toBe(27);
+      });
+
+      it('the front cover box fills the front panel content area', () => {
+        const front = panel(fmt(), 'front-cover-panel');
+        expect(fmt().frontCoverBox.widthPx).toBe(contentWidth(fmt(), front));
+        expect(fmt().frontCoverBox.heightPx).toBe(PAGE_HEIGHT_PX - 2 * fmt().panelPaddingPx);
+      });
+
+      it('the QR block and logo box span the back panel content width', () => {
+        const back = panel(fmt(), 'back-cover-panel');
+        expect(fmt().logoBox.widthPx).toBe(contentWidth(fmt(), back));
+        expect(fmt().qr.blockHeightPx).toBe(144);
+        expect(fmt().logoBox.heightPx).toBe(144);
+        expect(fmt().qr.codePx).toBeLessThanOrEqual(fmt().qr.blockHeightPx);
+      });
+
+      it('the collage canvas is the front cover box at 600 DPI', () => {
+        const scale = C().PDF_DPI / 96;
+        expect(fmt().collageCanvas.widthPx).toBe(Math.round(fmt().frontCoverBox.widthPx * scale));
+        expect(fmt().collageCanvas.heightPx).toBe(Math.round(fmt().frontCoverBox.heightPx * scale));
+        expect(Number.isInteger(fmt().collageCanvas.widthPx)).toBe(true);
+      });
+
+      it('upload hints keep the box shape, ideal at twice works', () => {
+        for (const [works, ideal] of [fmt().logoUploadHint, fmt().frontCoverUploadHint]) {
+          expect(ideal[0]).toBe(works[0] * 2);
+          expect(ideal[1]).toBe(works[1] * 2);
+        }
+        // Ideal hints are the box at 600 DPI, rounded to a friendly number.
+        const [, coverIdeal] = fmt().frontCoverUploadHint;
+        expect(coverIdeal[1]).toBe(fmt().collageCanvas.heightPx);
+        expect(Math.abs(coverIdeal[0] - fmt().collageCanvas.widthPx)).toBeLessThanOrEqual(15);
+      });
+
+      it('cover counts are ascending and include the default', () => {
+        const counts = fmt().coverCounts;
+        expect(counts.slice().sort((a, b) => a - b)).toEqual(counts);
+        expect(counts).toContain(fmt().defaultCoverCount);
+        // Without an extra covers grid every cover comes from the list.
+        if (!fmt().extraCoversGrid) {
+          expect(counts[counts.length - 1]).toBeLessThanOrEqual(fmt().maxBooks[0]);
+        }
+      });
+    });
+  }
+
+  describe('bifold matches what the code uses today', () => {
+    const B = () => FORMATS().bifold;
+
+    it('slots and limits match the existing constants', () => {
+      expect(B().titlesPerPanel).toBe(C().SLOTS_PER_INSIDE_PANEL);
+      expect(B().maxBooks).toEqual([C().MAX_BOOKS_FULL, C().MAX_BOOKS_ONE_ELEMENT, C().MAX_BOOKS_BOTH_ELEMENTS]);
+      expect(B().maxBooks[0]).toBe(C().TOTAL_SLOTS);
+      expect(B().titleOrder.indexOf('back-cover-panel') * B().titlesPerPanel).toBe(C().BACK_COVER_START_INDEX);
+    });
+
+    it('boxes match the existing constants', () => {
+      expect(B().coverBox).toEqual({ widthPx: C().COVER_THUMB_WIDTH, heightPx: C().COVER_THUMB_HEIGHT });
+      expect(B().frontCoverBox).toEqual({ widthPx: C().FRONT_COVER_WIDTH, heightPx: C().FRONT_COVER_HEIGHT });
+      expect(B().logoBox).toEqual({ widthPx: C().BRANDING_WIDTH, heightPx: C().BRANDING_HEIGHT });
+    });
+
+    it('the collage matches the existing constants', () => {
+      expect(B().collageCanvas).toEqual({
+        widthPx: C().COLLAGE_WIDTH_IN * C().PDF_DPI,
+        heightPx: C().COLLAGE_HEIGHT_IN * C().PDF_DPI,
+      });
+      expect(B().coverCounts).toEqual(C().COLLAGE_COVER_COUNTS);
+      expect(B().defaultCoverCount).toBe(C().MIN_COVERS_FOR_COLLAGE);
+      expect(B().extraCoversGrid).toBe(true);
+      expect(B().wrapDescriptionDefault).toBe(false);
+    });
+
+    it('two equal panels per page', () => {
+      for (const p of panels(B())) expect(p.widthPx).toBe(PAGE_WIDTH_PX / 2);
+    });
+
+    it('the title block fills the panel content width', () => {
+      const inner = contentWidth(B(), panel(B(), 'inside-left-panel'));
+      expect(B().coverBox.widthPx + B().blockGapPx + B().textColumnPx).toBe(inner);
+    });
+
+    // If a later chunk moves these numbers into CSS variables, point the
+    // check at the variables instead of dropping it.
+    it('matches styles.css', () => {
+      expect(cssPx('.panel', 'padding')).toBe(B().panelPaddingPx);
+      expect(cssPx('.book-panel', 'padding-bottom')).toBe(B().titleLastPaddingBottomPx);
+      expect(cssPx('.cover-uploader', 'width')).toBe(B().coverBox.widthPx);
+      expect(cssPx('.cover-uploader', 'height')).toBe(B().coverBox.heightPx);
+      expect(cssPx('.list-item', 'min-height')).toBe(B().coverBox.heightPx);
+      expect(cssPx('.list-item', 'max-width')).toBe(contentWidth(B(), panel(B(), 'inside-left-panel')));
+      expect(cssPx('.list-item', 'gap')).toBe(B().blockGapPx);
+      expect(cssPx('.list-item-details', 'width')).toBe(B().textColumnPx);
+      expect(cssPx('.qr-code-container', 'width')).toBe(B().logoBox.widthPx);
+      expect(cssPx('.qr-code-container', 'height')).toBe(B().qr.blockHeightPx);
+      expect(cssPx('.qr-code-container', 'gap')).toBe(B().qr.gapPx);
+      expect(cssPx('.qr-code-uploader', 'width')).toBe(B().qr.codePx);
+      expect(cssPx('#qr-code-canvas', 'width')).toBe(B().qr.codePx);
+      expect(cssPx('.custom-uploader', 'width')).toBe(B().logoBox.widthPx);
+      expect(cssPx('.custom-uploader', 'height')).toBe(B().logoBox.heightPx);
+      expect(cssPx('#front-cover-uploader', 'width')).toBe(B().frontCoverBox.widthPx);
+      expect(cssPx('#front-cover-uploader', 'height')).toBe(B().frontCoverBox.heightPx);
+    });
+
+    it('upload hints match the ones index.html shows', () => {
+      const html = readFileSync(resolve('index.html'), 'utf-8');
+      const hint = ([[w1, h1], [w2, h2]]) => `(${w1} × ${h1} px works, ${w2} × ${h2} px ideal)`;
+      expect(html).toContain(hint(B().logoUploadHint));
+      expect(html).toContain(hint(B().frontCoverUploadHint));
+    });
+  });
+
+  describe('tri-fold matches the spec', () => {
+    const T = () => FORMATS().trifold;
+    const B = () => FORMATS().bifold;
+
+    it('panels are 348 / 354 / 354 outside and 354 / 354 / 348 inside', () => {
+      expect(T().pages[0].panels.map((p) => [p.id, p.widthPx, p.role])).toEqual([
+        ['flap-panel', 348, 'titles'],
+        ['back-cover-panel', 354, 'back'],
+        ['front-cover-panel', 354, 'front'],
+      ]);
+      expect(T().pages[1].panels.map((p) => [p.id, p.widthPx, p.role])).toEqual([
+        ['inside-left-panel', 354, 'titles'],
+        ['inside-middle-panel', 354, 'titles'],
+        ['inside-right-panel', 348, 'titles'],
+      ]);
+    });
+
+    it('the flap and inside right are one panel: same width, 1/16 in narrower', () => {
+      expect(panel(T(), 'flap-panel').widthPx).toBe(panel(T(), 'inside-right-panel').widthPx);
+      expect(panel(T(), 'inside-left-panel').widthPx - panel(T(), 'flap-panel').widthPx).toBe(96 / 16);
+    });
+
+    it('content widths are 306 and 300', () => {
+      expect(contentWidth(T(), panel(T(), 'inside-left-panel'))).toBe(306);
+      expect(contentWidth(T(), panel(T(), 'flap-panel'))).toBe(300);
+    });
+
+    it('4 titles per panel, inside spread first, 18 / 19 / 20', () => {
+      expect(T().titlesPerPanel).toBe(4);
+      expect(T().titleOrder).toEqual(['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel']);
+      expect(T().maxBooks).toEqual([20, 19, 18]);
+    });
+
+    it('the cover box is the bifold 5:6 box at 86 %, 95 x 114', () => {
+      expect(T().coverBox).toEqual({ widthPx: 95, heightPx: 114 });
+      expect(T().coverBox.widthPx * 6).toBe(T().coverBox.heightPx * 5);
+      expect(Math.round(B().coverBox.widthPx * 0.86)).toBe(T().coverBox.widthPx);
+      expect(Math.round(B().coverBox.heightPx * 0.86)).toBe(T().coverBox.heightPx);
+      expect(T().textColumnPx).toBe(null);
+    });
+
+    it('QR code 120 px, blurb about 172 px; logo 306 x 144', () => {
+      expect(T().qr.codePx).toBe(120);
+      const inner = contentWidth(T(), panel(T(), 'back-cover-panel'));
+      expect(inner - T().qr.codePx - T().qr.gapPx).toBe(172);
+      expect(T().logoBox).toEqual({ widthPx: 306, heightPx: 144 });
+      expect(T().logoUploadHint).toEqual([[950, 450], [1900, 900]]);
+    });
+
+    it('front cover 306 x 768, canvas 1913 x 4800, counts 15 (default) and 18', () => {
+      expect(T().frontCoverBox).toEqual({ widthPx: 306, heightPx: 768 });
+      expect(T().frontCoverUploadHint).toEqual([[950, 2400], [1900, 4800]]);
+      expect(T().collageCanvas).toEqual({ widthPx: 1913, heightPx: 4800 });
+      expect(T().coverCounts).toEqual([15, 18]);
+      expect(T().defaultCoverCount).toBe(15);
+      expect(T().extraCoversGrid).toBe(false);
+      expect(T().wrapDescriptionDefault).toBe(true);
+    });
+  });
+});
