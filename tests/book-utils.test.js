@@ -1392,6 +1392,14 @@ describe('BookUtils.isDraftStateEffectivelyEmpty', () => {
     expect(BookUtils.isDraftStateEffectivelyEmpty(emptyState())).toBe(true);
   });
 
+  it('returns true when only ui.format is set (a setting, not content)', () => {
+    for (const format of ['bifold', 'trifold']) {
+      const s = emptyState();
+      s.ui.format = format;
+      expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(true);
+    }
+  });
+
   it('returns true when books array is missing entirely', () => {
     const s = emptyState();
     delete s.books;
@@ -2073,5 +2081,34 @@ describe('BookUtils.isTrifoldAvailable', () => {
     expect(avail({})).toBe(false);
     expect(avail({ enabled: 'yes', hostname: 'booklister.org' })).toBe(false);
     expect(avail({ enabled: false, hostname: null, search: null })).toBe(false);
+  });
+});
+
+describe('BookUtils.resolveFormat', () => {
+  const r = (v, a) => BookUtils.resolveFormat(v, a);
+
+  it('reads a missing or unknown value as the default format', () => {
+    expect(CONFIG.DEFAULT_FORMAT).toBe('bifold');
+    for (const v of [undefined, null, '', 'quadfold', 'TRIFOLD', 3, {}, 'toString', '__proto__']) {
+      expect(r(v, true)).toEqual({ saved: 'bifold', shown: 'bifold' });
+      expect(r(v, false)).toEqual({ saved: 'bifold', shown: 'bifold' });
+    }
+  });
+
+  it('shows a tri-fold list as a tri-fold when the format is available', () => {
+    expect(r('trifold', true)).toEqual({ saved: 'trifold', shown: 'trifold' });
+    expect(r('bifold', true)).toEqual({ saved: 'bifold', shown: 'bifold' });
+  });
+
+  it('shows a tri-fold list as a bifold when unavailable, but keeps it saved as tri-fold', () => {
+    expect(r('trifold', false)).toEqual({ saved: 'trifold', shown: 'bifold' });
+    expect(r('trifold', undefined)).toEqual({ saved: 'trifold', shown: 'bifold' });
+    expect(r('trifold', 'yes')).toEqual({ saved: 'trifold', shown: 'bifold' });
+  });
+
+  it('accepts every format in CONFIG.FORMATS', () => {
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      expect(r(key, true).saved).toBe(key);
+    }
   });
 });

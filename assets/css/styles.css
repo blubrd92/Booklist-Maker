@@ -1346,14 +1346,17 @@ input[type="color"]:hover {
   cursor: pointer;
   font-size: 0.9rem;
 }
-/* Segmented radio group used for the collage cover count selector. */
-.collage-cover-count-group {
+/* Segmented radio group used for the collage cover count selector and
+   the toolbar's format switch (.format-group, tri-fold only). */
+.collage-cover-count-group,
+.format-group {
   display: inline-flex;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
-.collage-cover-count-option {
+.collage-cover-count-option,
+.format-option {
   margin: 0;
   cursor: pointer;
   /* Containing block for the absolutely-positioned input below.
@@ -1362,7 +1365,8 @@ input[type="color"]:hover {
   position: relative;
   display: inline-flex;
 }
-.collage-cover-count-option input[type="radio"] {
+.collage-cover-count-option input[type="radio"],
+.format-option input[type="radio"] {
   /* Visually-hidden but accessible. Confined to the label via
      inset:0 so its absolute positioning never escapes the segment. */
   position: absolute;
@@ -1376,7 +1380,8 @@ input[type="color"]:hover {
   appearance: none;
   -webkit-appearance: none;
 }
-.collage-cover-count-option span {
+.collage-cover-count-option span,
+.format-option span {
   display: inline-block;
   padding: 4px 12px;
   font-size: 0.85rem;
@@ -1386,12 +1391,15 @@ input[type="color"]:hover {
   border-right: 1px solid var(--border-color);
   transition: background var(--transition-fast), color var(--transition-fast);
 }
-.collage-cover-count-option:last-child span { border-right: none; }
-.collage-cover-count-option input[type="radio"]:checked + span {
+.collage-cover-count-option:last-child span,
+.format-option:last-child span { border-right: none; }
+.collage-cover-count-option input[type="radio"]:checked + span,
+.format-option input[type="radio"]:checked + span {
   background: var(--primary-color);
   color: #fff;
 }
-.collage-cover-count-option input[type="radio"]:focus-visible + span {
+.collage-cover-count-option input[type="radio"]:focus-visible + span,
+.format-option input[type="radio"]:focus-visible + span {
   outline: 2px solid var(--primary-color);
   outline-offset: 1px;
 }
@@ -1637,6 +1645,30 @@ input[type="color"]:hover {
 
 .list-name-input::placeholder {
   color: var(--text-muted);
+}
+
+/* Format switch (tri-fold only). :not([hidden]) so the attribute keeps
+   it hidden wherever the tri-fold is not available. */
+.toolbar-format:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.toolbar-format .format-option span { white-space: nowrap; }
+/* With the switch showing, the hint drops to its own line on narrow
+   windows rather than the list name shrinking to a few letters. Scoped so the bifold-only toolbar is unchanged. */
+.toolbar:has(.toolbar-format:not([hidden])) { flex-wrap: wrap; row-gap: 8px; }
+.toolbar:has(.toolbar-format:not([hidden])) .toolbar-list-name { flex-shrink: 0; }
+.toolbar-format-label {
+  font-size: 0.9rem;
+  color: var(--text-light);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.format-option input[type="radio"]:disabled + span {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .toolbar-hint {
@@ -3946,7 +3978,8 @@ body.has-custom-qr #generate-qr-button:disabled {
   .zoom-label { height: 44px; }
   .custom-font-dropdown-trigger { min-height: 44px; }
   .custom-font-dropdown-option { padding: 12px 10px; }
-  .collage-cover-count-option span {
+  .collage-cover-count-option span,
+  .format-option span {
     display: inline-flex;
     align-items: center;
     padding: 12px 16px;

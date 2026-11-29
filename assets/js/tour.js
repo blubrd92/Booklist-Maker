@@ -539,6 +539,8 @@
     ],
     extraCollageCovers: [],
     ui: {
+      // The tour always runs in the bifold (docs/trifold/SPEC.md section 8).
+      format: 'bifold',
       stretchCovers: false, stretchBlockCovers: false,
       showQr: true, showBranding: true,
       // true mirrors index.html's default-checked "Style each line

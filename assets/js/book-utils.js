@@ -933,6 +933,26 @@
     },
 
     /**
+     * Which format a list is saved as and which one it renders in.
+     * `saved` is a known CONFIG.FORMATS key, else CONFIG.DEFAULT_FORMAT
+     * (a missing ui.format, from a file older than the tri-fold, is
+     * bifold). `shown` is `saved` when the tri-fold is available and the
+     * default otherwise, so a tri-fold list opened on booklister.org
+     * before launch renders as a bifold yet is saved back as 'trifold'.
+     * @param {*} value - ui.format as read from a state
+     * @param {boolean} trifoldAvailable - BookUtils.isTrifoldAvailable(...)
+     * @returns {{saved: string, shown: string}}
+     */
+    resolveFormat: function(value, trifoldAvailable) {
+      const formats = CONFIG.FORMATS || {};
+      const saved = (typeof value === 'string' && Object.prototype.hasOwnProperty.call(formats, value))
+        ? value
+        : CONFIG.DEFAULT_FORMAT;
+      const shown = (trifoldAvailable === true || saved === CONFIG.DEFAULT_FORMAT) ? saved : CONFIG.DEFAULT_FORMAT;
+      return { saved, shown };
+    },
+
+    /**
      * Whether the tri-fold format may be offered on this page. Always
      * when the flag is on; otherwise only on localhost, 127.0.0.1 and
      * Cloudflare Pages previews (`*.pages.dev`) whose query string

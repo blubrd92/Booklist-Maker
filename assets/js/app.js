@@ -62,6 +62,17 @@ const BooklistApp = (function() {
 
   let _collageGenId = 0;     // Generation counter to discard stale async collage results
   let _jigsawSeed = 1;        // Jigsaw's cut: Recut bumps it, and it is saved so a list keeps its puzzle
+  // Format (docs/trifold/). _savedFormat is what ui.format holds and is
+  // written back as read; the page renders getFormat(), which is the
+  // bifold wherever the tri-fold is not available (so a tri-fold list
+  // opened on booklister.org before launch shows as a bifold and keeps
+  // its format when saved).
+  const _trifoldAvailable = BookUtils.isTrifoldAvailable({
+    enabled: CONFIG.TRIFOLD_ENABLED,
+    hostname: window.location.hostname,
+    search: window.location.search,
+  });
+  let _savedFormat = CONFIG.DEFAULT_FORMAT;
   let _collageRegenPromise = null; // Resolves when the in-flight generateCoverCollage() settles (null when idle). Lets undo/redo await a render that's still catching up to the latest setting — see flushCollageRegen.
   // Pre-edit snapshot used by style inputs (color pickers, font selects, size
   // inputs, etc.) where the DOM value is mutated by the browser BEFORE the
@@ -580,6 +591,10 @@ const BooklistApp = (function() {
       insideRightPanel: document.getElementById('inside-right-panel'),
       frontCoverPanel: document.getElementById('front-cover-panel'),
       previewArea: document.getElementById('preview-area'),
+
+      // Format switch (tri-fold only; hidden unless available)
+      formatControl: document.getElementById('format-control'),
+      formatRadios: document.querySelectorAll('input[name="booklist-format"]'),
       
       // Cover and branding
       frontCoverUploader: document.getElementById('front-cover-uploader'),
@@ -8169,6 +8184,59 @@ const BooklistApp = (function() {
     return styles;
   }
   
+  // ---------------------------------------------------------------------------
+  // Format (bifold / tri-fold; docs/trifold/SPEC.md section 8)
+  // ---------------------------------------------------------------------------
+
+  /** The format the page renders in: the saved one, or the bifold where the tri-fold is unavailable. */
+  function getFormat() {
+    return BookUtils.resolveFormat(_savedFormat, _trifoldAvailable).shown;
+  }
+
+  /**
+   * Record a format (as read from a state, or picked in the switch) and
+   * mark the page with the one it renders in. Does not re-render;
+   * applyState renders afterwards and setFormat re-renders itself.
+   * #preview-area[data-format] is the marker rendering keys off.
+   */
+  function setFormatState(value) {
+    _savedFormat = BookUtils.resolveFormat(value, _trifoldAvailable).saved;
+    const shown = getFormat();
+    if (elements.previewArea) elements.previewArea.dataset.format = shown;
+    if (elements.formatRadios) {
+      elements.formatRadios.forEach(radio => { radio.checked = radio.value === shown; });
+    }
+  }
+
+  /** The switch: change format and re-render. */
+  function setFormat(value) {
+    if (_tourActive || !_trifoldAvailable) return;
+    const before = getFormat();
+    setFormatState(value);
+    if (getFormat() === before) return;
+    renderBooklist();
+    debouncedSave();
+  }
+
+  /** Locked during the tour, which always runs in the bifold. */
+  function setFormatControlDisabled(disabled) {
+    if (!elements.formatRadios) return;
+    elements.formatRadios.forEach(radio => { radio.disabled = !!disabled; });
+  }
+
+  /** Mark the page's format and reveal the switch where the tri-fold is available. */
+  function initFormatControl() {
+    setFormatState(_savedFormat);
+    if (!_trifoldAvailable || !elements.formatControl) return;
+    elements.formatControl.hidden = false;
+    elements.formatRadios.forEach(radio => {
+      bindPreChangeCapture(radio, 'set-format');
+      radio.addEventListener('change', () => {
+        if (radio.checked) setFormat(radio.value);
+      });
+    });
+  }
+
   function serializeState() {
     const books = myBooklist.map(b => ({
       key: b.key,
@@ -8237,6 +8305,8 @@ const BooklistApp = (function() {
         coverData: ec.coverData
       })),
       ui: {
+        // The saved format, not the shown one: see _savedFormat.
+        format: _savedFormat,
         stretchCovers: !!elements.stretchCoversToggle?.checked,
         stretchBlockCovers: !!elements.stretchBlockCoversToggle?.checked,
         showQr: !!elements.toggleQrCode?.checked,
@@ -8469,6 +8539,10 @@ const BooklistApp = (function() {
     if (elements.toggleBranding) elements.toggleBranding.checked = !!loaded.ui?.showBranding;
     if (elements.stretchCoversToggle) elements.stretchCoversToggle.checked = !!loaded.ui?.stretchCovers;
     if (elements.stretchBlockCoversToggle) elements.stretchBlockCoversToggle.checked = !!loaded.ui?.stretchBlockCovers;
+
+    // Format. A file from before the tri-fold has none: bifold. Set
+    // before the render below so it renders in the right format.
+    setFormatState(loaded.ui?.format);
     
     // Restore cover text + style mode. States without the
     // coverTextModel marker predate the unified model: in their
@@ -11078,7 +11152,10 @@ const BooklistApp = (function() {
     _tourActive = true;
     _isRestoring = true; // Also suppress side-effects during the blank reset
 
-    // 5. Reset to blank
+    // 5. Reset to blank. The tour always runs in the bifold; the user's
+    // format is in the backup and comes back with it in exitTourMode.
+    setFormatState(CONFIG.DEFAULT_FORMAT);
+    setFormatControlDisabled(true);
     initializeBooklist();
 
     // Reset UI controls to defaults
@@ -11192,6 +11269,7 @@ const BooklistApp = (function() {
     _deleteImageIDB(TOUR_BACKUP_IDB_KEY);
     _tourActive = false;
     _isRestoring = false;
+    setFormatControlDisabled(false);
 
     // Re-sync draft with restored state
     saveDraftLocal();
@@ -11896,6 +11974,7 @@ const BooklistApp = (function() {
     initUndoRedoControls();
     initMobileAutoFit();
     initMobileChrome();
+    initFormatControl();
 
     // Sync the style panels to the checkbox's shipped default (checked:
     // per-line styling); also syncs the per-line group labels with the

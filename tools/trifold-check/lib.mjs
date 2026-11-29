@@ -261,6 +261,32 @@ export async function buildFixture(page, { titles = 13, qr = true, branding = tr
   await settle(page);
 }
 
+/* ------------------------------------------------------------------------ */
+/* Save and Load                                                            */
+/* ------------------------------------------------------------------------ */
+
+/** Press Save and return the downloaded .booklist, parsed. */
+export async function saveBooklist(page) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.evaluate(() => document.querySelector('#save-list-button').click()),
+  ]);
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const c of stream) chunks.push(c);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+/** Load a state through the real Load button's file input; resolves once applied. */
+export async function loadBooklist(page, state, name = 'fixture.booklist') {
+  await page.setInputFiles('#load-list-input', {
+    name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)),
+  });
+  // The handler clears the input once the file is applied.
+  await page.waitForFunction(() => !document.querySelector('#load-list-input').files.length);
+  await settle(page, 300);
+}
+
 /** Wait out debounced saves, cover regeneration and image decoding. */
 export async function settle(page, ms = 900) {
   await page.waitForTimeout(ms);

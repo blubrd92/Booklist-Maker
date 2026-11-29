@@ -37,3 +37,19 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   test: repoint it, don't drop it.
 - `BookUtils.isTrifoldAvailable({ enabled, hostname, search })` takes
   `CONFIG.TRIFOLD_ENABLED` and `window.location.hostname` / `.search`.
+
+## 1.2
+
+- `#preview-area[data-format]` is the format marker (`bifold` / `trifold`),
+  always set. In app.js read the format with `getFormat()`; never read
+  `_savedFormat` for rendering (it can be 'trifold' where the tri-fold is
+  unavailable, which must render as bifold). `setFormatState(v)` records +
+  marks without rendering; `setFormat(v)` is the switch path and calls
+  `renderBooklist()`: extend it when switching needs more re-rendering.
+- `applyState` calls `setFormatState` before its render; `enterTourMode`
+  forces bifold before its blank reset and `exitTourMode`'s `applyState`
+  restores. `BookUtils.resolveFormat(value, available)` -> `{saved, shown}`.
+- Acceptance helpers added to lib.mjs: `saveBooklist(page)` (parsed Save
+  download) and `loadBooklist(page, state)` (through the Load input).
+- Any styles.css edit restamps all 7 pages, privacy.html and terms.html
+  included (only their `?v=` token changes; no policy text).
