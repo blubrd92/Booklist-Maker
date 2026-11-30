@@ -110,6 +110,10 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - `setFormat` now also re-renders the extras grid and its count.
 - lib.mjs: `makeSolidCovers(page, colors)` and `bookEntry(i, opts)` build
   hand-made `.booklist` fixtures (load them with `loadBooklist`).
+- (added in 2.4) "Clear content, keep styles" (`clearContentKeepStyles`)
+  is the one path that does touch hidden titles 16-20: it applies a state
+  with `books: []`, which pads to 20 blank slots, so it blanks them along
+  with the shown ones (A6). Left as is; undo restores them.
 - The 1.3 verifier's "tri-fold reloads as bifold" probe reloaded inside the
   400 ms autosave debounce; past it (with `?trifold=1`) the draft reopens as
   a tri-fold, as 1.2.mjs already checks.
@@ -165,6 +169,31 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   7-8), the same as the bifold (3 titles, T1 to the inside right lands at
   5, blanks 3-4). Neither format compacts a list on a drag.
 
+## 2.4
+
+- No app change was needed: `setFormat` re-renders from the 20 slots, so a
+  switch never loses a title, and the phone sheet, its "N of M" (`MAX_BOOKS`)
+  and Up / Down (`handleBookReorder`) already follow the tri-fold. 2.4.mjs
+  proves the round trip (the saved books are identical after tri-fold ->
+  bifold -> reload -> tri-fold) and the phone flow at 390 px.
+- Counts that include titles hidden behind the QR block and logo are the
+  bifold's own behavior and were kept: after an 18-title tri-fold switches
+  to the bifold (limit 13), Folio's context reads `bookCount` 15 and the
+  phone's Preview badge says 15 while 13 show (a 15-title bifold turning
+  the QR code on does the same).
+- lib.mjs: `openApp(..., { initScript })` (runs before page scripts, on
+  reloads too), `FOLIO_CONTEXT_PROBE` + `readFolioContext(page)` (Folio's
+  live context; folio.js has no getter), and `measurePreviewFit(page,
+  { skip })` (pages' edges and anything past `.main-content`'s right edge).
+
+## For 6.1
+
+- (from 2.4) At 390 px the tri-fold Preview scrolls sideways by 41 px
+  because `#front-cover-uploader` is still 480 px wide (A9). Once it is
+  306 x 768, change 2.4.mjs's "front cover uploader still overhangs" check
+  to "no sideways scroll" (scroll width equals client width), as its bifold
+  check already says.
+
 ## For 4.x
 
 - (from 2.3) The tri-fold has two left-controls panels right of a
@@ -194,3 +223,8 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   line in `handleDeleteBook` (app.js): set the label to `Add "<title>" to
   booklist` next to the text reset, with the title read from the card's
   `.book-title`. Not done because it changes the bifold.
+- (2.4) The phone's Preview badge and Folio's title count include titles
+  the QR block and logo hide (bifold: 15 titles with both on shows 13 but
+  badges 15). A switch from an 18-title tri-fold now lands there routinely.
+  Counting only the first `MAX_BOOKS` would fix both; not done because it
+  changes the bifold.

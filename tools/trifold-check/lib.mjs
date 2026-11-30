@@ -80,8 +80,10 @@ export async function launchBrowser() {
  * no draft restores and Folio stays hidden). Fixed viewport so the
  * preview's fit-to-width zoom, and therefore every screenshot, is stable.
  */
-export async function openApp(browser, origin, { path = '/index.html', viewport = { width: 1600, height: 1200 } } = {}) {
+export async function openApp(browser, origin, { path = '/index.html', viewport = { width: 1600, height: 1200 }, initScript = null } = {}) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, acceptDownloads: true });
+  // Runs before any page script on every load of this context, reloads included.
+  if (initScript) await context.addInitScript(initScript);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -93,6 +95,32 @@ export async function openApp(browser, origin, { path = '/index.html', viewport 
   await page.addStyleTag({ content: '#notification-area, .preview-helper-chip { display: none !important; }' });
   await page.waitForTimeout(300);
   return { context, page, errors };
+}
+
+/**
+ * An `initScript` for openApp that keeps the function app.js hands to
+ * window.folio.setContextProvider, so readFolioContext can read what
+ * Folio would see. folio.js exposes no getter; this wraps the setter as
+ * window.folio is assigned and changes nothing else.
+ */
+export function FOLIO_CONTEXT_PROBE() {
+  let folio;
+  Object.defineProperty(window, 'folio', {
+    configurable: true,
+    get: () => folio,
+    set: value => {
+      folio = value;
+      if (value && typeof value.setContextProvider === 'function') {
+        const set = value.setContextProvider;
+        value.setContextProvider = fn => { window.__folioContextProvider = fn; return set(fn); };
+      }
+    },
+  });
+}
+
+/** Folio's live context ({ bookCount, maxBooks, ... }); needs FOLIO_CONTEXT_PROBE. */
+export async function readFolioContext(page) {
+  return page.evaluate(() => (window.__folioContextProvider ? window.__folioContextProvider() : null));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -568,6 +596,40 @@ export async function measurePageLayout(page, { printMode = false } = {}) {
     await settle(page, 200);
   }
   return out;
+}
+
+/**
+ * How the preview sits in its scroll area (.main-content), in screen
+ * pixels: the area's visible and scroll widths, the zoom, each print
+ * page's left and right edge, and every shown element inside the preview
+ * that reaches past the area's right edge (`id.class left-right`), with
+ * the elements inside an id'd ancestor in `skip` left out.
+ */
+export async function measurePreviewFit(page, { skip = [] } = {}) {
+  return page.evaluate(({ skip, ids }) => {
+    const area = document.querySelector('.main-content');
+    const ar = area.getBoundingClientRect();
+    const preview = document.getElementById('preview-area');
+    const pages = ids.map(id => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return { id, left: r.left - ar.left, right: r.right - ar.left };
+    });
+    const skipped = el => skip.some(id => el.closest(`#${id}`));
+    const overflow = Array.from(preview.querySelectorAll('*')).filter(el => {
+      if (skipped(el)) return false;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      const cs = window.getComputedStyle(el);
+      return cs.visibility !== 'hidden' && r.right > ar.right + 0.5;
+    }).map(el => {
+      const r = el.getBoundingClientRect();
+      return `${el.id || el.tagName.toLowerCase()}.${Array.from(el.classList).join('.')} ${Math.round(r.left - ar.left)}-${Math.round(r.right - ar.left)}`;
+    });
+    return {
+      clientWidth: area.clientWidth, scrollWidth: area.scrollWidth,
+      zoom: Number(window.getComputedStyle(preview).zoom) || 1, pages, overflow,
+    };
+  }, { skip, ids: PAGE_IDS });
 }
 
 /** Number of pages in a PDF file's bytes (page objects, not the /Pages tree). */
