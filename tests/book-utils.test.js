@@ -2366,3 +2366,30 @@ describe('BookUtils.getBackTitleSlots', () => {
     }
   });
 });
+
+describe('BookUtils.isControlsRightPanel', () => {
+  const right = format => BookUtils.getTitlePanels(format).map(p => p.id)
+    .filter(id => BookUtils.isControlsRightPanel(format, id));
+
+  it('puts the bifold controls on the right only on the inside right, as before', () => {
+    expect(right('bifold')).toEqual(['inside-right-panel']);
+  });
+
+  it('puts the tri-fold controls on the right only on the inside right, the last panel of its page', () => {
+    expect(right('trifold')).toEqual(['inside-right-panel']);
+    for (const id of ['inside-left-panel', 'inside-middle-panel', 'flap-panel', 'back-cover-panel']) {
+      expect(BookUtils.isControlsRightPanel('trifold', id)).toBe(false);
+    }
+  });
+
+  it('is false for panels without titles and for unknown ids', () => {
+    expect(BookUtils.isControlsRightPanel('bifold', 'front-cover-panel')).toBe(false);
+    expect(BookUtils.isControlsRightPanel('trifold', 'front-cover-panel')).toBe(false);
+    expect(BookUtils.isControlsRightPanel('bifold', 'inside-middle-panel')).toBe(false);
+    expect(BookUtils.isControlsRightPanel('bifold', 'nope')).toBe(false);
+  });
+
+  it('reads an unknown format as the default', () => {
+    expect(BookUtils.isControlsRightPanel('zigzag', 'inside-right-panel')).toBe(true);
+  });
+});

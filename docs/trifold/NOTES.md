@@ -134,6 +134,47 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   re-render, so the position box's `max` keeps the old limit until the
   next render (pre-existing; 2.2.mjs reads it right after a Load).
 
+## 2.3
+
+- Sortable is created on every panel in `ALL_TITLE_PANEL_IDS` (the
+  bifold's three plus the flap and middle), once, at init. A panel the
+  format hides is `display: none` but still a Sortable, and Sortable's
+  empty-list detection ignores visibility: its 0 x 0 box at the window's
+  top-left corner took a title dragged there (reviewer, 2.3). Sortable's
+  `onMove` now refuses any panel outside `getTitlePanelElements()`, and
+  `onEnd` re-renders without an undo step if the item still ends up
+  outside them. Any new Sortable on a panel that can hide needs the same. The controls side
+  is `controlsGoRight(panel)` (app.js) over `BookUtils.isControlsRightPanel`
+  (last panel of its page: the inside right in both formats, A8), used by
+  `createListItemControls` and Sortable's `onChange`.
+- A cross-panel drop that keeps the order (title 16 dropped at the top of
+  the back) shows 16 mid-drag, pushes no undo step and re-renders it back
+  at the foot of the flap, as the bifold does with 10 and its back.
+- lib.mjs: `TITLE_PANEL_IDS`, `readTitlePanels(page)` (shown blocks per
+  panel: title, number, controls side) and `dragTitle(page, from, to)`
+  (real pointer drag by the handle; returns the placeholder's panel and
+  live number and every live number just before the drop). Use a
+  1600 x 2000 viewport so both pages are on screen and no drag scrolls.
+  `dragTitle` also takes `via: [{ x, y }]` waypoints and a `{ x, y }`
+  drop point; it parks the pointer at (0, 0) only after the drop.
+- Tri-fold blocks still overflow their 306 px content (480 px of cover
+  and text) until 4.x; `dragTitle` aims at the cover side of the target
+  block (dx 0.15), which is inside its own panel.
+- A title dragged past blank slots lands where dropped and the blanks stay
+  behind it (7-title tri-fold, T1 to the inside right lands at 9, blanks
+  7-8), the same as the bifold (3 titles, T1 to the inside right lands at
+  5, blanks 3-4). Neither format compacts a list on a drag.
+
+## For 4.x
+
+- (from 2.3) The tri-fold has two left-controls panels right of a
+  neighbor: the middle against the inside left (page 2) and the back
+  against the flap (page 1). 2.3.mjs checks only that their left controls
+  clear the neighbor's content box, not its blocks: the blocks overflow
+  that box, so today the controls overlap them (A8). Once 4.x narrows the
+  blocks, check both boundaries (middle vs inside left, back vs flap)
+  against the neighbor's blocks' real rects.
+
 ## For 6.2
 
 - (from 2.1) Decide what a tri-fold `applyState` does with more stars than

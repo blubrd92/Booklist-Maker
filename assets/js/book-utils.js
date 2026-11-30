@@ -1121,6 +1121,29 @@
     },
 
     /**
+     * Whether a format's title panel carries its blocks' controls (drag
+     * handle, position box, star, delete) on the right instead of the
+     * left: true for a title panel that is the last panel of its page, so
+     * its controls hang off the sheet's right edge rather than over the
+     * page. The bifold's inside right; the tri-fold's inside right too
+     * (the flap, back, inside left and middle keep them on the left).
+     * False for any id the format has no title panel for. An unknown
+     * format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {string} panelId - a panel element id (no '#')
+     * @returns {boolean}
+     */
+    isControlsRightPanel: function(format, panelId) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      if (formats[key].titleOrder.indexOf(panelId) === -1) return false;
+      return formats[key].pages.some(function(pageSpec) {
+        const last = pageSpec.panels[pageSpec.panels.length - 1];
+        return !!last && last.id === panelId;
+      });
+    },
+
+    /**
      * A list as loaded from a state, sized to CONFIG.LIST_SLOTS: entries
      * past it are dropped and missing ones are blank slots
      * (createBlankBook unless `makeBlank` is given).

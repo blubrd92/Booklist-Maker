@@ -1929,6 +1929,15 @@ const BooklistApp = (function() {
     MAX_BOOKS = BookUtils.getMaxBooks(getFormat(), getBackElementCount());
   }
 
+  /**
+   * Whether title blocks in this panel carry their controls on the right:
+   * the format's last panel on a page (the inside right in both formats),
+   * so the controls hang off the sheet's edge (BookUtils.isControlsRightPanel).
+   */
+  function controlsGoRight(panel) {
+    return !!panel && BookUtils.isControlsRightPanel(getFormat(), panel.id);
+  }
+
   /** The current format's title panels in list order, as elements. */
   function getTitlePanelElements() {
     return BookUtils.getTitlePanels(getFormat())
@@ -2121,7 +2130,7 @@ const BooklistApp = (function() {
     const controlsDiv = document.createElement('div');
     controlsDiv.className = 'list-item-controls';
     
-    if (targetPanel === elements.insideRightPanel) {
+    if (controlsGoRight(targetPanel)) {
       controlsDiv.classList.add('controls-right');
     }
     
@@ -9361,17 +9370,35 @@ const BooklistApp = (function() {
       // onStart passes the zoom along so the copy still matches in size.
       fallbackOnBody: true,
       // The placeholder moved: show every block's landing number now, and
-      // put its controls on the side its current page uses (the right
-      // inside page carries them on the right).
+      // put its controls on the side its current panel uses (the inside
+      // right, last on its page, carries them on the right).
       onChange: function(evt) {
         const controls = evt.item.querySelector('.list-item-controls');
-        if (controls) controls.classList.toggle('controls-right', evt.item.parentElement === elements.insideRightPanel);
+        if (controls) controls.classList.toggle('controls-right', controlsGoRight(evt.item.parentElement));
         renumberListItems();
+      },
+      // Only the current format's panels take a title. The others still
+      // carry a Sortable (one set for both formats, made once at init),
+      // and a hidden panel is empty with a 0 x 0 box at the window's
+      // top-left corner, which Sortable's empty-list detection (within
+      // emptyInsertThreshold of the box, shown or not) would otherwise
+      // offer as a drop position when the pointer passes that corner.
+      onMove: function(evt) {
+        return getTitlePanelElements().includes(evt.to);
       },
       onEnd: function(evt) {
         document.body.classList.remove('is-dragging-title');
         if (window.folio) window.folio.stopWatch();
-        const newBooklist = getListItemsInOrder()
+        const items = getListItemsInOrder();
+        // Dropped outside the current format's panels (onMove should make
+        // this impossible): treat it as cancelled rather than appending the
+        // title after the rendered blocks, where it could land in a hidden
+        // slot.
+        if (!items.includes(evt.item)) {
+          renderBooklist();
+          return;
+        }
+        const newBooklist = items
           .map(item => myBooklist.find(b => b.key === item.dataset.id))
           .filter(Boolean);
         myBooklist.forEach(b => { if (!newBooklist.includes(b)) newBooklist.push(b); });
@@ -9399,9 +9426,13 @@ const BooklistApp = (function() {
       },
     };
     
-    new Sortable(elements.insideLeftPanel, sortableOptions);
-    new Sortable(elements.insideRightPanel, sortableOptions);
-    new Sortable(elements.backCoverPanel, sortableOptions);
+    // Every panel any format puts titles in, so one group spans the
+    // bifold's three and the tri-fold's five. A panel the current format
+    // hides is display: none, and onMove refuses it as a drop position.
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (panel) new Sortable(panel, sortableOptions);
+    });
     
     // Extra covers sortable (only for draggable-extra items, not from-list)
     if (elements.extraCoversGrid) {

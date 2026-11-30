@@ -375,6 +375,108 @@ export async function settle(page, ms = 900) {
 }
 
 /* ------------------------------------------------------------------------ */
+/* Title blocks and reordering                                              */
+/* ------------------------------------------------------------------------ */
+
+/** Every panel that holds titles in some format, tri-fold title order. */
+export const TITLE_PANEL_IDS = ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'];
+
+/**
+ * The shown title blocks of every title panel, in DOM order:
+ * { '<panel id>': [{ title, number, controlsRight }] }. `title` is the
+ * title field's text, `number` the position box's value.
+ */
+export async function readTitlePanels(page) {
+  return page.evaluate(ids => {
+    const shown = el => window.getComputedStyle(el).display !== 'none';
+    const out = {};
+    for (const id of ids) {
+      const panel = document.getElementById(id);
+      out[id] = Array.from(panel.querySelectorAll(':scope > .list-item')).filter(shown).map(item => ({
+        title: item.querySelector('.title-field')?.innerText.trim(),
+        number: Number(item.querySelector('.item-number')?.value),
+        controlsRight: !!item.querySelector('.list-item-controls')?.classList.contains('controls-right'),
+      }));
+    }
+    return out;
+  }, TITLE_PANEL_IDS);
+}
+
+/** The centre of an element in viewport pixels (null when it is missing). */
+async function centreOf(page, selector, { dx = 0.5, dy = 0.5 } = {}) {
+  return page.evaluate(({ selector, dx, dy }) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width * dx, y: r.top + r.height * dy };
+  }, { selector, dx, dy });
+}
+
+/**
+ * Drag a title block by its drag handle with the real pointer (Sortable's
+ * pointer mode, as in the app) and drop it at a point over another block.
+ *
+ *   from:   selector of the block to drag (a `.list-item`)
+ *   to:     selector of the element to drop over, or a viewport point
+ *           { x, y } to drop at
+ *   at:     where on `to`, as fractions of its box ({ dx, dy }); the
+ *           default is the middle of a block's cover box side
+ *   via:    viewport points ({ x, y }) the pointer passes through, and
+ *           rests on briefly, on its way to `to`
+ *
+ * Reads the page just before the drop and returns
+ * { ghost: { panel, number, controlsRight }, numbers: [...] }: the
+ * placeholder's panel, its live position number and controls side, and
+ * every shown block's live number in list order (TITLE_PANEL_IDS order
+ * filtered to the panels that show).
+ */
+export async function dragTitle(page, from, to, { at = { dx: 0.15, dy: 0.5 }, steps = 24, via = [] } = {}) {
+  const handle = await centreOf(page, `${from} .drag-handle`);
+  if (!handle) throw new Error(`dragTitle: no drag handle in ${from}`);
+  await page.mouse.move(handle.x, handle.y);
+  await page.waitForTimeout(80);
+  await page.mouse.down();
+  // A first small move starts Sortable's pointer drag.
+  await page.mouse.move(handle.x + 4, handle.y + 4, { steps: 2 });
+  await page.waitForTimeout(80);
+  for (const p of via) {
+    await page.mouse.move(p.x, p.y, { steps });
+    await page.waitForTimeout(200);
+    await page.mouse.move(p.x + 1, p.y + 1, { steps: 2 });
+    await page.waitForTimeout(200);
+  }
+  const target = typeof to === 'string' ? await centreOf(page, to, at) : to;
+  if (!target) { await page.mouse.up(); throw new Error(`dragTitle: no drop target ${to}`); }
+  await page.mouse.move(target.x, target.y, { steps });
+  await page.waitForTimeout(250);
+  // A last nudge on the spot lets Sortable settle the placeholder.
+  await page.mouse.move(target.x + 1, target.y + 1, { steps: 2 });
+  await page.waitForTimeout(300);
+  const mid = await page.evaluate(ids => {
+    const ghost = document.querySelector('.list-item.sortable-ghost');
+    const shown = el => window.getComputedStyle(el).display !== 'none';
+    const numbers = ids.map(id => document.getElementById(id)).filter(shown)
+      .flatMap(p => Array.from(p.querySelectorAll(':scope > .list-item')))
+      .map(item => Number(item.querySelector('.item-number')?.value));
+    return {
+      ghost: ghost ? {
+        panel: ghost.parentElement?.id,
+        number: Number(ghost.querySelector('.item-number')?.value),
+        controlsRight: !!ghost.querySelector('.list-item-controls')?.classList.contains('controls-right'),
+      } : null,
+      numbers,
+    };
+  }, TITLE_PANEL_IDS);
+  await page.mouse.up();
+  // Park the pointer only after the drop: a pointer near the window's
+  // top-left corner mid-drag is itself a test case (a hidden, empty panel
+  // sits there at 0 x 0; see chunks/2.3.mjs).
+  await page.mouse.move(0, 0);
+  await settle(page, 400);
+  return mid;
+}
+
+/* ------------------------------------------------------------------------ */
 /* Cover collage                                                            */
 /* ------------------------------------------------------------------------ */
 
