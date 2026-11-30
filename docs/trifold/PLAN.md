@@ -26,7 +26,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 2.2 | Titles into the panels | done | Placement, back-title count and MAX_BOOKS come from CONFIG.FORMATS (getTitlePanels, getMaxBooks, getBackTitleSlots); tri-fold 4 per panel, limits 18/19/20. Drag on flap/middle is 2.3. |
 | 2.3 | Reordering across panels | done | Sortable on every title panel, guarded by onMove so hidden panels never take a drop (bifold corner-drag bug found and fixed); controls on the right only on a page's last panel. Extra owner-approved fix round after 3 checks. A8. Recheck placeholder side after 4.x. |
 | 2.4 | Switching formats, phone check | done | No app change needed; proof script for switch round trip, reload, phone fit and sheet "N of M". A6 gains the Clear-content exception; A9 accepts the 41 px phone overhang until 6.1. |
-| CP-A | **Checkpoint A**: titles in place | todo | |
+| CP-A | **Checkpoint A**: titles in place | waiting | Review page: https://claude.ai/artifact/78guvsfKBZcJjLGwkmo2YM |
 | 3.1 | Back panel parity | todo | |
 | 3.2 | Two logos in the tool | todo | |
 | 3.3 | Two logos on branded instances | todo | |
