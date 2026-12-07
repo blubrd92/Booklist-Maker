@@ -541,6 +541,8 @@
     ui: {
       // The tour always runs in the bifold (docs/trifold/SPEC.md section 8).
       format: 'bifold',
+      // Each format's wrap default (CONFIG.FORMATS.*.wrapDescriptionDefault).
+      descriptionWrap: { bifold: false, trifold: true },
       stretchCovers: false, stretchBlockCovers: false,
       showQr: true, showBranding: true,
       // true mirrors index.html's default-checked "Style each line

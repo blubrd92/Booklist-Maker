@@ -2477,6 +2477,63 @@ describe('BookUtils.getBackPanelLayout', () => {
   });
 });
 
+describe('BookUtils.readDescriptionWrap', () => {
+  it('defaults the tri-fold on and the bifold off when nothing is saved', () => {
+    expect(BookUtils.readDescriptionWrap(undefined)).toEqual({ bifold: false, trifold: true });
+    expect(BookUtils.readDescriptionWrap(null)).toEqual({ bifold: false, trifold: true });
+  });
+
+  it('keeps each format\'s saved value', () => {
+    expect(BookUtils.readDescriptionWrap({ bifold: true, trifold: false })).toEqual({ bifold: true, trifold: false });
+  });
+
+  it('fills a missing format from its own default', () => {
+    expect(BookUtils.readDescriptionWrap({ bifold: true })).toEqual({ bifold: true, trifold: true });
+    expect(BookUtils.readDescriptionWrap({ trifold: false })).toEqual({ bifold: false, trifold: false });
+  });
+
+  it('ignores values that are not booleans, unknown keys and non-objects', () => {
+    expect(BookUtils.readDescriptionWrap({ bifold: 'yes', trifold: 0, zigzag: true }))
+      .toEqual({ bifold: false, trifold: true });
+    expect(BookUtils.readDescriptionWrap(true)).toEqual({ bifold: false, trifold: true });
+    expect(BookUtils.readDescriptionWrap([true, false])).toEqual({ bifold: false, trifold: true });
+  });
+
+  it('reads every default from CONFIG.FORMATS', () => {
+    const wrap = BookUtils.readDescriptionWrap({});
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      expect(wrap[key]).toBe(CONFIG.FORMATS[key].wrapDescriptionDefault);
+    }
+  });
+
+  it('returns a new object', () => {
+    const saved = { bifold: true, trifold: true };
+    const out = BookUtils.readDescriptionWrap(saved);
+    out.bifold = false;
+    expect(saved.bifold).toBe(true);
+  });
+});
+
+describe('BookUtils.wrapsDescription', () => {
+  const wrap = { bifold: true, trifold: false };
+
+  it('follows the shown format\'s setting where the tri-fold is available', () => {
+    expect(BookUtils.wrapsDescription(wrap, 'bifold', true)).toBe(true);
+    expect(BookUtils.wrapsDescription(wrap, 'trifold', true)).toBe(false);
+    expect(BookUtils.wrapsDescription({ bifold: false, trifold: true }, 'trifold', true)).toBe(true);
+  });
+
+  it('never wraps where the tri-fold is unavailable', () => {
+    expect(BookUtils.wrapsDescription(wrap, 'bifold', false)).toBe(false);
+    expect(BookUtils.wrapsDescription({ bifold: true, trifold: true }, 'trifold', false)).toBe(false);
+  });
+
+  it('reads a missing or unknown entry as off', () => {
+    expect(BookUtils.wrapsDescription(null, 'bifold', true)).toBe(false);
+    expect(BookUtils.wrapsDescription(wrap, 'zigzag', true)).toBe(false);
+  });
+});
+
 describe('BookUtils.formatUploadHint', () => {
   it('writes the size line the uploaders show', () => {
     expect(BookUtils.formatUploadHint([[1500, 450], [3000, 900]])).toBe('(1500 \u00D7 450 px works, 3000 \u00D7 900 px ideal)');

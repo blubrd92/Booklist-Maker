@@ -241,6 +241,32 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   library's tri-fold logo. A real branded sign-in was not run.
 - A fresh `openApp(..., '?trifold=1')` opens in the bifold; switch first.
 
+## 4.1
+
+- Wrapping is the class `.wraps-description` on `.list-item`, set by
+  `createListItem` and toggled live by `applyDescriptionWrap()` (called
+  from `setFormatState`) from `isDescriptionWrapOn()` =
+  `BookUtils.wrapsDescription(_descriptionWrap, getFormat(), available)`:
+  never where the tri-fold is unavailable. Saved as `ui.descriptionWrap`
+  `{ bifold, trifold }` (`BookUtils.readDescriptionWrap` fills defaults
+  from `wrapDescriptionDefault`). CSS floats the cover box; nothing in the
+  flex layout changed, so wrap-off is today's block exactly.
+- Title and author now sit in `.list-item-heading` (`display: contents`
+  unless wrapping, then a BFC so both stay beside the box). Their parent
+  is no longer `.list-item-details`.
+- `updateBackCoverVisibility` sets shown back titles' inline display to
+  `''`, not `'flex'` (an inline flex beat the wrap's `flow-root`).
+- The style-group input sweep (`select, input` in each
+  `[data-style-group]`) skips `#description-wrap-toggle`, which takes its
+  undo step from `bindPreChangeCapture`; a new non-style input in a style
+  box needs the same exclusion or it gets two undo steps.
+- lib.mjs: `measureTitleBlocks(page, { printMode })` (every shown block in
+  title order: block, cover box, title/author boxes, description text
+  lines, controls, in sheet px).
+- With the bifold's 110 x 132 box, wrapping fits 3 maximum-description
+  titles plus a QR block or logo on the tri-fold back (~11 px spare), so
+  3.1.mjs's PENDING_4X now covers only the 4-title case (52.4 px short).
+
 ## For 6.1
 
 - (from 2.4) At 390 px the tri-fold Preview scrolls sideways by 41 px
@@ -251,19 +277,19 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 
 ## For 4.x
 
-- (from 2.3) The tri-fold has two left-controls panels right of a
-  neighbor: the middle against the inside left (page 2) and the back
-  against the flap (page 1). 2.3.mjs checks only that their left controls
-  clear the neighbor's content box, not its blocks: the blocks overflow
-  that box, so today the controls overlap them (A8). Once 4.x narrows the
-  blocks, check both boundaries (middle vs inside left, back vs flap)
-  against the neighbor's blocks' real rects.
+- (from 2.3, updated 4.1) The tri-fold has two left-controls panels right
+  of a neighbor: the middle against the inside left (page 2) and the back
+  against the flap (page 1) (A8). 4.1.mjs checks both against the
+  neighbor's blocks' real rects with wrapping on (5.6 px clear, blocks at
+  their 306 / 300 px content width). 4.2 should recheck with its 95 px box
+  and with wrapping off.
 
-- (from 3.1) 3.1.mjs pins three tri-fold back cases as "until 4.x ...
-  do not fit yet" (QR only, logo only, neither, every description at the
-  ~293-character maximum; A10). Once the rebuilt blocks fit, those checks
-  fail on purpose: drop `PENDING_4X` in 3.1.mjs so they become the hard
-  "nothing overflows" check (and the QR block / logo keep 144 px).
+- (from 3.1, updated 4.1) 3.1.mjs still pins one tri-fold back case as
+  "until 4.x ... does not fit yet": neither QR nor logo, four titles,
+  every description at the ~293-character maximum (A10; 52.4 px short
+  with the 110 x 132 box and wrapping on). Once 4.2's box makes it fit
+  the check fails on purpose: drop `PENDING_4X` in 3.1.mjs so it becomes
+  the hard "nothing overflows" check.
 
 ## For 6.2
 

@@ -1173,6 +1173,40 @@
     },
 
     /**
+     * Each format's "wrap descriptions under the cover box" setting
+     * (SPEC.md section 3), as saved in ui.descriptionWrap: one boolean
+     * per CONFIG.FORMATS key. A format missing from the value, or not a
+     * boolean there (a file older than the setting holds none), takes
+     * its wrapDescriptionDefault: tri-fold on, bifold off.
+     * @param {*} value - ui.descriptionWrap as read from a state
+     * @returns {Object<string, boolean>} a new object, every format keyed
+     */
+    readDescriptionWrap: function(value) {
+      const formats = CONFIG.FORMATS || {};
+      const src = (value && typeof value === 'object' && !Array.isArray(value)) ? value : {};
+      const out = {};
+      Object.keys(formats).forEach(function(key) {
+        out[key] = typeof src[key] === 'boolean' ? src[key] : !!formats[key].wrapDescriptionDefault;
+      });
+      return out;
+    },
+
+    /**
+     * Whether the page wraps descriptions: the shown format's setting,
+     * and never where the tri-fold is unavailable, so booklister.org
+     * renders every list as today while CONFIG.TRIFOLD_ENABLED is off (a
+     * file with the bifold's wrap turned on keeps it as saved).
+     * @param {Object<string, boolean>} wrap - readDescriptionWrap's result
+     * @param {string} format - the format shown
+     * @param {boolean} trifoldAvailable - BookUtils.isTrifoldAvailable(...)
+     * @returns {boolean}
+     */
+    wrapsDescription: function(wrap, format, trifoldAvailable) {
+      if (trifoldAvailable !== true) return false;
+      return !!(wrap && wrap[format] === true);
+    },
+
+    /**
      * A list as loaded from a state, sized to CONFIG.LIST_SLOTS: entries
      * past it are dropped and missing ones are blank slots
      * (createBlankBook unless `makeBlank` is given).

@@ -76,6 +76,11 @@ const BooklistApp = (function() {
     search: window.location.search,
   });
   let _savedFormat = CONFIG.DEFAULT_FORMAT;
+  // Each format's "wrap descriptions under the cover box" setting
+  // (SPEC.md section 3; saved as ui.descriptionWrap). Read whether the
+  // page wraps through isDescriptionWrapOn(), never from here directly:
+  // it is off wherever the tri-fold is unavailable.
+  let _descriptionWrap = BookUtils.readDescriptionWrap(null);
   // Each format's own logo (SPEC.md section 6): a data URL or path, null
   // where it has none. The back panel's one uploader shows the current
   // format's (renderBrandingLogo); a tri-fold with none shows the bifold's
@@ -612,6 +617,8 @@ const BooklistApp = (function() {
       // Format switch (tri-fold only; hidden unless available)
       formatControl: document.getElementById('format-control'),
       formatRadios: document.querySelectorAll('input[name="booklist-format"]'),
+      descriptionWrapToggle: document.getElementById('description-wrap-toggle'),
+      descriptionWrapRow: document.getElementById('description-wrap-row'),
       
       // Cover and branding
       frontCoverUploader: document.getElementById('front-cover-uploader'),
@@ -1972,7 +1979,9 @@ const BooklistApp = (function() {
     const backCoverBooks = elements.backCoverPanel.querySelectorAll('.list-item');
     backCoverBooks.forEach((item, index) => {
       if (index < backTitleSlots) {
-        item.style.display = 'flex';
+        // '' rather than 'flex': the block's own rules decide (flex, or
+        // flow-root when its description wraps under the cover box).
+        item.style.display = '';
       } else {
         item.style.display = 'none';
       }
@@ -2048,6 +2057,9 @@ const BooklistApp = (function() {
     listItem.dataset.id = bookItem.key;
     listItem.dataset.isBlank = bookItem.isBlank;
     listItem.setAttribute('role', 'listitem');
+    // The description flows under the cover box (styles.css,
+    // .list-item.wraps-description); applyDescriptionWrap toggles it live.
+    if (isDescriptionWrapOn()) listItem.classList.add('wraps-description');
     
     // Controls
     const controlsDiv = createListItemControls(bookItem, index, targetPanel);
@@ -3008,8 +3020,15 @@ const BooklistApp = (function() {
       debouncedSave();
     };
     
-    detailsDiv.appendChild(titleField);
-    detailsDiv.appendChild(authorField);
+    // Title and author share a wrapper so that, when the description
+    // wraps under the cover box, both always stay beside the box (the
+    // wrapper is a block formatting context then). Otherwise it is
+    // display: contents and the block lays out exactly as before.
+    const headingDiv = document.createElement('div');
+    headingDiv.className = 'list-item-heading';
+    headingDiv.appendChild(titleField);
+    headingDiv.appendChild(authorField);
+    detailsDiv.appendChild(headingDiv);
     detailsDiv.appendChild(descriptionField);
 
     // Phone-sized layouts: the preview is auto-fit far below 100% zoom,
@@ -8277,6 +8296,7 @@ const BooklistApp = (function() {
     const shown = getFormat();
     if (elements.previewArea) elements.previewArea.dataset.format = shown;
     applyPageLayout(shown);
+    applyDescriptionWrap();
     renderBrandingLogo();
     // The title limit follows the format (bifold 13-15, tri-fold 18-20).
     updateMaxBooks();
@@ -8433,6 +8453,46 @@ const BooklistApp = (function() {
     });
   }
 
+  /** Whether the shown blocks wrap their description under the cover box. */
+  function isDescriptionWrapOn() {
+    return BookUtils.wrapsDescription(_descriptionWrap, getFormat(), _trifoldAvailable);
+  }
+
+  /**
+   * Apply the shown format's wrap setting to every title block and its
+   * checkbox. No re-render: the class alone switches the layout, so
+   * fields keep focus and caret.
+   */
+  function applyDescriptionWrap() {
+    const on = isDescriptionWrapOn();
+    document.querySelectorAll('#preview-area .list-item').forEach(item => {
+      item.classList.toggle('wraps-description', on);
+    });
+    if (elements.descriptionWrapToggle) {
+      elements.descriptionWrapToggle.checked = !!_descriptionWrap[getFormat()];
+    }
+  }
+
+  /**
+   * The Description box's "Wrap under the cover" checkbox. Shown only
+   * where the tri-fold is available (no trace of it on booklister.org
+   * before launch); it sets the shown format's own value (SPEC.md
+   * section 3: each format remembers its own).
+   */
+  function initDescriptionWrapControl() {
+    const toggle = elements.descriptionWrapToggle;
+    if (!toggle) return;
+    applyDescriptionWrap();
+    if (!_trifoldAvailable) return;
+    if (elements.descriptionWrapRow) elements.descriptionWrapRow.hidden = false;
+    bindPreChangeCapture(toggle, 'change-style');
+    toggle.addEventListener('change', () => {
+      _descriptionWrap[getFormat()] = toggle.checked;
+      applyDescriptionWrap();
+      debouncedSave();
+    });
+  }
+
   /** The switch: change format and re-render. */
   function setFormat(value) {
     if (_tourActive || !_trifoldAvailable) return;
@@ -8543,6 +8603,8 @@ const BooklistApp = (function() {
       ui: {
         // The saved format, not the shown one: see _savedFormat.
         format: _savedFormat,
+        // Each format's own value, kept even where it does not render.
+        descriptionWrap: { ..._descriptionWrap },
         stretchCovers: !!elements.stretchCoversToggle?.checked,
         stretchBlockCovers: !!elements.stretchBlockCoversToggle?.checked,
         showQr: !!elements.toggleQrCode?.checked,
@@ -8781,7 +8843,9 @@ const BooklistApp = (function() {
     if (elements.stretchBlockCoversToggle) elements.stretchBlockCoversToggle.checked = !!loaded.ui?.stretchBlockCovers;
 
     // Format. A file from before the tri-fold has none: bifold. Set
-    // before the render below so it renders in the right format.
+    // before the render below so it renders in the right format. The
+    // wrap setting first, so setFormatState shows the loaded value.
+    _descriptionWrap = BookUtils.readDescriptionWrap(loaded.ui?.descriptionWrap);
     const formatBefore = getFormat();
     setFormatState(loaded.ui?.format);
     
@@ -10121,7 +10185,11 @@ const BooklistApp = (function() {
       // so a plain pushUndo in the handler would capture the post-change state.)
       // debouncedSave() is called on every change so style edits persist across
       // refresh/tab-close even when nothing else triggers a save.
-      group.querySelectorAll('select, input').forEach(input => {
+      // The Description box's wrap checkbox is a setting, not a style,
+      // and takes its undo step through bindPreChangeCapture
+      // (initDescriptionWrapControl); also binding it here would push a
+      // second, identical step.
+      group.querySelectorAll('select, input:not(#description-wrap-toggle)').forEach(input => {
         input.addEventListener('focus', capturePreEditSnapshot);
         input.addEventListener('blur', clearPreEditSnapshot);
         input.addEventListener('change', () => {
@@ -11440,7 +11508,9 @@ const BooklistApp = (function() {
     _isRestoring = true; // Also suppress side-effects during the blank reset
 
     // 5. Reset to blank. The tour always runs in the bifold; the user's
-    // format is in the backup and comes back with it in exitTourMode.
+    // format (and wrap settings) are in the backup and come back with it
+    // in exitTourMode.
+    _descriptionWrap = BookUtils.readDescriptionWrap(null);
     setFormatState(CONFIG.DEFAULT_FORMAT);
     setFormatControlDisabled(true);
     initializeBooklist();
@@ -12271,6 +12341,7 @@ const BooklistApp = (function() {
     initMobileAutoFit();
     initMobileChrome();
     initFormatControl();
+    initDescriptionWrapControl();
 
     // Sync the style panels to the checkbox's shipped default (checked:
     // per-line styling); also syncs the per-line group labels with the

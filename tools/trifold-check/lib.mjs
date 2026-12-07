@@ -722,6 +722,71 @@ export async function measureBackPanel(page, { printMode = false } = {}) {
 }
 
 /**
+ * Every shown title block's geometry in sheet pixels (zoom-independent),
+ * in title order (TITLE_PANEL_IDS filtered to the panels that show), each
+ * measured from its page's top-left corner: `{ panel, title, wraps,
+ * block, box, titleBox, authorBox, lines, controls }`. `block` is the block's
+ * border box, `box` the cover box, `titleBox` / `authorBox` the two
+ * fields; `lines` are the description's text lines, top to bottom, each
+ * `{ top, bottom, left, right }` from its text's client rects (so where
+ * the words are, not the field's box); `controls` the floating controls'
+ * box. `wraps` is whether the block carries .wraps-description. Pass
+ * { printMode: true } to measure the state the PDF export captures.
+ */
+export async function measureTitleBlocks(page, { printMode = false } = {}) {
+  if (printMode) {
+    await page.evaluate(() => document.getElementById('preview-area').classList.add('print-mode'));
+    await settle(page, 200);
+  }
+  const out = await page.evaluate(ids => {
+    const shown = el => window.getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    const res = [];
+    for (const id of ids) {
+      const panel = document.getElementById(id);
+      if (!shown(panel)) continue;
+      const pageEl = panel.closest('.page');
+      const pr = pageEl.getBoundingClientRect();
+      const k = 1056 / pr.width;
+      const px = v => Math.round(v * k * 100) / 100;
+      const rect = r => ({ top: px(r.top - pr.top), bottom: px(r.bottom - pr.top), left: px(r.left - pr.left),
+        right: px(r.right - pr.left), width: px(r.width), height: px(r.height) });
+      for (const item of panel.querySelectorAll(':scope > .list-item')) {
+        if (!shown(item)) continue;
+        const desc = item.querySelector('.description-field');
+        // One entry per line: merge the text's client rects by their top.
+        const range = document.createRange();
+        range.selectNodeContents(desc);
+        const byLine = [];
+        for (const r of Array.from(range.getClientRects())) {
+          if (!r.width || !r.height) continue;
+          const line = byLine.find(l => Math.abs(l.top - r.top) < 2);
+          if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); line.bottom = Math.max(line.bottom, r.bottom); }
+          else byLine.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+        }
+        byLine.sort((a, b) => a.top - b.top);
+        res.push({
+          panel: id,
+          title: item.querySelector('.title-field').innerText.trim(),
+          wraps: item.classList.contains('wraps-description'),
+          block: rect(item.getBoundingClientRect()),
+          box: rect(item.querySelector('.cover-uploader').getBoundingClientRect()),
+          titleBox: rect(item.querySelector('.title-field').getBoundingClientRect()),
+          authorBox: rect(item.querySelector('.author-field').getBoundingClientRect()),
+          lines: byLine.map(l => ({ top: px(l.top - pr.top), bottom: px(l.bottom - pr.top), left: px(l.left - pr.left), right: px(l.right - pr.left) })),
+          controls: rect(item.querySelector('.list-item-controls').getBoundingClientRect()),
+        });
+      }
+    }
+    return res;
+  }, TITLE_PANEL_IDS);
+  if (printMode) {
+    await page.evaluate(() => document.getElementById('preview-area').classList.remove('print-mode'));
+    await settle(page, 200);
+  }
+  return out;
+}
+
+/**
  * How the preview sits in its scroll area (.main-content), in screen
  * pixels: the area's visible and scroll widths, the zoom, each print
  * page's left and right edge, and every shown element inside the preview

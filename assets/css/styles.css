@@ -1965,6 +1965,28 @@ body.is-dragging-title * {
   resize: none;
 }
 
+/* Title and author share a wrapper (createListItemDetails). Without
+   wrapping it takes no box, so the block lays out exactly as before. */
+.list-item-heading { display: contents; }
+/* Description wrapping under the cover box (docs/trifold/SPEC.md
+   section 3; app.js adds the class from the format's setting). The cover
+   box floats with the flex gap as its margin; title and author sit in a
+   block formatting context, so they stay beside the box however long
+   they run; the description's lines run beside the box and then across
+   the whole block below its bottom edge. The wrap follows the box, not
+   the image inside it. The box stays position: relative, so it paints
+   over the description's box and keeps every click and drop. */
+.list-item.wraps-description { display: flow-root; }
+.list-item.wraps-description > .cover-uploader { float: left; margin-right: 10px; }
+.list-item.wraps-description > .list-item-details { display: block; width: auto; }
+.list-item.wraps-description .list-item-heading { display: flow-root; }
+/* The description's box (not its text) runs behind the cover box, so its
+   editor outline would show through the box around a narrow cover. White
+   hides it; print mode clears it with the other editor chrome. Not while
+   a file is dragged over (its highlight) or in the drag placeholder. */
+.list-item.wraps-description > .cover-uploader:not(.drag-over) { background-color: #fff; }
+.list-item.wraps-description.sortable-ghost > .cover-uploader { background-color: transparent; }
+
 /* Front Cover */
 #front-cover-uploader {
   width: 480px; height: 768px; border: 1px dashed #ccc; background-color: #eaeaea;
