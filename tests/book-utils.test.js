@@ -1377,7 +1377,7 @@ describe('BookUtils.isDraftStateEffectivelyEmpty', () => {
         qrCodeText: '',
         qrCodeUrl: '',
       },
-      images: { frontCover: null, branding: null, customQr: null },
+      images: { frontCover: null, branding: null, brandingTrifold: null, customQr: null },
       styles: {},
       ...overrides,
     };
@@ -1482,6 +1482,58 @@ describe('BookUtils.isDraftStateEffectivelyEmpty', () => {
       },
     });
     expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(false);
+  });
+
+  it('returns false when a tri-fold logo is set', () => {
+    const s = emptyState({ images: { frontCover: null, branding: null, brandingTrifold: 'data:image/png;base64,iVBOR', customQr: null } });
+    expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(false);
+  });
+
+  it('returns true when the only tri-fold logo is the library default (brandingTrifoldIsLibraryDefault)', () => {
+    const s = emptyState({
+      images: {
+        frontCover: null,
+        branding: '/assets/img/libraries/sanrafael/logo.png',
+        brandingIsLibraryDefault: true,
+        brandingTrifold: '/assets/img/libraries/sanrafael/logo-trifold.png',
+        brandingTrifoldIsLibraryDefault: true,
+        customQr: null,
+      },
+    });
+    expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(true);
+  });
+
+  it('returns false for a user-uploaded tri-fold logo beside a library-default bifold one', () => {
+    const s = emptyState({
+      images: {
+        frontCover: null,
+        branding: '/assets/img/libraries/sanrafael/logo.png',
+        brandingIsLibraryDefault: true,
+        brandingTrifold: 'data:image/png;base64,iVBOR',
+        brandingTrifoldIsLibraryDefault: false,
+        customQr: null,
+      },
+    });
+    expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(false);
+  });
+
+  it('a tri-fold library-default flag does not excuse a user-uploaded bifold logo', () => {
+    const s = emptyState({
+      images: {
+        frontCover: null,
+        branding: 'data:image/png;base64,iVBOR',
+        brandingIsLibraryDefault: false,
+        brandingTrifold: '/assets/img/libraries/sanrafael/logo-trifold.png',
+        brandingTrifoldIsLibraryDefault: true,
+        customQr: null,
+      },
+    });
+    expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(false);
+  });
+
+  it('reads a state from before the tri-fold (no brandingTrifold) as before', () => {
+    const s = emptyState({ images: { frontCover: null, branding: null, customQr: null } });
+    expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(true);
   });
 
   it('returns false when a custom QR image is set', () => {
@@ -2422,5 +2474,46 @@ describe('BookUtils.getBackPanelLayout', () => {
 
   it('reads an unknown format as the default', () => {
     expect(BookUtils.getBackPanelLayout('zigzag')).toEqual(BookUtils.getBackPanelLayout('bifold'));
+  });
+});
+
+describe('BookUtils.formatUploadHint', () => {
+  it('writes the size line the uploaders show', () => {
+    expect(BookUtils.formatUploadHint([[1500, 450], [3000, 900]])).toBe('(1500 \u00D7 450 px works, 3000 \u00D7 900 px ideal)');
+    expect(BookUtils.formatUploadHint([[950, 450], [1900, 900]])).toBe('(950 × 450 px works, 1900 × 900 px ideal)');
+  });
+
+  it('matches every format\'s logo hint in CONFIG', () => {
+    expect(BookUtils.formatUploadHint(CONFIG.FORMATS.bifold.logoUploadHint)).toBe('(1500 × 450 px works, 3000 × 900 px ideal)');
+    expect(BookUtils.formatUploadHint(CONFIG.FORMATS.trifold.logoUploadHint)).toBe('(950 × 450 px works, 1900 × 900 px ideal)');
+  });
+
+  it('returns an empty string for a malformed hint', () => {
+    expect(BookUtils.formatUploadHint(null)).toBe('');
+    expect(BookUtils.formatUploadHint([[1, 2]])).toBe('');
+    expect(BookUtils.formatUploadHint([[1, 2], 3])).toBe('');
+  });
+});
+
+describe('BookUtils.pickBrandingLogo', () => {
+  const B = 'data:image/png;base64,BIFOLD';
+  const T = 'data:image/png;base64,TRIFOLD';
+
+  it('shows each format its own logo', () => {
+    expect(BookUtils.pickBrandingLogo({ bifold: B, trifold: T }, 'bifold')).toEqual({ src: B, fallback: false });
+    expect(BookUtils.pickBrandingLogo({ bifold: B, trifold: T }, 'trifold')).toEqual({ src: T, fallback: false });
+  });
+
+  it('falls back to the bifold logo on a tri-fold with none', () => {
+    expect(BookUtils.pickBrandingLogo({ bifold: B, trifold: null }, 'trifold')).toEqual({ src: B, fallback: true });
+  });
+
+  it('never borrows the tri-fold logo for the bifold', () => {
+    expect(BookUtils.pickBrandingLogo({ bifold: null, trifold: T }, 'bifold')).toEqual({ src: null, fallback: false });
+  });
+
+  it('is blank only when neither format has a logo', () => {
+    expect(BookUtils.pickBrandingLogo({ bifold: null, trifold: null }, 'trifold')).toEqual({ src: null, fallback: false });
+    expect(BookUtils.pickBrandingLogo(null, 'bifold')).toEqual({ src: null, fallback: false });
   });
 });

@@ -1216,6 +1216,38 @@
       return hash === -1 ? key : key.slice(0, hash);
     },
 
+    /**
+     * The upload hint's size line, as the uploaders show it:
+     * "(1500 × 450 px works, 3000 × 900 px ideal)".
+     * @param {Array} hint - [[worksW, worksH], [idealW, idealH]], as in
+     *   CONFIG.FORMATS[f].logoUploadHint
+     * @returns {string} '' for a malformed hint
+     */
+    formatUploadHint: function(hint) {
+      if (!Array.isArray(hint) || hint.length !== 2
+        || !hint.every(function(p) { return Array.isArray(p) && p.length === 2; })) return '';
+      return '(' + hint[0][0] + ' \u00D7 ' + hint[0][1] + ' px works, '
+        + hint[1][0] + ' \u00D7 ' + hint[1][1] + ' px ideal)';
+    },
+
+    /**
+     * Which logo the back panel shows in a format (SPEC.md section 6).
+     * Each format has its own; a format other than the bifold with none
+     * shows the bifold's, fitted, as a fallback (never blank while the
+     * bifold has one).
+     * @param {{bifold: ?string, trifold: ?string}} logos - each format's
+     *   own logo (a data URL or path), null where it has none
+     * @param {string} format - 'bifold' | 'trifold'
+     * @returns {{src: ?string, fallback: boolean}}
+     */
+    pickBrandingLogo: function(logos, format) {
+      const l = logos || {};
+      const own = l[format] || null;
+      if (own) return { src: own, fallback: false };
+      if (format !== 'bifold' && l.bifold) return { src: l.bifold, fallback: true };
+      return { src: null, fallback: false };
+    },
+
     isDraftStateEffectivelyEmpty: function(state) {
       if (!state) return true;
       const books = Array.isArray(state.books) ? state.books : [];
@@ -1244,8 +1276,11 @@
       // when the user uploaded nothing. serializeState flags that case
       // via images.brandingIsLibraryDefault — don't count the library's
       // own default branding as user content.
+      // The tri-fold's own logo (images.brandingTrifold) is treated
+      // exactly the same way, with its own library-default flag.
       const brandingIsContent = !!images.branding && !images.brandingIsLibraryDefault;
-      const noImages = !images.frontCover && !brandingIsContent && !images.customQr;
+      const trifoldBrandingIsContent = !!images.brandingTrifold && !images.brandingTrifoldIsLibraryDefault;
+      const noImages = !images.frontCover && !brandingIsContent && !trifoldBrandingIsContent && !images.customQr;
       const ui = state.ui || {};
       const coverLineTexts = Array.isArray(ui.coverLineTexts) ? ui.coverLineTexts : [];
       const noText = !(ui.qrCodeText || '').trim()

@@ -256,11 +256,15 @@ export async function searchFor(page, keyword) {
 }
 
 /** Upload a generated image to a file input inside `selector`. */
-async function uploadGenerated(page, inputSelector, { width, height, label }) {
-  await page.evaluate(async ({ inputSelector, width, height, label }) => {
+/**
+ * Upload a generated image (a block of `color`, a yellow square and
+ * `label`) through a file input, as a user picking a file would.
+ */
+export async function uploadGenerated(page, inputSelector, { width, height, label, color = '#1f3a5f' }) {
+  await page.evaluate(async ({ inputSelector, width, height, label, color }) => {
     const c = document.createElement('canvas'); c.width = width; c.height = height;
     const x = c.getContext('2d');
-    x.fillStyle = '#1f3a5f'; x.fillRect(0, 0, width, height);
+    x.fillStyle = color; x.fillRect(0, 0, width, height);
     x.fillStyle = '#f2c14e'; x.fillRect(height * 0.15, height * 0.15, height * 0.7, height * 0.7);
     x.fillStyle = '#ffffff'; x.font = `bold ${Math.round(height * 0.3)}px sans-serif`;
     x.textBaseline = 'middle'; x.fillText(label, height * 1.05, height / 2);
@@ -270,7 +274,7 @@ async function uploadGenerated(page, inputSelector, { width, height, label }) {
     const input = document.querySelector(inputSelector);
     input.files = dt.files;
     input.dispatchEvent(new window.Event('change', { bubbles: true }));
-  }, { inputSelector, width, height, label });
+  }, { inputSelector, width, height, label, color });
 }
 
 /**
@@ -346,6 +350,51 @@ export async function buildFixture(page, { titles = 13, qr = true, branding = tr
     });
   }
   await settle(page);
+}
+
+/**
+ * The back panel's logo box as shown: the image's src, whether it is the
+ * tri-fold's fallback (the bifold logo shown because the tri-fold has
+ * none) and its hint, the empty box's size hint, the delete button's
+ * display while the box is hovered, and the box and image sizes in sheet
+ * px (zoom-independent) with the image's natural size. `printMode` reads
+ * it with print mode on.
+ */
+export async function readLogo(page, { printMode = false } = {}) {
+  const box = await page.$('#branding-uploader');
+  // Hovering reveals the delete button where the box has its own image.
+  await box.hover({ force: true }).catch(() => {});
+  const out = await page.evaluate(printMode => {
+    const area = document.getElementById('preview-area');
+    if (printMode) area.classList.add('print-mode');
+    const up = document.getElementById('branding-uploader');
+    const img = up.querySelector('img');
+    const hint = up.querySelector('.branding-fallback-hint');
+    const del = up.querySelector('.branding-delete-btn');
+    const page1 = document.getElementById('print-page-1');
+    // Sheet px: the page's layout width over its on-screen width.
+    const scale = page1.offsetWidth / page1.getBoundingClientRect().width;
+    const r = el => { const b = el.getBoundingClientRect(); return { w: b.width * scale, h: b.height * scale, x: b.left * scale, y: b.top * scale }; };
+    const shown = el => !!el && !el.hidden && window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden';
+    const res = {
+      src: img.getAttribute('src'),
+      hasImage: up.classList.contains('has-image'),
+      imgShown: shown(img) && up.classList.contains('has-image'),
+      fallback: up.classList.contains('is-fallback'),
+      hintShown: shown(hint),
+      hintText: hint ? hint.textContent.replace(/\s+/g, ' ').trim() : '',
+      placeholderHint: (up.querySelector('.placeholder-text .logo-size-hint') || {}).textContent || '',
+      placeholderShown: shown(up.querySelector('.placeholder-text')),
+      deleteDisplay: window.getComputedStyle(del).display,
+      box: r(up),
+      img: { ...r(img), naturalW: img.naturalWidth, naturalH: img.naturalHeight },
+      hint: hint && shown(hint) ? r(hint) : null,
+    };
+    if (printMode) area.classList.remove('print-mode');
+    return res;
+  }, printMode);
+  await page.mouse.move(0, 0);
+  return out;
 }
 
 /* ------------------------------------------------------------------------ */

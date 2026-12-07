@@ -76,6 +76,14 @@ const BooklistApp = (function() {
     search: window.location.search,
   });
   let _savedFormat = CONFIG.DEFAULT_FORMAT;
+  // Each format's own logo (SPEC.md section 6): a data URL or path, null
+  // where it has none. The back panel's one uploader shows the current
+  // format's (renderBrandingLogo); a tri-fold with none shows the bifold's
+  // as a fallback, flagged by _brandingShowsFallback. The uploader stays
+  // the truth for the format on screen (the tour writes it directly), so
+  // read through captureShownBranding() before using these.
+  const _brandingLogos = { bifold: null, trifold: null };
+  let _brandingShowsFallback = false;
   let _collageRegenPromise = null; // Resolves when the in-flight generateCoverCollage() settles (null when idle). Lets undo/redo await a render that's still catching up to the latest setting — see flushCollageRegen.
   // Pre-edit snapshot used by style inputs (color pickers, font selects, size
   // inputs, etc.) where the DOM value is mutated by the browser BEFORE the
@@ -278,7 +286,7 @@ const BooklistApp = (function() {
     }
     if (state.images) {
       state.images = { ...state.images };
-      for (const field of ['frontCover', 'branding', 'customQr']) {
+      for (const field of ['frontCover', 'branding', 'brandingTrifold', 'customQr']) {
         if (state.images[field]) state.images[field] = fn(state.images[field]);
       }
     }
@@ -407,6 +415,9 @@ const BooklistApp = (function() {
       if (state.images.branding) {
         state.images.branding = _getImageRef(state.images.branding);
       }
+      if (state.images.brandingTrifold) {
+        state.images.brandingTrifold = _getImageRef(state.images.brandingTrifold);
+      }
       if (state.images.customQr) {
         state.images.customQr = _getImageRef(state.images.customQr);
       }
@@ -438,6 +449,9 @@ const BooklistApp = (function() {
       }
       if (state.images.branding && typeof state.images.branding === 'string' && state.images.branding.startsWith(_imageRefPrefix)) {
         promises.push(_resolveImageRef(state.images.branding).then(url => { state.images.branding = url; }));
+      }
+      if (state.images.brandingTrifold && typeof state.images.brandingTrifold === 'string' && state.images.brandingTrifold.startsWith(_imageRefPrefix)) {
+        promises.push(_resolveImageRef(state.images.brandingTrifold).then(url => { state.images.brandingTrifold = url; }));
       }
       if (state.images.customQr && typeof state.images.customQr === 'string' && state.images.customQr.startsWith(_imageRefPrefix)) {
         promises.push(_resolveImageRef(state.images.customQr).then(url => { state.images.customQr = url; }));
@@ -8256,10 +8270,14 @@ const BooklistApp = (function() {
    * #preview-area[data-format] is the marker rendering keys off.
    */
   function setFormatState(value) {
+    // Bank the logo on screen against the format it belongs to before
+    // the format changes, then show the new format's.
+    captureShownBranding();
     _savedFormat = BookUtils.resolveFormat(value, _trifoldAvailable).saved;
     const shown = getFormat();
     if (elements.previewArea) elements.previewArea.dataset.format = shown;
     applyPageLayout(shown);
+    renderBrandingLogo();
     // The title limit follows the format (bifold 13-15, tri-fold 18-20).
     updateMaxBooks();
     if (elements.formatRadios) {
@@ -8330,6 +8348,9 @@ const BooklistApp = (function() {
     size(document.getElementById('qr-code-uploader'), layout.qrCodePx, layout.qrCodePx);
     size(document.getElementById('qr-code-canvas'), layout.qrCodePx, layout.qrCodePx);
     size(document.getElementById('branding-uploader'), layout.logoBox.widthPx, layout.logoBox.heightPx);
+    // The empty logo box's size hint names this format's logo shape.
+    const logoHint = BookUtils.formatUploadHint(CONFIG.FORMATS[format].logoUploadHint);
+    document.querySelectorAll('#branding-uploader .logo-size-hint').forEach(el => { el.textContent = logoHint; });
     // The empty blurb's hint (#qr-code-text::before) in a smaller size
     // where the format asks for one; unset, it takes the blurb's own.
     const blurb = document.getElementById('qr-code-text');
@@ -8337,6 +8358,52 @@ const BooklistApp = (function() {
       if (layout.qrPlaceholderFontPt) blurb.style.setProperty('--qr-placeholder-font-size', `${layout.qrPlaceholderFontPt}pt`);
       else blurb.style.removeProperty('--qr-placeholder-font-size');
     }
+  }
+
+  /**
+   * Record the logo the uploader shows as the current format's own,
+   * unless it is the tri-fold's fallback (the bifold logo shown because
+   * the tri-fold has none). Reading the uploader keeps paths that write
+   * it directly (the tour's sample logo) working.
+   */
+  function captureShownBranding() {
+    if (!elements.brandingUploader || _brandingShowsFallback) return;
+    _brandingLogos[getFormat()] = getUploaderImageSrc(elements.brandingUploader);
+  }
+
+  /**
+   * Show the current format's logo in the back panel's uploader, or the
+   * bifold's, fitted, with a hint to upload a tri-fold one
+   * (BookUtils.pickBrandingLogo). The fallback hint and the hidden
+   * delete button are editor only; print mode never shows the hint.
+   */
+  function renderBrandingLogo() {
+    const uploader = elements.brandingUploader;
+    if (!uploader) return;
+    const pick = BookUtils.pickBrandingLogo(_brandingLogos, getFormat());
+    applyUploaderImage(uploader, pick.src);
+    _brandingShowsFallback = pick.fallback;
+    uploader.classList.toggle('is-fallback', pick.fallback);
+    const hint = uploader.querySelector('.branding-fallback-hint');
+    if (hint) hint.hidden = !pick.fallback;
+  }
+
+  /** Make src the current format's own logo (null removes it) and show it. */
+  function setBrandingLogo(format, src) {
+    captureShownBranding();
+    _brandingLogos[format] = src || null;
+    renderBrandingLogo();
+  }
+
+  /**
+   * A library's default logo for a format: brandingImagePath for the
+   * bifold, brandingImagePathTrifold for the tri-fold ('' where the
+   * library has none). Branded instances only.
+   */
+  function libraryBrandingPath(format) {
+    const config = window.LIBRARY_CONFIG;
+    if (!config) return '';
+    return (format === 'trifold' ? config.brandingImagePathTrifold : config.brandingImagePath) || '';
   }
 
   /**
@@ -8452,10 +8519,15 @@ const BooklistApp = (function() {
     // user. Flag that case so isDraftStateEffectivelyEmpty doesn't treat
     // the library logo as user content and fire a spurious "Draft
     // restored" toast on an otherwise-empty branded instance.
-    const brandingSrc = getUploaderImageSrc(elements.brandingUploader);
-    const libBrandingPath = (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.brandingImagePath) || '';
-    const brandingIsLibraryDefault = !!(brandingSrc && libBrandingPath
-      && brandingSrc.replace(/^\//, '') === String(libBrandingPath).replace(/^\//, ''));
+    // Each format has its own logo (SPEC.md section 6), each flagged the
+    // same way against its own library default.
+    captureShownBranding();
+    const isLibraryDefault = (src, path) => !!(src && path
+      && src.replace(/^\//, '') === String(path).replace(/^\//, ''));
+    const brandingSrc = _brandingLogos.bifold;
+    const brandingIsLibraryDefault = isLibraryDefault(brandingSrc, libraryBrandingPath('bifold'));
+    const brandingTrifoldSrc = _brandingLogos.trifold;
+    const brandingTrifoldIsLibraryDefault = isLibraryDefault(brandingTrifoldSrc, libraryBrandingPath('trifold'));
 
     return {
       schema: 'booklist-v1',
@@ -8507,6 +8579,10 @@ const BooklistApp = (function() {
         frontCoverIsAutoGenerated: elements.frontCoverUploader?.querySelector('img')?.dataset.isAutoGenerated === 'true',
         branding: brandingSrc,
         brandingIsLibraryDefault,
+        // The tri-fold's own logo; null while it has none (the tri-fold
+        // then shows the bifold one). Files without it open as before.
+        brandingTrifold: brandingTrifoldSrc,
+        brandingTrifoldIsLibraryDefault,
         // customQr is the user-uploaded override of the auto-generated QR.
         // Null when no custom upload — the auto-generated QR (driven by
         // ui.qrCodeUrl) renders instead.
@@ -8895,7 +8971,12 @@ const BooklistApp = (function() {
     if (frontCoverImg) {
       frontCoverImg.dataset.isAutoGenerated = loaded.images?.frontCoverIsAutoGenerated ? 'true' : 'false';
     }
-    applyUploaderImage(elements.brandingUploader, normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.branding)));
+    // Both formats' logos; a file from before the tri-fold has one, the
+    // bifold's. The uploader shows the current format's.
+    _brandingLogos.bifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.branding)) || null;
+    _brandingLogos.trifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.brandingTrifold)) || null;
+    _brandingShowsFallback = false;
+    renderBrandingLogo();
 
     // Custom QR override (if any). _applyCustomQr / _clearCustomQr are
     // populated by setupQrUploaderHandler() at init; safe to call
@@ -9181,12 +9262,19 @@ const BooklistApp = (function() {
     // Shared handler for processing an image file
     const processImageFile = (file) => {
       pushUndo('upload-branding');
+      // The upload is the current format's logo (SPEC.md section 6),
+      // decided when it starts.
+      const format = getFormat();
       const reader = new FileReader();
       reader.onload = (event) => {
         compressImage(event.target.result, { maxDimension: 3000 }).then(compressed => {
-          imgElement.src = compressed;
-          imgElement.dataset.isPlaceholder = "false";
-          uploaderElement.classList.add('has-image');
+          if (uploaderElement === elements.brandingUploader) {
+            setBrandingLogo(format, compressed);
+          } else {
+            imgElement.src = compressed;
+            imgElement.dataset.isPlaceholder = "false";
+            uploaderElement.classList.add('has-image');
+          }
           debouncedSave();
         });
       };
@@ -10210,11 +10298,11 @@ const BooklistApp = (function() {
       brandingDeleteBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        // Removes only the current format's logo. The tri-fold's fallback
+        // (the bifold logo, shown while it has none) has no delete button.
+        if (_brandingShowsFallback) return;
         pushUndo('upload-branding');
-        const imgElement = elements.brandingUploader.querySelector('img');
-        imgElement.src = CONFIG.TRANSPARENT_GIF;
-        imgElement.dataset.isPlaceholder = 'true';
-        elements.brandingUploader.classList.remove('has-image');
+        setBrandingLogo(getFormat(), null);
         debouncedSave();
       });
     }
@@ -10231,13 +10319,15 @@ const BooklistApp = (function() {
       brandingDefaultBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const libraryBranding = window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.brandingImagePath;
+        // The current format's library logo. A tri-fold whose library has
+        // no tri-fold logo restores the bifold one, which it then shows
+        // as its fallback.
+        let format = getFormat();
+        if (!libraryBrandingPath(format)) format = 'bifold';
+        const libraryBranding = libraryBrandingPath(format);
         if (!libraryBranding) return;
         pushUndo('upload-branding');
-        const imgElement = elements.brandingUploader.querySelector('img');
-        imgElement.src = libraryBranding;
-        imgElement.dataset.isPlaceholder = 'false';
-        elements.brandingUploader.classList.add('has-image');
+        setBrandingLogo(format, libraryBranding);
         debouncedSave();
       });
     }
@@ -11394,7 +11484,10 @@ const BooklistApp = (function() {
 
     // Clear front cover and branding images
     applyUploaderImage(elements.frontCoverUploader, null);
-    applyUploaderImage(elements.brandingUploader, null);
+    _brandingLogos.bifold = null;
+    _brandingLogos.trifold = null;
+    _brandingShowsFallback = false;
+    renderBrandingLogo();
 
     // Reset QR — clear URL, restore the placeholder image, and drop
     // any custom QR override.
@@ -12023,12 +12116,9 @@ const BooklistApp = (function() {
     // letting them restore the library default.
     if (config.brandingImagePath && elements.brandingUploader) {
       document.body.classList.add('has-library-branding');
-      const img = elements.brandingUploader.querySelector('img');
-      if (img && img.dataset.isPlaceholder !== 'false') {
-        img.src = config.brandingImagePath;
-        img.dataset.isPlaceholder = 'false';
-        elements.brandingUploader.classList.add('has-image');
-      }
+      // The bifold's logo (a tri-fold with none shows it as its fallback).
+      captureShownBranding();
+      if (!_brandingLogos.bifold) setBrandingLogo('bifold', config.brandingImagePath);
     }
 
     // Auto-draft description toggle — only meaningful on branded

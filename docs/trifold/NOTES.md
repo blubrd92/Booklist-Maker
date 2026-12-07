@@ -204,6 +204,27 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   each title's `contentBottom`: where its text column ends, which passes
   the block's bottom when the panel squeezes it).
 
+## 3.2
+
+- Both logos live in `_brandingLogos` (`{bifold, trifold}`, app.js); the
+  one uploader shows `BookUtils.pickBrandingLogo(logos, getFormat())`
+  through `renderBrandingLogo()` (called from `setFormatState`, so every
+  switch, applyState and the tour's reset re-render it). The uploader
+  stays the truth for the format on screen (the tour writes its img
+  directly): read through `captureShownBranding()` first, which skips the
+  tri-fold's fallback (`_brandingShowsFallback`, `.is-fallback`). Write a
+  logo with `setBrandingLogo(format, src)`, never the img.
+- Saved as `images.brandingTrifold` + `brandingTrifoldIsLibraryDefault`;
+  `_mapStateImageFields`, `_extractImages` and `_restoreImages` carry it.
+- `libraryBrandingPath(format)` reads `brandingImagePath` /
+  `brandingImagePathTrifold`; serializeState's flags and Use Default use
+  it already. For 3.3: `applyLibraryConfig` still applies only the bifold
+  path (to `_brandingLogos.bifold` when empty); add the tri-fold one there.
+- Each format's empty-box size hint (`.logo-size-hint` spans) is written
+  by `applyBackPanelLayout` from `logoUploadHint` via
+  `BookUtils.formatUploadHint`. lib.mjs: `readLogo(page, { printMode })`,
+  and `uploadGenerated` is exported (takes a `color`).
+
 ## For 6.1
 
 - (from 2.4) At 390 px the tri-fold Preview scrolls sideways by 41 px
