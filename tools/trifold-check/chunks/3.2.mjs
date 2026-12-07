@@ -27,7 +27,7 @@
  */
 
 import {
-  launchBrowser, loadBooklist, openApp, readLogo, reloadDraft, saveBooklist, serveRepo, settle,
+  dispatchLibraryConfig, launchBrowser, loadBooklist, openApp, readLogo, reloadDraft, saveBooklist, serveRepo, settle,
   uploadGenerated,
 } from '../lib.mjs';
 
@@ -351,12 +351,8 @@ try {
   const LIB_LOGO = 'assets/img/libraries/test/logo.png';
   const lib = await openApp(browser, origin, { path: TRIFOLD, viewport: { width: 1600, height: 2000 } });
   await switchTo(lib.page, 'bifold');
-  await lib.page.evaluate(path => {
-    window.LIBRARY_CONFIG = { displayName: 'Test Library', brandingImagePath: path };
-    window.LIBRARY_ID = 'test';
-    window.dispatchEvent(new window.CustomEvent('library-config-ready', { detail: { config: window.LIBRARY_CONFIG } }));
-  }, LIB_LOGO);
-  await settle(lib.page, 800);
+  await dispatchLibraryConfig(lib.page, { displayName: 'Test Library', brandingImagePath: LIB_LOGO });
+  await settle(lib.page, 200);
   m = await readLogo(lib.page);
   check(/libraries\/test\/logo\.png$/.test(m.src || '') && m.imgShown && !m.fallback && m.img.naturalW > 0,
     'branded: the library logo lands in the bifold box', `src ${m.src}, shown ${m.imgShown}, natural ${m.img.naturalW}`);

@@ -12097,8 +12097,9 @@ const BooklistApp = (function() {
       document.body.classList.add('library-' + window.LIBRARY_ID);
     }
 
-    // Libraries only own two per-library fields: displayName and
-    // brandingImagePath. Fonts, layout, and extended mode are per-USER
+    // Libraries own their displayName and their logos
+    // (brandingImagePath, and brandingImagePathTrifold where the library
+    // has a tri-fold logo). Fonts, layout, and extended mode are per-USER
     // preferences that start from the Booklister defaults — not
     // per-library — so we don't touch them here.
 
@@ -12119,6 +12120,14 @@ const BooklistApp = (function() {
       // The bifold's logo (a tri-fold with none shows it as its fallback).
       captureShownBranding();
       if (!_brandingLogos.bifold) setBrandingLogo('bifold', config.brandingImagePath);
+    }
+    // The tri-fold's own library logo (SPEC.md section 6), applied the
+    // same way: only where the tri-fold has none, and the body class lets
+    // Use Default bring it back, over the bifold fallback included.
+    if (config.brandingImagePathTrifold && elements.brandingUploader) {
+      document.body.classList.add('has-library-branding-trifold');
+      captureShownBranding();
+      if (!_brandingLogos.trifold) setBrandingLogo('trifold', config.brandingImagePathTrifold);
     }
 
     // Auto-draft description toggle — only meaningful on branded

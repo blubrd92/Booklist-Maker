@@ -2430,6 +2430,18 @@ body.is-dragging-title * {
 body.has-library-branding #branding-uploader:not(.has-image) .branding-default-btn {
   display: flex;
 }
+/* A library with a tri-fold logo (body.has-library-branding-trifold):
+   Use Default also shows over the tri-fold's fallback (the bifold logo
+   shown because the tri-fold has none of its own, .is-fallback), at the
+   top so it clears the fallback hint along the foot. */
+body.has-library-branding-trifold #branding-uploader:not(.has-image) .branding-default-btn,
+body.has-library-branding-trifold #branding-uploader.is-fallback .branding-default-btn {
+  display: flex;
+}
+body.has-library-branding-trifold #branding-uploader.is-fallback .branding-default-btn {
+  top: 6px;
+  bottom: auto;
+}
 #branding-uploader.has-image { border: none; background: none; }
 #branding-uploader.has-image.drag-over { border: 2px solid var(--primary-color); border-style: solid; }
 

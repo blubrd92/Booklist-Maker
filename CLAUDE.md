@@ -721,6 +721,7 @@ Document shape (current; intentionally minimal):
 {
   displayName: "San Rafael Public Library",
   brandingImagePath: "assets/img/libraries/sanrafael/logo.png",
+  brandingImagePathTrifold: "assets/img/libraries/sanrafael/logo-trifold.png", // optional; only when the admin form's "Has a tri-fold logo" is checked
   autoDraftDescriptionsDefault: true,  // optional; defaults to true if missing
   disableAutodrafter: false,           // optional; defaults to false if missing
   requireSourceText: false,            // optional; defaults to false if missing

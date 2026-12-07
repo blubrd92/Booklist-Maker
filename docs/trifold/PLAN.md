@@ -29,7 +29,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-A | **Checkpoint A**: titles in place | approved 2026-12-07 | Owner: continue on `trifold`, no merge until launch (O16). Review page: https://claude.ai/artifact/78guvsfKBZcJjLGwkmo2YM |
 | 3.1 | Back panel parity | done | Back panel sized from CONFIG.FORMATS (QR block 306x144, code 120, logo 306x144, padding 24/27). A10: max-description fit with 3-4 back titles deferred to 4.x (QR/logo squeezed to ~130 px meanwhile); A11: 8 pt QR hint on the tri-fold. |
 | 3.2 | Two logos in the tool | done | Each format keeps its own logo (images.brandingTrifold + flag, through draft, undo, Load and tour); tri-fold without one shows the bifold logo fitted with an editor-only hint. One fix round. A12, A13. |
-| 3.3 | Two logos on branded instances | todo | |
+| 3.3 | Two logos on branded instances | done | Library doc gains optional brandingImagePathTrifold (admin checkbox; no rules change); applyLibraryConfig fills each format's empty logo. A14, A15. A real branded sign-in was NOT run: config stubbed, admin run against fake Firebase modules. |
 | 4.1 | Title block rebuilt for wrapping | todo | |
 | 4.2 | Tri-fold block sizing | todo | |
 | 4.3 | Fit warning | todo | |

@@ -857,3 +857,112 @@ export async function comparePng(page, expected, actual) {
   if (r.diffPng) r.diffPng = Buffer.from(r.diffPng, 'base64');
   return r;
 }
+
+/* ------------------------------------------------------------------------ */
+/* Branded instances (stubbed; Firebase hosts are not reachable here)       */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Hand the running tool a library config the way library-config.js does:
+ * set window.LIBRARY_CONFIG / LIBRARY_ID and dispatch library-config-ready.
+ * applyLibraryConfig runs once per page load.
+ */
+export async function dispatchLibraryConfig(page, config, id = 'test') {
+  await page.evaluate(({ config, id }) => {
+    window.LIBRARY_CONFIG = config;
+    window.LIBRARY_ID = id;
+    window.dispatchEvent(new window.CustomEvent('library-config-ready', { detail: { config } }));
+  }, { config, id });
+  await settle(page, 600);
+}
+
+/*
+ * Stand-ins for the three Firebase modules admin/admin.js imports from
+ * gstatic, served through page.route. Auth signs in one user at once;
+ * Firestore reads and writes an in-page map, window.__fsStore, keyed by
+ * document path ('libraries-public/test'), and every setDoc (and batch
+ * set) is logged to window.__setDocCalls as { path, data }.
+ */
+const FIREBASE_STUBS = {
+  'firebase-app.js': `
+    export function initializeApp() { return {}; }
+    export async function deleteApp() {}`,
+  'firebase-auth.js': `
+    export function getAuth() { return {}; }
+    export class GoogleAuthProvider { setCustomParameters() {} }
+    export async function signInWithPopup() {}
+    export async function signInWithEmailAndPassword() {}
+    export async function signOut() {}
+    export async function setPersistence() {}
+    export const browserLocalPersistence = {};
+    export async function createUserWithEmailAndPassword() { throw new Error('stub'); }
+    export async function sendPasswordResetEmail() {}
+    export function onAuthStateChanged(auth, cb) {
+      setTimeout(() => cb(window.__fsUser || null), 0);
+      return () => {};
+    }`,
+  'firebase-firestore.js': `
+    const store = () => (window.__fsStore = window.__fsStore || {});
+    const log = (path, data) => (window.__setDocCalls = window.__setDocCalls || []).push({ path, data: JSON.parse(JSON.stringify(data)) });
+    const snap = (path) => {
+      const d = store()[path];
+      return { id: path.split('/').pop(), exists: () => d !== undefined, data: () => (d === undefined ? undefined : JSON.parse(JSON.stringify(d))) };
+    };
+    export function getFirestore() { return {}; }
+    export function doc(db, ...segs) { return { path: segs.join('/') }; }
+    export function collection(db, name) { return { path: name }; }
+    export function query(ref) { return ref; }
+    export function where() { return {}; }
+    export function deleteField() { return undefined; }
+    export async function getDoc(ref) { return snap(ref.path); }
+    export async function getDocs(ref) {
+      const docs = Object.keys(store())
+        .filter(p => p.startsWith(ref.path + '/') && p.split('/').length === ref.path.split('/').length + 1)
+        .map(snap);
+      return { docs, size: docs.length, forEach: fn => docs.forEach(fn) };
+    }
+    export async function setDoc(ref, data) { log(ref.path, data); store()[ref.path] = JSON.parse(JSON.stringify(data)); }
+    export async function updateDoc(ref, data) { store()[ref.path] = { ...(store()[ref.path] || {}), ...data }; }
+    export async function deleteDoc(ref) { delete store()[ref.path]; }
+    export function writeBatch() {
+      const ops = [];
+      return {
+        set: (ref, data) => ops.push(() => setDoc(ref, data)),
+        delete: ref => ops.push(() => deleteDoc(ref)),
+        commit: async () => { for (const op of ops) await op(); },
+      };
+    }`,
+};
+
+/**
+ * Open the admin console (admin/index.html) signed in as a super-admin,
+ * against stubbed Firebase modules and the documents in `docs`
+ * ({ 'libraries-public/test': {...} }). Resolves once the libraries table
+ * has rendered. Read what the console saved with readSetDocCalls.
+ */
+export async function openAdminConsole(browser, origin, { docs = {}, viewport = { width: 1400, height: 1000 } } = {}) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript(store => {
+    window.__fsUser = { uid: 'stub-admin', email: 'admin@example.org' };
+    window.__fsStore = { 'admins/stub-admin': {}, ...store };
+    window.__setDocCalls = [];
+  }, docs);
+  await context.route('https://www.gstatic.com/firebasejs/**', route => {
+    const name = route.request().url().split('/').pop().split('?')[0];
+    const body = FIREBASE_STUBS[name];
+    if (!body) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(origin + '/admin/index.html');
+  await page.waitForFunction(() => !document.getElementById('admin-app').hidden
+    && document.getElementById('admin-libraries-loading').hidden, null, { timeout: 10000 });
+  return { context, page, errors };
+}
+
+/** Every setDoc the stubbed admin console made, in order: [{ path, data }]. */
+export function readSetDocCalls(page) {
+  return page.evaluate(() => window.__setDocCalls || []);
+}

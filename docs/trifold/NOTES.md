@@ -225,6 +225,22 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   `BookUtils.formatUploadHint`. lib.mjs: `readLogo(page, { printMode })`,
   and `uploadGenerated` is exported (takes a `color`).
 
+## 3.3
+
+- `applyLibraryConfig` fills `_brandingLogos.trifold` from
+  `brandingImagePathTrifold` where empty and adds
+  `body.has-library-branding-trifold` (Use Default over the fallback, A14).
+  Fill-if-empty, like the bifold, so draft restore vs. config order decides
+  (A15). The admin form writes the field only when "Has a tri-fold logo"
+  is checked (`trifoldBrandingPathFromId` in admin.js).
+- lib.mjs: `dispatchLibraryConfig(page, config, id)` (3.2 uses it too),
+  `openAdminConsole(browser, origin, { docs })` (the real admin.js signed
+  in as a super-admin over stubbed gstatic Firebase modules served by
+  `context.route`; Firestore is an in-page map) and `readSetDocCalls(page)`.
+- `assets/img/libraries/test/logo-trifold.png` (1900 x 900) is the test
+  library's tri-fold logo. A real branded sign-in was not run.
+- A fresh `openApp(..., '?trifold=1')` opens in the bifold; switch first.
+
 ## For 6.1
 
 - (from 2.4) At 390 px the tri-fold Preview scrolls sideways by 41 px
