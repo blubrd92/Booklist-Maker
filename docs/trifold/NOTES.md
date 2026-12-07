@@ -186,6 +186,24 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   live context; folio.js has no getter), and `measurePreviewFit(page,
   { skip })` (pages' edges and anything past `.main-content`'s right edge).
 
+## 3.1
+
+- The back's QR block, code and logo box are sized inline by
+  `applyBackPanelLayout(format)` (end of `applyPageLayout`) from
+  `BookUtils.getBackPanelLayout(f)` (`{qrBlock, qrCodePx, qrGapPx,
+  qrPlaceholderFontPt, logoBox}`), in both formats; the bifold gets its
+  CSS values, so styles.css still holds them for the config tests. Display
+  stays with `updateBackCoverVisibility` (inline on the same elements).
+- The back's padding (24, or 27 via `#back-cover-panel.all-books` when
+  QR and logo are off) and its even spread needed no change: the tri-fold
+  back is the same element and rules. Its id keeps the 27 in print mode.
+- The empty QR blurb's hint takes `--qr-placeholder-font-size` (8 pt on
+  the tri-fold, unset on the bifold; A11).
+- lib.mjs: `measureBackPanel(page, { printMode })` (pieces in sheet px,
+  gaps, space above / below, QR code box and image, blurb overflow, and
+  each title's `contentBottom`: where its text column ends, which passes
+  the block's bottom when the panel squeezes it).
+
 ## For 6.1
 
 - (from 2.4) At 390 px the tri-fold Preview scrolls sideways by 41 px
@@ -203,6 +221,12 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   that box, so today the controls overlap them (A8). Once 4.x narrows the
   blocks, check both boundaries (middle vs inside left, back vs flap)
   against the neighbor's blocks' real rects.
+
+- (from 3.1) 3.1.mjs pins three tri-fold back cases as "until 4.x ...
+  do not fit yet" (QR only, logo only, neither, every description at the
+  ~293-character maximum; A10). Once the rebuilt blocks fit, those checks
+  fail on purpose: drop `PENDING_4X` in 3.1.mjs so they become the hard
+  "nothing overflows" check (and the QR block / logo keep 144 px).
 
 ## For 6.2
 

@@ -27,7 +27,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 2.3 | Reordering across panels | done | Sortable on every title panel, guarded by onMove so hidden panels never take a drop (bifold corner-drag bug found and fixed); controls on the right only on a page's last panel. Extra owner-approved fix round after 3 checks. A8. Recheck placeholder side after 4.x. |
 | 2.4 | Switching formats, phone check | done | No app change needed; proof script for switch round trip, reload, phone fit and sheet "N of M". A6 gains the Clear-content exception; A9 accepts the 41 px phone overhang until 6.1. |
 | CP-A | **Checkpoint A**: titles in place | approved 2026-12-07 | Owner: continue on `trifold`, no merge until launch (O16). Review page: https://claude.ai/artifact/78guvsfKBZcJjLGwkmo2YM |
-| 3.1 | Back panel parity | todo | |
+| 3.1 | Back panel parity | done | Back panel sized from CONFIG.FORMATS (QR block 306x144, code 120, logo 306x144, padding 24/27). A10: max-description fit with 3-4 back titles deferred to 4.x (QR/logo squeezed to ~130 px meanwhile); A11: 8 pt QR hint on the tri-fold. |
 | 3.2 | Two logos in the tool | todo | |
 | 3.3 | Two logos on branded instances | todo | |
 | 4.1 | Title block rebuilt for wrapping | todo | |

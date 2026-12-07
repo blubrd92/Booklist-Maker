@@ -2393,3 +2393,34 @@ describe('BookUtils.isControlsRightPanel', () => {
     expect(BookUtils.isControlsRightPanel('zigzag', 'inside-right-panel')).toBe(true);
   });
 });
+
+describe('BookUtils.getBackPanelLayout', () => {
+  it('gives the bifold its 480 x 144 QR block, 144 px code and 480 x 144 logo, as before', () => {
+    expect(BookUtils.getBackPanelLayout('bifold')).toEqual({
+      qrBlock: { widthPx: 480, heightPx: 144 }, qrCodePx: 144, qrGapPx: 14, qrPlaceholderFontPt: null,
+      logoBox: { widthPx: 480, heightPx: 144 },
+    });
+  });
+
+  it('gives the tri-fold a 306 x 144 QR block, 120 px code, an 8 pt blurb hint and 306 x 144 logo', () => {
+    const t = BookUtils.getBackPanelLayout('trifold');
+    expect(t).toEqual({
+      qrBlock: { widthPx: 306, heightPx: 144 }, qrCodePx: 120, qrGapPx: 14, qrPlaceholderFontPt: 8,
+      logoBox: { widthPx: 306, heightPx: 144 },
+    });
+    // The blurb takes the rest of the block (~172 px).
+    expect(t.qrBlock.widthPx - t.qrCodePx - t.qrGapPx).toBe(172);
+  });
+
+  it('spans the back content width with both pieces in every format', () => {
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      const l = BookUtils.getBackPanelLayout(key);
+      expect(l.qrBlock.widthPx).toBe(l.logoBox.widthPx);
+      expect(l.qrCodePx).toBeLessThanOrEqual(l.qrBlock.heightPx);
+    }
+  });
+
+  it('reads an unknown format as the default', () => {
+    expect(BookUtils.getBackPanelLayout('zigzag')).toEqual(BookUtils.getBackPanelLayout('bifold'));
+  });
+});

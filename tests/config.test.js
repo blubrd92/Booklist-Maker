@@ -556,6 +556,12 @@ describe('CONFIG.FORMATS', () => {
         }
       });
 
+      it('the logo box spans the back content width at the QR block height', () => {
+        expect(fmt().logoBox.widthPx).toBe(contentWidth(fmt(), panel(fmt(), 'back-cover-panel')));
+        expect(fmt().logoBox.heightPx).toBe(fmt().qr.blockHeightPx);
+        expect(fmt().qr.codePx).toBeLessThanOrEqual(fmt().qr.blockHeightPx);
+      });
+
       it('title order covers every title panel once, then ends on the back', () => {
         const order = fmt().titleOrder;
         const titlePanels = panels(fmt()).filter((p) => p.role === 'titles').map((p) => p.id);
@@ -738,6 +744,11 @@ describe('CONFIG.FORMATS', () => {
       expect(inner - T().qr.codePx - T().qr.gapPx).toBe(172);
       expect(T().logoBox).toEqual({ widthPx: 306, heightPx: 144 });
       expect(T().logoUploadHint).toEqual([[950, 450], [1900, 900]]);
+    });
+
+    it('the empty blurb hint is 8 pt on the tri-fold and the blurb size on the bifold (A11)', () => {
+      expect(T().qr.placeholderFontPt).toBe(8);
+      expect(B().qr.placeholderFontPt).toBe(null);
     });
 
     it('front cover 306 x 768, canvas 1913 x 4800, counts 15 (default) and 18', () => {

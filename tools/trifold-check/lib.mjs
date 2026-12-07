@@ -599,6 +599,80 @@ export async function measurePageLayout(page, { printMode = false } = {}) {
 }
 
 /**
+ * The back panel (#back-cover-panel) in sheet pixels, whatever the zoom:
+ * its width and padding, then every shown piece top to bottom (`kind`
+ * 'title' | 'qr' | 'logo', with top / bottom / left / right measured
+ * from the panel's border box; a title also has `contentBottom`, where
+ * its text ends, which passes `bottom` when the panel squeezes it), the gaps between consecutive pieces, the
+ * space left above the first and below the last inside the padding, and
+ * the QR block's insides: the code box (#qr-code-canvas) and the image in
+ * it, the blurb's width and whether its text overflows. Pass
+ * { printMode: true } to measure the state the PDF export captures.
+ */
+export async function measureBackPanel(page, { printMode = false } = {}) {
+  if (printMode) {
+    await page.evaluate(() => document.getElementById('preview-area').classList.add('print-mode'));
+    await settle(page, 200);
+  }
+  const out = await page.evaluate(() => {
+    const panel = document.getElementById('back-cover-panel');
+    const pr = panel.getBoundingClientRect();
+    const k = 1056 / document.getElementById('print-page-1').getBoundingClientRect().width;
+    const px = v => Math.round(v * k * 100) / 100;
+    const shown = el => window.getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    const box = el => {
+      const r = el.getBoundingClientRect();
+      return { top: px(r.top - pr.top), bottom: px(r.bottom - pr.top), left: px(r.left - pr.left),
+        right: px(r.right - pr.left), width: px(r.width), height: px(r.height) };
+    };
+    const cs = window.getComputedStyle(panel);
+    const padding = { top: parseFloat(cs.paddingTop), right: parseFloat(cs.paddingRight),
+      bottom: parseFloat(cs.paddingBottom), left: parseFloat(cs.paddingLeft) };
+    const height = px(pr.height);
+    // A title's text can run past its block when the panel squeezes it
+    // (the block's min-height lets it shrink below its text). contentBottom
+    // is where the text column's layout really ends: its scroll height,
+    // not glyph ink, so a descender reaching into the padding is not
+    // counted (that is what the 27 px bottom padding is for).
+    const textBottom = el => {
+      const details = el.querySelector('.list-item-details');
+      if (!details || !details.offsetHeight) return null;
+      const r = details.getBoundingClientRect();
+      const scale = px(r.height) / details.offsetHeight;
+      return Math.round((px(r.top - pr.top) + details.scrollHeight * scale) * 100) / 100;
+    };
+    const pieces = Array.from(panel.children).filter(shown).map(el => {
+      const kind = el.classList.contains('list-item') ? 'title' : el.id === 'qr-code-area' ? 'qr' : el.id === 'branding-uploader' ? 'logo' : el.id;
+      return { kind, ...box(el), ...(kind === 'title' ? { contentBottom: textBottom(el) } : {}) };
+    });
+    const gaps = pieces.slice(1).map((p, i) => Math.round((p.top - pieces[i].bottom) * 100) / 100);
+    const qrArea = document.getElementById('qr-code-area');
+    let qr = null;
+    if (shown(qrArea)) {
+      const codeImg = Array.from(document.querySelectorAll('#qr-code-canvas img, #qr-code-canvas canvas')).find(shown);
+      const blurb = document.getElementById('qr-code-text');
+      qr = {
+        codeBox: box(document.getElementById('qr-code-canvas')),
+        codeImage: codeImg ? box(codeImg) : null,
+        blurb: box(blurb),
+        blurbOverflows: blurb.scrollHeight > blurb.clientHeight + 1 || blurb.scrollWidth > blurb.clientWidth + 1,
+      };
+    }
+    return {
+      width: px(pr.width), height, padding, pieces, gaps,
+      above: pieces.length ? Math.round((pieces[0].top - padding.top) * 100) / 100 : null,
+      below: pieces.length ? Math.round((height - padding.bottom - pieces[pieces.length - 1].bottom) * 100) / 100 : null,
+      qr,
+    };
+  });
+  if (printMode) {
+    await page.evaluate(() => document.getElementById('preview-area').classList.remove('print-mode'));
+    await settle(page, 200);
+  }
+  return out;
+}
+
+/**
  * How the preview sits in its scroll area (.main-content), in screen
  * pixels: the area's visible and scroll widths, the zoom, each print
  * page's left and right edge, and every shown element inside the preview

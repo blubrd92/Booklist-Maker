@@ -1144,6 +1144,35 @@
     },
 
     /**
+     * The back panel's QR block and logo box for a format, in CSS px,
+     * from CONFIG.FORMATS: the QR block spans the back's content width
+     * (its panel width less padding both sides) at qr.blockHeightPx, with
+     * the code qr.codePx square and qr.gapPx before it; the logo box is
+     * logoBox. Bifold: 480 x 144 block, 144 code, 480 x 144 logo.
+     * Tri-fold: 306 x 144 block, 120 code, 306 x 144 logo. An unknown
+     * format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {{qrBlock: {widthPx: number, heightPx: number}, qrCodePx: number,
+     *   qrGapPx: number, logoBox: {widthPx: number, heightPx: number}}}
+     */
+    getBackPanelLayout: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      let back = null;
+      spec.pages.forEach(function(pageSpec) {
+        pageSpec.panels.forEach(function(p) { if (p.role === 'back') back = p; });
+      });
+      return {
+        qrBlock: { widthPx: back.widthPx - 2 * spec.panelPaddingPx, heightPx: spec.qr.blockHeightPx },
+        qrCodePx: spec.qr.codePx,
+        qrGapPx: spec.qr.gapPx,
+        qrPlaceholderFontPt: spec.qr.placeholderFontPt == null ? null : spec.qr.placeholderFontPt,
+        logoBox: { widthPx: spec.logoBox.widthPx, heightPx: spec.logoBox.heightPx },
+      };
+    },
+
+    /**
      * A list as loaded from a state, sized to CONFIG.LIST_SLOTS: entries
      * past it are dropped and missing ones are blank slots
      * (createBlankBook unless `makeBlank` is given).

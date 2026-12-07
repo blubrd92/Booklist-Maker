@@ -2489,6 +2489,10 @@ body.has-library-branding #branding-uploader:not(.has-image) .branding-default-b
   flex-direction: column;
   justify-content: center;
   text-align: inherit;
+  /* Set only by formats whose QR block is too narrow for the hint at the
+     blurb's size (the tri-fold; applyBackPanelLayout in app.js). Unset,
+     the declaration is invalid at computed time and the size inherits. */
+  font-size: var(--qr-placeholder-font-size);
 }
 .print-mode #qr-code-text.is-empty:not(:focus)::before { content: none; }
 #qr-code-canvas {

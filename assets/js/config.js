@@ -104,7 +104,9 @@
         coverBox: { widthPx: 110, heightPx: 132 },
         blockGapPx: 10,
         textColumnPx: 360,
-        qr: { blockHeightPx: 144, codePx: 144, gapPx: 14 },
+        // placeholderFontPt: the empty blurb's hint text size, null = the
+        // blurb's own size.
+        qr: { blockHeightPx: 144, codePx: 144, gapPx: 14, placeholderFontPt: null },
         logoBox: { widthPx: 480, heightPx: 144 },
         logoUploadHint: [[1500, 450], [3000, 900]],
         frontCoverBox: { widthPx: 480, heightPx: 768 },
@@ -140,7 +142,9 @@
         coverBox: { widthPx: 95, heightPx: 114 },
         blockGapPx: 10,
         textColumnPx: null,
-        qr: { blockHeightPx: 144, codePx: 120, gapPx: 14 },
+        // The empty blurb's 230-character hint fits the ~160 x 132 px box
+        // only at 8.5 pt or less (measured; decision A11), so 8 pt.
+        qr: { blockHeightPx: 144, codePx: 120, gapPx: 14, placeholderFontPt: 8 },
         logoBox: { widthPx: 306, heightPx: 144 },
         logoUploadHint: [[950, 450], [1900, 900]],
         frontCoverBox: { widthPx: 306, heightPx: 768 },

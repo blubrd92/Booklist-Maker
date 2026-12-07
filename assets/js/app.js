@@ -8273,7 +8273,8 @@ const BooklistApp = (function() {
    * format uses is shown at its width, the other format's panels are
    * hidden, the bifold's centre .page-divider shows only where a fold is
    * at the page centre, and every other fold gets a .fold-line (editor
-   * only; print mode hides it like the divider).
+   * only; print mode hides it like the divider). Then sizes the back
+   * panel's QR block and logo box (applyBackPanelLayout).
    */
   function applyPageLayout(format) {
     const layout = BookUtils.getPageLayout(format);
@@ -8303,6 +8304,39 @@ const BooklistApp = (function() {
         pageEl.appendChild(line);
       });
     });
+    applyBackPanelLayout(format);
+  }
+
+  /**
+   * Size the back panel's QR block (and the code inside it) and logo box
+   * for a format, from CONFIG.FORMATS via BookUtils.getBackPanelLayout.
+   * The bifold gets the values styles.css already gives it (480 x 144
+   * block, 144 px code, 480 x 144 logo); the tri-fold a 306 x 144 block
+   * with a 120 px code, an 8 pt empty-blurb hint (the bifold's 230
+   * characters overflow the 144 px block at the blurb's size) and a
+   * 306 x 144 logo. Display stays with
+   * updateBackCoverVisibility, which sets it inline on the same elements.
+   */
+  function applyBackPanelLayout(format) {
+    const layout = BookUtils.getBackPanelLayout(format);
+    const size = (el, w, h) => {
+      if (!el) return;
+      el.style.width = `${w}px`;
+      el.style.height = `${h}px`;
+    };
+    const qrBlock = document.getElementById('qr-code-area');
+    size(qrBlock, layout.qrBlock.widthPx, layout.qrBlock.heightPx);
+    if (qrBlock) qrBlock.style.gap = `${layout.qrGapPx}px`;
+    size(document.getElementById('qr-code-uploader'), layout.qrCodePx, layout.qrCodePx);
+    size(document.getElementById('qr-code-canvas'), layout.qrCodePx, layout.qrCodePx);
+    size(document.getElementById('branding-uploader'), layout.logoBox.widthPx, layout.logoBox.heightPx);
+    // The empty blurb's hint (#qr-code-text::before) in a smaller size
+    // where the format asks for one; unset, it takes the blurb's own.
+    const blurb = document.getElementById('qr-code-text');
+    if (blurb) {
+      if (layout.qrPlaceholderFontPt) blurb.style.setProperty('--qr-placeholder-font-size', `${layout.qrPlaceholderFontPt}pt`);
+      else blurb.style.removeProperty('--qr-placeholder-font-size');
+    }
   }
 
   /**
