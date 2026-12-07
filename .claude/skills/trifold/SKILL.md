@@ -1,6 +1,6 @@
 ---
 name: trifold
-description: Runs the Booklister tri-fold build (docs/trifold/PLAN.md) chunk by chunk with the trifold-implementer, trifold-verifier and trifold-reviewer agents, committing each chunk to the trifold branch and merging into main only when the owner approves a checkpoint. Use when the owner types /trifold, asks to continue or check on the tri-fold work, or answers a tri-fold checkpoint.
+description: Runs the Booklister tri-fold build (docs/trifold/PLAN.md) chunk by chunk with the trifold-implementer, trifold-verifier and trifold-reviewer agents, committing each chunk to the trifold branch and merging into main only when the owner approves the final checkpoint (E). Use when the owner types /trifold, asks to continue or check on the tri-fold work, or answers a tri-fold checkpoint.
 ---
 
 # Tri-fold runner
@@ -9,12 +9,13 @@ You coordinate; the agents build. Keep your own context thin: you read the
 ledger, the agents' short reports and `git` output, never source code. That
 is what lets one session run a whole stage.
 
-## Branches (owner decision O15)
+## Branches (owner decisions O15, O16)
 
 - Every chunk is committed and pushed to the **`trifold`** branch. Cloudflare
   builds it at its own preview address, which is where the owner reviews.
-- **`main` (booklister.org) changes only when the owner approves a
-  checkpoint.** Then, and only then, `trifold` is merged into `main`.
+- **`main` (booklister.org) changes only when the owner approves the last
+  checkpoint, E (launch).** Checkpoints A to D are reviews on `trifold`:
+  approving one starts the next stage and merges nothing (O16).
 - The owner grants push permission for both in their first message. If this
   session's own instructions forbid pushing to `trifold` or `main` and the
   owner has not overridden that, stop and ask once.
@@ -94,9 +95,9 @@ Five, from owner decision O14. A, B and D follow the last chunk of stages 2,
    - every `DECISIONS.md` "Agent decisions" row added since the last
      checkpoint, each with its reason
    - the owner decisions this stage implemented, by ID
-   - what approving does: merges this stage into main, so it reaches
-     booklister.org (still hidden behind the switch, but the shared code it
-     changed goes live)
+   - what approving does: for A to D, starts the next stage on `trifold`
+     and merges nothing; for E, merges the whole tri-fold into main, so it
+     reaches booklister.org
    - how to answer: comment "approved", or describe what to change
    For checkpoint C, the page is the print kit from 5.1 (the PDFs as
    files, and the checklist) instead, and approving it merges nothing new.
@@ -110,6 +111,9 @@ Five, from owner decision O14. A, B and D follow the last chunk of stages 2,
 1. Set the checkpoint row to `approved <date>`, mark the agent decisions
    shown on the page as reviewed (in DECISIONS.md), commit and push to
    `trifold`.
+For checkpoints A to D, stop after step 1: say in one line that the next
+stage is starting, and continue. Steps 2 to 5 run only for checkpoint E.
+
 2. **Merge into main**:
    ```bash
    git fetch origin main
