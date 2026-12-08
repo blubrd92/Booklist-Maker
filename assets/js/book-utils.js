@@ -1173,6 +1173,32 @@
     },
 
     /**
+     * A format's title block, in CSS px, from CONFIG.FORMATS (SPEC.md
+     * section 3): the cover box (coverBox), the block's minimum height
+     * (the box's height, so a short entry is never shorter than its
+     * cover), the gap between box and text (blockGapPx) and the text
+     * column (textColumnPx, or null where the column takes whatever the
+     * panel leaves after the box and the gap). Bifold: 110 x 132 box,
+     * min-height 132, gap 10, 360 px column. Tri-fold: 95 x 114 box,
+     * min-height 114, gap 10, column null. An unknown format reads as the
+     * default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {{coverBox: {widthPx: number, heightPx: number}, minHeightPx: number,
+     *   gapPx: number, textColumnPx: (number|null)}}
+     */
+    getTitleBlockLayout: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      return {
+        coverBox: { widthPx: spec.coverBox.widthPx, heightPx: spec.coverBox.heightPx },
+        minHeightPx: spec.coverBox.heightPx,
+        gapPx: spec.blockGapPx,
+        textColumnPx: spec.textColumnPx == null ? null : spec.textColumnPx,
+      };
+    },
+
+    /**
      * Each format's "wrap descriptions under the cover box" setting
      * (SPEC.md section 3), as saved in ui.descriptionWrap: one boolean
      * per CONFIG.FORMATS key. A format missing from the value, or not a

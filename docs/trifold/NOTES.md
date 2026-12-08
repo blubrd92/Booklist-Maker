@@ -163,7 +163,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   drop point; it parks the pointer at (0, 0) only after the drop.
 - Tri-fold blocks still overflow their 306 px content (480 px of cover
   and text) until 4.x; `dragTitle` aims at the cover side of the target
-  block (dx 0.15), which is inside its own panel.
+  block (dx 0.15), which is inside its own panel. (Since 4.2 the blocks
+  fit their content box; either side works.)
 - A title dragged past blank slots lands where dropped and the blanks stay
   behind it (7-title tri-fold, T1 to the inside right lands at 9, blanks
   7-8), the same as the bifold (3 titles, T1 to the inside right lands at
@@ -266,6 +267,61 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - With the bifold's 110 x 132 box, wrapping fits 3 maximum-description
   titles plus a QR block or logo on the tri-fold back (~11 px spare), so
   3.1.mjs's PENDING_4X now covers only the 4-title case (52.4 px short).
+  (4.2: the 95 x 114 box fits it, 15 px spare; PENDING_4X is gone.)
+
+## 4.2
+
+- The title block's size comes from `CONFIG.FORMATS` through
+  `BookUtils.getTitleBlockLayout(f)` (`{coverBox, minHeightPx, gapPx,
+  textColumnPx}`) and `applyTitleBlockLayout(format)` (end of
+  `applyPageLayout`), which sets `--title-cover-w/-h`,
+  `--title-block-min-h`, `--title-block-gap` and `--title-text-column` on
+  `<body>` for both formats. styles.css reads them in rules after the
+  wrap block, with the bifold's values as fallbacks; the original
+  `.list-item`, `.cover-uploader` and `.list-item-details` rules keep
+  their literal px (tests/config.test.js reads them). On `<body>` so the
+  drag copy (`body > .list-item.sortable-fallback`) matches. The
+  tri-fold column is `0px` + flex-grow = the rest of the panel.
+- Tri-fold blocks now sit inside their 306 / 300 px content box, so
+  nothing overflows into the next panel; `dragTitle` can aim at a
+  block's text side (`at: { dx: 0.8 }`).
+- lib.mjs: `measureTitleBlocks` also returns `descBox`, `boxInner`,
+  `img` (with natural size), `textBottom` (lowest field bottom) and
+  `panelContent`; `dragTitle` returns `copy` (the drag copy's cover box);
+  `SPEC_LONGEST_DESCRIPTION` is the mockup's 285-character text.
+- Fit (A18): with `SAMPLE_DESCRIPTIONS[3]` (293 chars) and lib.mjs's
+  unflipped `By Last, First - CALL` lines (case c2, a test fixture: the
+  app writes such lines only for multi-comma or hand-typed authors), the
+  inside left is 22 px short and its text runs 5.8 px into the next
+  block. The cause is the c2 author lines: with the app's `By Name - CALL`
+  lines (case c) the same panel, with the same two two-line titles, is
+  only 4.4 px short. Use that fixture (4.2.mjs `fitState` with
+  `LONG_DESCRIPTION` and no byline) as 4.3's overfull case; 4.2.mjs pins
+  it, screen and print, as: inside left over 10 px short, author lines
+  taller there than (c)'s, same two-line title count as (c). A warning
+  that changes the layout must update those checks.
+- Owner's answer on the fit (A18): keep the current sizes, rely on
+  4.3's fit warning, decide at Checkpoint C with paper in hand. So 4.3's
+  warning is the only guard against overfull panels until then.
+
+## For Checkpoint B
+
+- (from 4.2) **Lead the Checkpoint B page with this as a FAILED
+  acceptance**, not a decision to review: PLAN 4.2's "at least 10 px
+  between blocks with every description at ~293 characters" is NOT met
+  with the author lines the app writes (`By Name - CALL`, two lines in the
+  201 px column). It holds only with the mockup's one-line `By Name`.
+  Numbers, from 4.2.mjs's `OWNER DECISION PENDING` lines (least gap per
+  panel, inside left / middle / inside right / flap / back):
+  285 chars + `By Name` 16.1 / 22.4 / 22.4 / 28.8 / 28.8;
+  285 chars + `By Name - CALL` 3.9 / 10.2 / 10.2 / 5.3 / 22.9;
+  293 chars + `By Name - CALL` 0 / 0 / 0 / 5.3 / 6.8, inside left 4.4 px short.
+  Options: move one owner value (call number placement, description
+  size, box, titles per panel) or accept sub-10 px gaps; see A18.
+  Georgia renders narrower here than in real browsers. **Already
+  answered, so show it as open until C, not as a question for B**: the
+  owner keeps the current sizes for now, relies on 4.3's fit warning,
+  and settles this at Checkpoint C (the print test) with paper in hand.
 
 ## For 6.1
 
@@ -274,22 +330,6 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   306 x 768, change 2.4.mjs's "front cover uploader still overhangs" check
   to "no sideways scroll" (scroll width equals client width), as its bifold
   check already says.
-
-## For 4.x
-
-- (from 2.3, updated 4.1) The tri-fold has two left-controls panels right
-  of a neighbor: the middle against the inside left (page 2) and the back
-  against the flap (page 1) (A8). 4.1.mjs checks both against the
-  neighbor's blocks' real rects with wrapping on (5.6 px clear, blocks at
-  their 306 / 300 px content width). 4.2 should recheck with its 95 px box
-  and with wrapping off.
-
-- (from 3.1, updated 4.1) 3.1.mjs still pins one tri-fold back case as
-  "until 4.x ... does not fit yet": neither QR nor logo, four titles,
-  every description at the ~293-character maximum (A10; 52.4 px short
-  with the 110 x 132 box and wrapping on). Once 4.2's box makes it fit
-  the check fails on purpose: drop `PENDING_4X` in 3.1.mjs so it becomes
-  the hard "nothing overflows" check.
 
 ## For 6.2
 

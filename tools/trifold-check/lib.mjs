@@ -166,6 +166,15 @@ export const SAMPLE_DESCRIPTIONS = [
 ];
 
 /**
+ * The text SPEC.md section 3's measured fit (~15 px between blocks with
+ * every description at the Magic button's ceiling) was measured with: the
+ * mockup's longest description (docs/trifold/mockup.html, LONGEST), 285
+ * characters of ordinary words. SAMPLE_DESCRIPTIONS[3] is longer (293) and
+ * ends in long words, so it takes a line more in a narrow column.
+ */
+export const SPEC_LONGEST_DESCRIPTION = 'On the night the river freezes for the first time in a century, a ferry pilot’s daughter finds a stranger asleep in the wheelhouse, carrying a letter for her mother and a map of a town that does not exist. Following it north means leaving everything she knows, and trusting him anyway.';
+
+/**
  * Width/height of each sample cover, cycling. Mostly books (2:3), plus the
  * shapes catalogs really hold: square (music, many audiobooks), wide
  * picture books, DVD cases.
@@ -502,10 +511,11 @@ async function centreOf(page, selector, { dx = 0.5, dy = 0.5 } = {}) {
  *           rests on briefly, on its way to `to`
  *
  * Reads the page just before the drop and returns
- * { ghost: { panel, number, controlsRight }, numbers: [...] }: the
- * placeholder's panel, its live position number and controls side, and
+ * { ghost: { panel, number, controlsRight }, numbers: [...], copy }: the
+ * placeholder's panel, its live position number and controls side,
  * every shown block's live number in list order (TITLE_PANEL_IDS order
- * filtered to the panels that show).
+ * filtered to the panels that show), and the cover box of the copy that
+ * follows the pointer ({ boxW, boxH } in layout px, or null).
  */
 export async function dragTitle(page, from, to, { at = { dx: 0.15, dy: 0.5 }, steps = 24, via = [] } = {}) {
   const handle = await centreOf(page, `${from} .drag-handle`);
@@ -542,6 +552,10 @@ export async function dragTitle(page, from, to, { at = { dx: 0.15, dy: 0.5 }, st
         controlsRight: !!ghost.querySelector('.list-item-controls')?.classList.contains('controls-right'),
       } : null,
       numbers,
+      copy: (() => {
+        const box = document.querySelector('body > .list-item.sortable-fallback > .cover-uploader');
+        return box ? { boxW: box.offsetWidth, boxH: box.offsetHeight } : null;
+      })(),
     };
   }, TITLE_PANEL_IDS);
   await page.mouse.up();
@@ -730,8 +744,13 @@ export async function measureBackPanel(page, { printMode = false } = {}) {
  * fields; `lines` are the description's text lines, top to bottom, each
  * `{ top, bottom, left, right }` from its text's client rects (so where
  * the words are, not the field's box); `controls` the floating controls'
- * box. `wraps` is whether the block carries .wraps-description. Pass
- * { printMode: true } to measure the state the PDF export captures.
+ * box. `wraps` is whether the block carries .wraps-description. Also
+ * (added in 4.2): `descBox` the description field's box, `boxInner` the
+ * cover box inside its border, `img` the cover image's box with its
+ * natural size (`naturalW`, `naturalH`), `textBottom` the lowest bottom
+ * edge of the title, author and description fields, and `panelContent` the
+ * panel's content box (inside its padding). Pass { printMode: true } to
+ * measure the state the PDF export captures.
  */
 export async function measureTitleBlocks(page, { printMode = false } = {}) {
   if (printMode) {
@@ -750,6 +769,17 @@ export async function measureTitleBlocks(page, { printMode = false } = {}) {
       const px = v => Math.round(v * k * 100) / 100;
       const rect = r => ({ top: px(r.top - pr.top), bottom: px(r.bottom - pr.top), left: px(r.left - pr.left),
         right: px(r.right - pr.left), width: px(r.width), height: px(r.height) });
+      // A box inset by an element's border or padding widths (layout px,
+      // scaled like the rect).
+      const inset = (el, kind) => {
+        const cs = window.getComputedStyle(el);
+        const b = el.getBoundingClientRect();
+        const s = b.width / (el.offsetWidth || b.width || 1);
+        const side = n => parseFloat(cs[kind === 'border' ? `border${n}Width` : `padding${n}`]) * s;
+        return rect({ top: b.top + side('Top'), bottom: b.bottom - side('Bottom'), left: b.left + side('Left'),
+          right: b.right - side('Right'), width: b.width - side('Left') - side('Right'), height: b.height - side('Top') - side('Bottom') });
+      };
+      const panelContent = inset(panel, 'padding');
       for (const item of panel.querySelectorAll(':scope > .list-item')) {
         if (!shown(item)) continue;
         const desc = item.querySelector('.description-field');
@@ -764,6 +794,13 @@ export async function measureTitleBlocks(page, { printMode = false } = {}) {
           else byLine.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
         }
         byLine.sort((a, b) => a.top - b.top);
+        // The fields' boxes, not their glyphs: a glyph's box reaches past
+        // its 1.1 line height, so the last line's would read as text
+        // running past a block that holds it.
+        const fieldBottom = Math.max(...['.title-field', '.author-field', '.description-field']
+          .map(sel => item.querySelector(sel).getBoundingClientRect().bottom));
+        const coverBox = item.querySelector('.cover-uploader');
+        const img = coverBox.querySelector('img');
         res.push({
           panel: id,
           title: item.querySelector('.title-field').innerText.trim(),
@@ -774,6 +811,11 @@ export async function measureTitleBlocks(page, { printMode = false } = {}) {
           authorBox: rect(item.querySelector('.author-field').getBoundingClientRect()),
           lines: byLine.map(l => ({ top: px(l.top - pr.top), bottom: px(l.bottom - pr.top), left: px(l.left - pr.left), right: px(l.right - pr.left) })),
           controls: rect(item.querySelector('.list-item-controls').getBoundingClientRect()),
+          descBox: rect(desc.getBoundingClientRect()),
+          boxInner: inset(coverBox, 'border'),
+          img: img ? { ...rect(img.getBoundingClientRect()), naturalW: img.naturalWidth, naturalH: img.naturalHeight } : null,
+          textBottom: px(fieldBottom - pr.top),
+          panelContent,
         });
       }
     }

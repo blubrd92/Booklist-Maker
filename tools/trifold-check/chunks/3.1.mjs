@@ -15,10 +15,8 @@
  *     ~293-character ceiling: no piece overlaps the next or is squeezed,
  *     no title's text runs past its block, the last piece ends inside the
  *     bottom padding, the QR block and logo stay inside the content width
- *     and the blurb's text fits. Until 4.2 sizes the tri-fold title block
- *     this holds only with the QR block or logo shown (two or three
- *     titles, wrapping on since 4.1); the four-title case is pinned as
- *     "does not fit yet" (A10)
+ *     and the blurb's text fits, in every QR / logo combination (the
+ *     four-title case fits since 4.2's 95 x 114 box; A10)
  *   - the empty blurb's hint fits its box (8 pt on the tri-fold, A11)
  *   - the bifold back keeps its 480 x 144 block, 144 px code, 480 x 144
  *     logo and 24 / 27 padding, also after a switch back from the tri-fold
@@ -65,13 +63,9 @@ const COMBOS = [
 const backElements = combo => (combo.qr ? 1 : 0) + (combo.logo ? 1 : 0);
 
 // A10: the tri-fold block before 4.x (the bifold's 110 px cover beside a
-// ~186 px column, no wrapping) was ~213 px tall with a maximum
-// description, so three or four of them could not fit the back. 4.1's
-// wrapping made three fit (QR only / logo only: ~11 px spare), so those
-// are hard checks now; four (neither) is still short (~52 px) with the
-// 110 x 132 box, and 4.2's 95 x 114 box turns it into a hard check
-// (NOTES.md, "For 4.x").
-const PENDING_4X = (run, combo) => run.format === 'trifold' && run.maxDescriptions && backElements(combo) === 0;
+// ~186 px column, no wrapping) could not fit three or four maximum
+// descriptions on the back; 4.1's wrapping made three fit and 4.2's
+// 95 x 114 box four (~15 px spare), so every case is a hard check.
 
 const { server, origin } = await serveRepo(8745);
 const browser = await launchBrowser();
@@ -122,7 +116,7 @@ try {
   }
 
   /** Every check for one measured back panel. */
-  function checkBack(m, { format, combo, label, pending }) {
+  function checkBack(m, { format, combo, label }) {
     const s = SPEC[format];
     // The QR block and the logo each take one title's place.
     const titles = s.backSlots - backElements(combo);
@@ -140,11 +134,6 @@ try {
       JSON.stringify(m.padding));
 
     const f = fit(m, s);
-    if (pending) {
-      check(!f.ok, `${label}: until 4.x, ${titles} maximum-description titles do not fit yet (short by ${-f.spare} px)`,
-        `it fits now (${f.spare} px spare): turn this into the hard check (NOTES.md, For 4.x)`);
-      return;
-    }
     check(f.ok, `${label}: nothing overflows (${f.spare} px spare)`, f.why);
 
     if (combo.qr) {
@@ -192,7 +181,7 @@ try {
       check(format === run.format, `${run.tag}, ${combo.label}: shows the ${run.format}`, format);
       for (const printMode of [false, true]) {
         const m = await measureBackPanel(page, { printMode });
-        checkBack(m, { format: run.format, combo, label: `${run.tag}, ${combo.label}, ${printMode ? 'print mode' : 'screen'}`, pending: PENDING_4X(run, combo) });
+        checkBack(m, { format: run.format, combo, label: `${run.tag}, ${combo.label}, ${printMode ? 'print mode' : 'screen'}` });
       }
     }
   }

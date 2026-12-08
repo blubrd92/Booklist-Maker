@@ -2446,6 +2446,37 @@ describe('BookUtils.isControlsRightPanel', () => {
   });
 });
 
+describe('BookUtils.getTitleBlockLayout', () => {
+  it('gives the bifold its 110 x 132 box, 132 min-height, 10 px gap and 360 px column, as before', () => {
+    expect(BookUtils.getTitleBlockLayout('bifold')).toEqual({
+      coverBox: { widthPx: 110, heightPx: 132 }, minHeightPx: 132, gapPx: 10, textColumnPx: 360,
+    });
+  });
+
+  it('gives the tri-fold a 95 x 114 box, 114 min-height, 10 px gap and a column that fills the panel', () => {
+    expect(BookUtils.getTitleBlockLayout('trifold')).toEqual({
+      coverBox: { widthPx: 95, heightPx: 114 }, minHeightPx: 114, gapPx: 10, textColumnPx: null,
+    });
+  });
+
+  it('never makes a block shorter than its cover box', () => {
+    for (const key of Object.keys(CONFIG.FORMATS)) {
+      const l = BookUtils.getTitleBlockLayout(key);
+      expect(l.minHeightPx).toBe(l.coverBox.heightPx);
+    }
+  });
+
+  it('returns a copy, so a caller cannot change CONFIG.FORMATS', () => {
+    const l = BookUtils.getTitleBlockLayout('trifold');
+    l.coverBox.widthPx = 1;
+    expect(CONFIG.FORMATS.trifold.coverBox.widthPx).toBe(95);
+  });
+
+  it('reads an unknown format as the default', () => {
+    expect(BookUtils.getTitleBlockLayout('zigzag')).toEqual(BookUtils.getTitleBlockLayout(CONFIG.DEFAULT_FORMAT));
+  });
+});
+
 describe('BookUtils.getBackPanelLayout', () => {
   it('gives the bifold its 480 x 144 QR block, 144 px code and 480 x 144 logo, as before', () => {
     expect(BookUtils.getBackPanelLayout('bifold')).toEqual({

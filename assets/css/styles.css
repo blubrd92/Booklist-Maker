@@ -1977,7 +1977,7 @@ body.is-dragging-title * {
    the image inside it. The box stays position: relative, so it paints
    over the description's box and keeps every click and drop. */
 .list-item.wraps-description { display: flow-root; }
-.list-item.wraps-description > .cover-uploader { float: left; margin-right: 10px; }
+.list-item.wraps-description > .cover-uploader { float: left; margin-right: var(--title-block-gap, 10px); }
 .list-item.wraps-description > .list-item-details { display: block; width: auto; }
 .list-item.wraps-description .list-item-heading { display: flow-root; }
 /* The description's box (not its text) runs behind the cover box, so its
@@ -1986,6 +1986,26 @@ body.is-dragging-title * {
    a file is dragged over (its highlight) or in the drag placeholder. */
 .list-item.wraps-description > .cover-uploader:not(.drag-over) { background-color: #fff; }
 .list-item.wraps-description.sortable-ghost > .cover-uploader { background-color: transparent; }
+
+/* Title block size per format (docs/trifold/SPEC.md section 3): the
+   cover box, the block's minimum height, the gap and the text column,
+   from CONFIG.FORMATS, set as variables on <body> by
+   applyTitleBlockLayout() in app.js. The fallbacks are the bifold's, the
+   values in the .list-item, .cover-uploader and .list-item-details rules
+   above (tests/config.test.js reads those), so the bifold renders as
+   before. body > .list-item is the copy that follows the pointer during
+   a drag. The tri-fold's column is 0 px: with flex-grow it takes the
+   rest of the panel after the box and the gap. The cover sits in the box
+   as on the bifold, fitted whole and centred (.cover-uploader img). */
+.panel > .list-item, body > .list-item {
+  min-height: var(--title-block-min-h, 132px);
+  gap: var(--title-block-gap, 10px);
+}
+.list-item > .cover-uploader {
+  width: var(--title-cover-w, 110px);
+  height: var(--title-cover-h, 132px);
+}
+.list-item > .list-item-details { width: var(--title-text-column, 360px); }
 
 /* Front Cover */
 #front-cover-uploader {

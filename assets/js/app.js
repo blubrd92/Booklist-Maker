@@ -8343,6 +8343,28 @@ const BooklistApp = (function() {
       });
     });
     applyBackPanelLayout(format);
+    applyTitleBlockLayout(format);
+  }
+
+  /**
+   * Size the title blocks for a format, from CONFIG.FORMATS via
+   * BookUtils.getTitleBlockLayout: the cover box, the block's minimum
+   * height, the gap and the text column, as variables on <body> that the
+   * title-block rules in styles.css read (with the bifold's values as
+   * their fallbacks, so the bifold renders as before). On <body>, not the
+   * preview, so the copy of a title that follows the pointer during a
+   * drag (Sortable puts it on <body>) is sized like the block it copies.
+   * A format with no fixed column (the tri-fold) gets 0 px, which with
+   * the column's flex-grow means "the rest of the panel".
+   */
+  function applyTitleBlockLayout(format) {
+    const layout = BookUtils.getTitleBlockLayout(format);
+    const style = document.body.style;
+    style.setProperty('--title-cover-w', `${layout.coverBox.widthPx}px`);
+    style.setProperty('--title-cover-h', `${layout.coverBox.heightPx}px`);
+    style.setProperty('--title-block-min-h', `${layout.minHeightPx}px`);
+    style.setProperty('--title-block-gap', `${layout.gapPx}px`);
+    style.setProperty('--title-text-column', `${layout.textColumnPx == null ? 0 : layout.textColumnPx}px`);
   }
 
   /**
