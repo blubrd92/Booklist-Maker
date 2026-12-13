@@ -348,6 +348,31 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   box with -1 px margins lifted the whole page 1 px (`#reorder-status`
   still does that, at HEAD and in the bifold baseline; left alone).
 
+## 4.4
+
+- No app change: html2canvas draws wrapped blocks where the browser lays
+  them out (A20). It draws every text line 0.3 to 1.6 px lower than the
+  browser does (median ~0.9 px), in the bifold too; that is the floor
+  4.4.mjs measures against, live, from a bifold export.
+- lib.mjs: `capturePdf(page, { shrink, smoothing, beforeCapture })`:
+  `beforeCapture(id)` runs in Node just before html2canvas captures each
+  page (print mode, zoom 1, the export's hiding applied), for screenshots
+  and measurements of exactly what the PDF draws; `smoothing: 'high'`
+  for an averaged shrink (leave it unset for check.mjs, whose baseline
+  was drawn without it). `shrink` is now read per call (it used to stick
+  at the first call's value). New: `measureTextLines(page)` (every line
+  of every shown title block, sheet px per page), `inkLines(page, png,
+  lines)` (where each line's ink sits in an image) and
+  `compareShrunk(page, a, b, { width })`.
+- (4.4, round 2) Every 4.4.mjs limit is read from the live bifold
+  export, the downscaled one included (reference largest + 12). lib.mjs:
+  `inkLines` also returns `mass` (a line's total darkness, steady under
+  sub-pixel shifts, unlike `ink`); `editPng(page, png, ops)` plants
+  faults (shift or fill a rectangle, sheet px) to prove a check bites.
+- The export ignores the editor's zoom (4.4.mjs pins identical PDF
+  images from zoom 0.5 and the fit zoom); a later chunk that changes the
+  front cover or the back can reuse 4.4.mjs's `exportAndRead` pattern.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED

@@ -1038,6 +1038,167 @@ export async function toolbarBoxes(page, { asBefore = false } = {}) {
 }
 
 /**
+ * Every line of text in the shown title blocks, as the page lays it out
+ * now, in sheet px relative to its print page: one entry per line of
+ * each title, author and description field ({ page, panel, block, title,
+ * field, line, top, bottom, left, right }), with the block's `box` (the
+ * cover box) and `blockLeft` / `blockRight`, and `wraps` (the block's
+ * description wraps under the box). Call it with the page as the PDF
+ * captures it (capturePdf's `beforeCapture`) to compare like with like.
+ */
+export async function measureTextLines(page) {
+  return page.evaluate(ids => {
+    const shown = el => window.getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    const out = [];
+    for (const id of ids) {
+      const panel = document.getElementById(id);
+      if (!shown(panel)) continue;
+      const pageEl = panel.closest('.page');
+      const pr = pageEl.getBoundingClientRect();
+      const k = 1056 / pr.width;
+      const px = v => Math.round(v * k * 100) / 100;
+      let block = 0;
+      for (const item of panel.querySelectorAll(':scope > .list-item')) {
+        if (!shown(item)) continue;
+        const ir = item.getBoundingClientRect();
+        const br = item.querySelector('.cover-uploader').getBoundingClientRect();
+        for (const field of ['title', 'author', 'description']) {
+          const el = item.querySelector(`.${field}-field`);
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const byLine = [];
+          for (const r of Array.from(range.getClientRects())) {
+            if (!r.width || !r.height) continue;
+            const l = byLine.find(x => Math.abs(x.top - r.top) < 2);
+            if (l) { l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); l.bottom = Math.max(l.bottom, r.bottom); }
+            else byLine.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+          }
+          byLine.sort((a, b) => a.top - b.top).forEach((l, i) => out.push({
+            page: pageEl.id, panel: id, block, title: item.querySelector('.title-field').innerText.trim(), field, line: i,
+            top: px(l.top - pr.top), bottom: px(l.bottom - pr.top), left: px(l.left - pr.left), right: px(l.right - pr.left),
+            box: { top: px(br.top - pr.top), bottom: px(br.bottom - pr.top), left: px(br.left - pr.left), right: px(br.right - pr.left) },
+            blockLeft: px(ir.left - pr.left), blockRight: px(ir.right - pr.left),
+            wraps: item.classList.contains('wraps-description'),
+          }));
+        }
+        block++;
+      }
+    }
+    return out;
+  }, TITLE_PANEL_IDS);
+}
+
+/**
+ * Where the ink of each line in `lines` (measureTextLines, sheet px) sits
+ * in `png`, an image of the whole print page at any scale (sheet px =
+ * image px x 1056 / width). Per line: `left` / `right`, the outermost
+ * dark pixels (luminance under 140) in the rows within 5 px of the line
+ * box's middle (the x-height body: clear of the next and previous lines'
+ * ascenders and descenders), searched 6 px either side of the line box;
+ * `cy`, the darkness-weighted mean row within 8 px of the middle; `ink`,
+ * how many dark pixels the 5 px band holds; `mass`, the line's total
+ * darkness (sheet px of full black) from 1 px above the line box to 2 px
+ * below it, which a sub-pixel shift barely changes (a dropped word does;
+ * `ink` swings ~15% with the antialiasing). All in sheet px; `left` is
+ * null where the band holds no ink.
+ */
+export async function inkLines(page, png, lines) {
+  return page.evaluate(async ({ src, lines }) => {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const s = img.width / 1056;
+    const lum = (px, py) => { const i = (py * c.width + px) * 4; return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; };
+    const clampX = v => Math.max(0, Math.min(c.width - 1, v));
+    const clampY = v => Math.max(0, Math.min(c.height - 1, v));
+    return lines.map(l => {
+      const mid = (l.top + l.bottom) / 2;
+      const x0 = clampX(Math.floor((l.left - 6) * s)), x1 = clampX(Math.ceil((l.right + 6) * s));
+      const y0 = clampY(Math.floor((mid - 5) * s)), y1 = clampY(Math.ceil((mid + 5) * s));
+      let left = null, right = null, ink = 0;
+      for (let py = y0; py <= y1; py++) {
+        for (let px = x0; px <= x1; px++) {
+          if (lum(px, py) < 140) { ink++; if (left === null || px < left) left = px; if (right === null || px > right) right = px; }
+        }
+      }
+      const cx0 = clampX(Math.floor(l.left * s)), cx1 = clampX(Math.ceil(l.right * s));
+      const cy0 = clampY(Math.floor((mid - 8) * s)), cy1 = clampY(Math.ceil((mid + 8) * s));
+      let wsum = 0, ysum = 0;
+      for (let py = cy0; py <= cy1; py++) {
+        for (let px = cx0; px <= cx1; px++) { const w = 255 - lum(px, py); if (w > 40) { wsum += w; ysum += w * (py + 0.5); } }
+      }
+      const my0 = clampY(Math.floor((l.top - 1) * s)), my1 = clampY(Math.ceil((l.bottom + 2) * s));
+      let mass = 0;
+      for (let py = my0; py <= my1; py++) {
+        for (let px = x0; px <= x1; px++) mass += 255 - lum(px, py);
+      }
+      return {
+        left: left === null ? null : left / s, right: right === null ? null : (right + 1) / s,
+        cy: wsum ? ysum / wsum / s : null, ink, mass: mass / 255 / s / s,
+      };
+    });
+  }, { src: 'data:image/png;base64,' + png.toString('base64'), lines });
+}
+
+/**
+ * Compare two images of the same page after shrinking both to `width`
+ * px (high-quality smoothing), so glyph-level antialiasing averages out
+ * and only where the text and pictures sit remains. Returns the largest
+ * channel difference (`maxDelta`), the mean (`meanDelta`), and how many
+ * pixels differ by more than `over` (`overCount`).
+ */
+export async function compareShrunk(page, a, b, { width = 264, over = 64 } = {}) {
+  return page.evaluate(async ({ a, b, width, over }) => {
+    const load = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+    const [ia, ib] = await Promise.all([load('data:image/png;base64,' + a), load('data:image/png;base64,' + b)]);
+    const h = Math.round(width * ia.height / ia.width);
+    const draw = im => {
+      const c = document.createElement('canvas'); c.width = width; c.height = h;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, width, h);
+      return x.getImageData(0, 0, width, h).data;
+    };
+    const da = draw(ia), db = draw(ib);
+    let max = 0, sum = 0, n = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      const v = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
+      if (v > max) max = v;
+      if (v > over) n++;
+      sum += v;
+    }
+    return { width, height: h, maxDelta: max, meanDelta: sum / (da.length / 4), overCount: n };
+  }, { a: a.toString('base64'), b: b.toString('base64'), width, over });
+}
+
+/**
+ * Plant a fault in an image of a whole print page (`png`, any scale;
+ * coordinates in sheet px as for inkLines): each op is either
+ * `{ shift: { x, y, w, h }, dy }` (move that rectangle down `dy` sheet
+ * px, leaving the rows it uncovers as they were) or
+ * `{ fill: { x, y, w, h }, color }` (paint it over, e.g. to drop a word).
+ * Ops apply in order. Returns the edited PNG as a Buffer.
+ */
+export async function editPng(page, png, ops) {
+  const out = await page.evaluate(async ({ src, ops }) => {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const s = img.width / 1056;
+    const rect = r => [Math.floor(r.x * s), Math.floor(r.y * s), Math.ceil(r.w * s), Math.ceil(r.h * s)];
+    for (const op of ops) {
+      if (op.shift) {
+        const [rx, ry, rw, rh] = rect(op.shift);
+        x.putImageData(x.getImageData(rx, ry, rw, rh), rx, ry + Math.round(op.dy * s));
+      } else if (op.fill) {
+        x.fillStyle = op.color; x.fillRect(...rect(op.fill));
+      }
+    }
+    return c.toDataURL('image/png').split(',')[1];
+  }, { src: 'data:image/png;base64,' + png.toString('base64'), ops });
+  return Buffer.from(out, 'base64');
+}
+
+/**
  * How the preview sits in its scroll area (.main-content), in screen
  * pixels: the area's visible and scroll widths, the zoom, each print
  * page's left and right edge, and every shown element inside the preview
@@ -1104,25 +1265,45 @@ export async function capturePrintMode(page) {
 
 /**
  * Run the real Generate PDF button and keep the page images html2canvas
- * produced (600 DPI), downscaled by `shrink`. Also returns the PDF's size.
+ * produced (600 DPI), downscaled by `shrink` (6.25, CONFIG.PDF_CANVAS_SCALE,
+ * gives sheet px: 1056 x 816). Also returns the PDF's size.
+ *
+ * `beforeCapture(id)`, when given, runs in Node just before html2canvas
+ * captures each page, with the page exactly as the export leaves it
+ * (print mode, zoom 1, blank titles and the placeholder front cover
+ * hidden): screenshot or measure it there to compare like with like.
+ * `smoothing` sets the shrink's imageSmoothingQuality ('high' averages
+ * the 600 DPI pixels; the default, unset, is what the bifold baseline
+ * was drawn with, so check.mjs must keep it).
  */
-export async function capturePdf(page, { shrink = 4 } = {}) {
+export async function capturePdf(page, { shrink = 4, beforeCapture = null, smoothing = null } = {}) {
   await page.hover('#export-pdf-button');
   await page.waitForFunction(() => window.html2canvas && window.jspdf, null, { timeout: 60000 });
-  await page.evaluate(shrink => {
+  if (beforeCapture) {
+    // exposeFunction can be registered once per page; later calls swap the callback.
+    if (!page.__trifoldBeforeCapture) await page.exposeFunction('__trifoldBeforeCaptureNode', id => page.__trifoldBeforeCapture(id));
+    page.__trifoldBeforeCapture = beforeCapture;
+  }
+  await page.evaluate(({ shrink, hook, smoothing }) => {
+    window.__trifoldShrink = shrink;
+    window.__trifoldHook = hook;
+    window.__trifoldSmoothing = smoothing;
     if (window.__trifoldWrapped) { window.__trifoldCaps = {}; return; }
     const orig = window.html2canvas;
     window.__trifoldCaps = {};
     window.html2canvas = async (el, opts) => {
+      if (window.__trifoldHook && window.__trifoldBeforeCaptureNode) await window.__trifoldBeforeCaptureNode(el.id);
       const c = await orig(el, opts);
       const s = document.createElement('canvas');
-      s.width = Math.round(c.width / shrink); s.height = Math.round(c.height / shrink);
-      s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+      s.width = Math.round(c.width / window.__trifoldShrink); s.height = Math.round(c.height / window.__trifoldShrink);
+      const sx = s.getContext('2d');
+      if (window.__trifoldSmoothing) sx.imageSmoothingQuality = window.__trifoldSmoothing;
+      sx.drawImage(c, 0, 0, s.width, s.height);
       window.__trifoldCaps[el.id] = s.toDataURL('image/png').split(',')[1];
       return c;
     };
     window.__trifoldWrapped = true;
-  }, shrink);
+  }, { shrink, hook: !!beforeCapture, smoothing });
   const download = page.waitForEvent('download', { timeout: 180000 });
   await page.click('#export-pdf-button');
   const d = await download;

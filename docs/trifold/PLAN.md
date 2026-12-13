@@ -33,7 +33,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 4.1 | Title block rebuilt for wrapping | done | "Wrap under the cover" checkbox, saved per format (ui.descriptionWrap), shown only where the tri-fold is available; cover box floats, heading wrapper keeps wrap-off identical. Three-title back cases now fit; four-title waits for 4.2. One fix round (A10 wording). A16, A17. |
 | 4.2 | Tri-fold block sizing | done (Accept partly unmet, owner-deferred) | Cover box 95x114 and block sizes from CONFIG.FORMATS; four-title back fits; A8 controls recheck done. The 10 px gap is NOT met with real "By Name - CALL" bylines at long descriptions (A18); owner chose to keep sizes, rely on 4.3's warning, and decide at Checkpoint C. Extra owner-approved fix round after 3 checks. A18. |
 | 4.3 | Fit warning | done | Too-full panels get a red outline (never in the PDF) and a names-first toolbar line ("Too full to print: inside left, ..."); full sentence in title and a screen-reader status; wraps in the hint's box below ~900 px so the sheet never moves; only where the tri-fold is available. Extra owner-approved fix round after 3 checks. A19. |
-| 4.4 | Wrapped text in the PDF | todo | |
+| 4.4 | Wrapped text in the PDF | done | No app change: html2canvas already draws wrapped blocks. 4.4.mjs proves it per line (ink edges, offsets vs the live bifold export, below/beside-box medians, ink mass), with planted faults; limits read from the bifold each run. One fix round. A20. |
 | CP-B | **Checkpoint B**: the new title blocks | todo | |
 | 5.1 | Print kit | todo | |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
