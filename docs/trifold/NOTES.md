@@ -304,6 +304,50 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   4.3's fit warning, decide at Checkpoint C with paper in hand. So 4.3's
   warning is the only guard against overfull panels until then.
 
+## 4.3
+
+- The fit warning (A19) lives in app.js's "Fit warning" section:
+  `initFitWarning` (init; returns where the tri-fold is unavailable, so
+  nothing runs on booklister.org), `observePanelFit` (re-observes the
+  title panels, their children and their `.editable-field`s; called from
+  `renderBooklist`), `scheduleFitCheck` (`FIT_CHECK_DELAY_MS`, then a
+  frame) and `checkPanelFit`. It skips print mode and mid-drag; the
+  export's `finally` and Sortable's `onEnd` reschedule it.
+- The check toggles `.fit-measuring` (no flex-shrink) and sets the
+  preview's zoom to 1 for one synchronous measurement, restoring zoom
+  and `.main-content`'s scroll. Anything reading layout in a
+  ResizeObserver or MutationObserver on the preview may see neither,
+  since nothing paints in between; keep it that way.
+- Panels carry `.is-overfull` and `data-fit-over-px` (sheet px over) while
+  too full. `CONFIG.FORMATS` panels gained `name` (`BookUtils.getPanelName`);
+  `BookUtils.getPanelFit` / `formatFitWarning` are the pure halves.
+- lib.mjs: the fit fixtures moved out of 4.2.mjs (`LONG_DESCRIPTION`,
+  `plainByline`, `appByline`, `COVER_SHAPES`, `shapedCovers`,
+  `listState`, `fitState`, `panelFit`), plus `readFitWarning(page)`.
+  4.3.mjs's reference adds the back's QR block and logo at their
+  `getBackPanelLayout` heights to 4.2's `panelFit` (which counts titles
+  only); the script allows 0.5 px between the two, and they matched to
+  0.1 px in every case run.
+- 4.4: the PDF must stay free of the outline; 4.3.mjs pins that the PDF
+  page images are identical with and without it.
+- The warning and the hint share `.toolbar-status` (a one-cell grid;
+  `display: contents` without the format switch). The warning must
+  never size that cell (`contain: size`) or the sheet jumps while
+  typing; 4.3.mjs pins `#print-page-1`'s top across appear / clear.
+  `readFitWarning` counts a `visibility: hidden` hint as not shown.
+  Don't let `.toolbar-status` grow (it moves the switch and hint;
+  `toolbarBoxes` in lib.mjs pins the pre-4.3 layout).
+- Where the hint wraps (769-899 px windows), the warning wraps into the
+  same box: `container: fit-warning / size` plus `@container` rules
+  (`line-clamp` 2, 3). Rules inside them need the base rule's
+  specificity (`.toolbar-fit-warning #fit-warning-text`). Phones reset
+  `container-type`, since their row grows. `readFitWarning`'s `uncut`
+  measures the ellipsis and counts a name under it as cut.
+- `#fit-status` needs its own `position: absolute`: `[aria-live] {
+  position: relative }` beats `.sr-only` by order, and an in-flow 1 px
+  box with -1 px margins lifted the whole page 1 px (`#reorder-status`
+  still does that, at HEAD and in the bifold baseline; left alone).
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
@@ -322,6 +366,15 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   answered, so show it as open until C, not as a question for B**: the
   owner keeps the current sizes for now, relies on 4.3's fit warning,
   and settles this at Checkpoint C (the print test) with paper in hand.
+- (from 4.3) Show the fit warning (A19) on the page: (c) outlines and
+  names the inside left (4.4 px over), inside middle and inside right
+  (1.5 px each); (b) shows nothing although its flap gap is 5.3 px,
+  because the warning fires on "does not fit", not on "under 10 px".
+  The toolbar line is names first ("Too full to print: inside left,
+  ..."), the full sentence on hover; the toolbar layout is as before 4.3
+  (a growing wrapper had moved the switch 14 px and the hint 28 px at
+  1600; removed). Below a 900 px window the line wraps into the hint's
+  two lines, so every name shows down to 769 (A19).
 
 ## For 6.1
 

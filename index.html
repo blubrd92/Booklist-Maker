@@ -111,7 +111,7 @@
        deliberately left bare: auth.js and library-config.js import it as
        './firebase-init.js', and a tag URL that differed would load it as a
        second module and run Firebase setup twice. -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=56cee9f19f"/>
+  <link rel="stylesheet" href="assets/css/styles.css?v=d57167f51d"/>
   <link rel="stylesheet" href="assets/css/folio.css?v=a760b80198"/>
   <link rel="stylesheet" href="assets/css/tour.css?v=3cea4ef36c"/>
   <link rel="stylesheet" href="assets/css/auth.css?v=44acf04de2"/>
@@ -139,6 +139,10 @@
   
   <div id="notification-area" role="alert" aria-live="polite"></div>
   <div id="reorder-status" class="sr-only" aria-live="polite"></div>
+  <!-- Fit warning announcements (docs/trifold/, PLAN.md 4.3): spoken
+       when the set of too-full panels changes; the visible line is
+       #fit-warning in the preview toolbar. -->
+  <div id="fit-status" class="sr-only" role="status" aria-live="polite"></div>
 
   <nav class="app-header" role="banner">
     <div class="header-left">
@@ -1221,8 +1225,24 @@
             </label>
           </div>
         </div>
-        <div class="toolbar-hint">
-          <i class="fa-solid fa-circle-info" aria-hidden="true"></i> <strong class="toolbar-hint-desktop">Find titles using the Search tab or edit text fields and covers directly.</strong><strong class="toolbar-hint-phone" id="toolbar-hint-phone">Find titles in the Edit view&#39;s Search tab.</strong>
+        <!-- .toolbar-status stacks the fit warning over the hint, so the
+             warning takes the hint's box and the sheet below never moves
+             (styles.css; display: contents where there is no format
+             switch, which leaves the bifold-only toolbar as it was). -->
+        <div class="toolbar-status">
+          <!-- Fit warning (docs/trifold/, PLAN.md 4.3): names the title
+               panels whose contents are taller than their space. Ships
+               hidden; app.js shows it only where the tri-fold is
+               available, in place of the hint below. Outside
+               #preview-area, so the PDF never captures it. -->
+          <div class="toolbar-fit-warning" id="fit-warning" hidden>
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <span id="fit-warning-text"></span>
+            <span id="fit-warning-full" class="fit-warning-full"></span>
+          </div>
+          <div class="toolbar-hint">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i> <strong class="toolbar-hint-desktop">Find titles using the Search tab or edit text fields and covers directly.</strong><strong class="toolbar-hint-phone" id="toolbar-hint-phone">Find titles in the Edit view&#39;s Search tab.</strong>
+          </div>
         </div>
       </div>
 
@@ -1521,9 +1541,9 @@
     </div>
   </div>
 
-  <script src="assets/js/config.js?v=0b95f68953"></script>
-  <script src="assets/js/book-utils.js?v=3e381b9859"></script>
-  <script src="assets/js/app.js?v=2608fd3af6"></script>
+  <script src="assets/js/config.js?v=9a64a3d7f9"></script>
+  <script src="assets/js/book-utils.js?v=483a6c8724"></script>
+  <script src="assets/js/app.js?v=7d3c2916d7"></script>
   <script src="assets/js/folio.js?v=2932c7dca1"></script>
   <script src="assets/js/tour.js?v=a8ed37155e"></script>
   <script src="assets/js/preview-helper.js?v=4cba6796e5"></script>

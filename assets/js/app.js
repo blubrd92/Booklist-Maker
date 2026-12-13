@@ -619,6 +619,11 @@ const BooklistApp = (function() {
       formatRadios: document.querySelectorAll('input[name="booklist-format"]'),
       descriptionWrapToggle: document.getElementById('description-wrap-toggle'),
       descriptionWrapRow: document.getElementById('description-wrap-row'),
+      // Fit warning (tri-fold only; hidden unless available)
+      fitWarning: document.getElementById('fit-warning'),
+      fitWarningText: document.getElementById('fit-warning-text'),
+      fitWarningFull: document.getElementById('fit-warning-full'),
+      fitStatus: document.getElementById('fit-status'),
       
       // Cover and branding
       frontCoverUploader: document.getElementById('front-cover-uploader'),
@@ -2043,6 +2048,9 @@ const BooklistApp = (function() {
     updateTitleCaseButtonsState();
     updateBylineButtonsState();
     updateMobileViewCount();
+    // The fit warning watches the new blocks (no-op where the tri-fold
+    // is unavailable).
+    observePanelFit();
 
     // Restore scroll position after DOM rebuild
     if (scrollContainer) scrollContainer.scrollTop = prevScrollTop;
@@ -8179,6 +8187,8 @@ const BooklistApp = (function() {
     } finally {
       isExportingPdf = false;
       elements.previewArea.classList.remove('print-mode');
+      // The fit check skips print mode; catch up on anything it missed.
+      scheduleFitCheck();
       elements.previewArea.style.zoom = savedZoom;
       elementsToRestore.forEach(item => item.el.style.display = item.display || '');
       setLoading(elements.exportPdfButton, false);
@@ -8493,6 +8503,160 @@ const BooklistApp = (function() {
     if (elements.descriptionWrapToggle) {
       elements.descriptionWrapToggle.checked = !!_descriptionWrap[getFormat()];
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fit warning (docs/trifold/PLAN.md 4.3)
+  // ---------------------------------------------------------------------------
+  // A title panel whose contents are taller than its space (blocks with
+  // long text, the QR block, the logo) is outlined on the sheet
+  // (.is-overfull, editor only) and named in the toolbar (#fit-warning).
+  // Non-blocking: nothing is stopped or changed. Both formats, but only
+  // where the tri-fold is available, so booklister.org shows no change
+  // before launch. Never in print mode, so never in the PDF.
+
+  let _fitObserver = null;
+  let _fitCheckFrame = 0;
+  let _fitCheckTimer = null;
+  let _fitWarningMessage = '';
+
+  /** Watch every title panel, its pieces and their text fields for size changes. */
+  function initFitWarning() {
+    if (!_trifoldAvailable || typeof window.ResizeObserver === 'undefined') return;
+    _fitObserver = new window.ResizeObserver(() => scheduleFitCheck());
+    observePanelFit();
+  }
+
+  /**
+   * (Re)observe the title panels, their direct children (title blocks, QR
+   * block, logo) and every editable field in them: typing, a style
+   * change, a font arriving, wrapping or a QR / logo toggle all change one
+   * of those sizes. A squeezed block keeps its size while its text grows,
+   * so the fields are what catch typing. Called after every render.
+   */
+  function observePanelFit() {
+    if (!_fitObserver) return;
+    _fitObserver.disconnect();
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      _fitObserver.observe(panel);
+      Array.from(panel.children).forEach(child => _fitObserver.observe(child));
+      panel.querySelectorAll('.editable-field').forEach(field => _fitObserver.observe(field));
+    });
+    scheduleFitCheck();
+  }
+
+  /**
+   * Run checkPanelFit once things settle: CONFIG.FIT_CHECK_DELAY_MS after
+   * the last change (a check at a zoom other than 1 costs a few
+   * relayouts of the preview, so it waits out a burst of typing rather
+   * than running per keystroke), then before the next paint.
+   */
+  function scheduleFitCheck() {
+    if (!_fitObserver) return;
+    clearTimeout(_fitCheckTimer);
+    _fitCheckTimer = setTimeout(() => {
+      if (_fitCheckFrame) return;
+      _fitCheckFrame = requestAnimationFrame(() => {
+        _fitCheckFrame = 0;
+        checkPanelFit();
+      });
+    }, CONFIG.FIT_CHECK_DELAY_MS);
+  }
+
+  /**
+   * Measure each of the format's shown title panels and mark the ones
+   * whose pieces, each at its natural height, need more than the panel's
+   * content height (BookUtils.getPanelFit). The panel squeezes its pieces
+   * when they do not fit, so they are measured with .fit-measuring on
+   * (no shrinking), and at zoom 1, the zoom exportPdf captures at (text
+   * laid out at another zoom lands up to ~1 px differently). Both are set
+   * and undone in this one task: there is no paint in between, and the
+   * ResizeObserver sees only the final sizes. Sizes are converted to
+   * sheet px through the panel's own computed height. Skipped in print
+   * mode (the PDF export) and mid-drag; both schedule a check when they
+   * end.
+   */
+  function checkPanelFit() {
+    const preview = elements.previewArea;
+    if (!preview || preview.classList.contains('print-mode')) return;
+    if (document.body.classList.contains('is-dragging-title')) return;
+    const savedZoom = preview.style.zoom;
+    const scroller = preview.closest('.main-content');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    const scrollLeft = scroller ? scroller.scrollLeft : 0;
+    if (savedZoom && Number(savedZoom) !== 1) preview.style.zoom = 1;
+    try {
+      measurePanelFit();
+    } finally {
+      if (preview.style.zoom !== savedZoom) {
+        preview.style.zoom = savedZoom;
+        if (scroller) { scroller.scrollTop = scrollTop; scroller.scrollLeft = scrollLeft; }
+      }
+    }
+  }
+
+  /** checkPanelFit's measurement and marking, at whatever zoom it set. */
+  function measurePanelFit() {
+    const format = getFormat();
+    const panels = getTitlePanelElements().map(panel => {
+      const cs = window.getComputedStyle(panel);
+      const rect = panel.getBoundingClientRect();
+      if (cs.display === 'none' || !rect.height) return null;
+      const height = parseFloat(cs.height) || 0;
+      return {
+        panel,
+        scale: height / rect.height,
+        available: height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+          - (parseFloat(cs.borderTopWidth) || 0) - (parseFloat(cs.borderBottomWidth) || 0),
+      };
+    }).filter(Boolean);
+
+    panels.forEach(p => p.panel.classList.add('fit-measuring'));
+    panels.forEach(p => {
+      p.pieces = Array.from(p.panel.children).map(child => {
+        const cs = window.getComputedStyle(child);
+        if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return 0;
+        return child.getBoundingClientRect().height * p.scale
+          + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+      });
+    });
+    panels.forEach(p => p.panel.classList.remove('fit-measuring'));
+
+    const over = new Set();
+    const names = [];
+    panels.forEach(p => {
+      const fit = BookUtils.getPanelFit(p.available, p.pieces);
+      if (fit.overfull) {
+        over.add(p.panel);
+        names.push(BookUtils.getPanelName(format, p.panel.id));
+        p.panel.dataset.fitOverPx = (Math.round(fit.overPx * 10) / 10).toString();
+      }
+    });
+    // Clear the other panels, the other format's included.
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      panel.classList.toggle('is-overfull', over.has(panel));
+      if (!over.has(panel)) delete panel.dataset.fitOverPx;
+    });
+
+    const message = BookUtils.formatFitWarning(names);
+    if (message === _fitWarningMessage) return;
+    _fitWarningMessage = message;
+    // The line shows the panel names first and holds only the hint's box
+    // (styles.css), so a narrow toolbar cuts the end of the list rather
+    // than the names; the whole sentence is on hover and in the status.
+    // Phones show the whole sentence instead (#fit-warning-full), wrapped.
+    if (elements.fitWarningText) elements.fitWarningText.textContent = BookUtils.formatFitWarningShort(names);
+    if (elements.fitWarningFull) elements.fitWarningFull.textContent = message;
+    if (elements.fitWarning) {
+      elements.fitWarning.hidden = !message;
+      elements.fitWarning.title = message;
+    }
+    // Spoken once per change of the panels named, not on every keystroke.
+    if (elements.fitStatus) elements.fitStatus.textContent = message;
   }
 
   /**
@@ -9596,6 +9760,9 @@ const BooklistApp = (function() {
       },
       onEnd: function(evt) {
         document.body.classList.remove('is-dragging-title');
+        // The fit check skips mid-drag (a page briefly holds a sixth
+        // block); a drop that does not re-render still needs one.
+        scheduleFitCheck();
         if (window.folio) window.folio.stopWatch();
         const items = getListItemsInOrder();
         // Dropped outside the current format's panels (onMove should make
@@ -12364,6 +12531,7 @@ const BooklistApp = (function() {
     initMobileChrome();
     initFormatControl();
     initDescriptionWrapControl();
+    initFitWarning();
 
     // Sync the style panels to the checkbox's shipped default (checked:
     // per-line styling); also syncs the per-line group labels with the

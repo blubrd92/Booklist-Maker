@@ -40,8 +40,9 @@
  */
 
 import {
-  SAMPLE_DESCRIPTIONS, SAMPLE_TITLES, SPEC_LONGEST_DESCRIPTION, bookEntry, dragTitle, launchBrowser,
-  loadBooklist, makeSolidCovers, measureTitleBlocks, openApp, saveBooklist, serveRepo,
+  COVER_SHAPES, LONG_DESCRIPTION, SAMPLE_DESCRIPTIONS, SPEC_LONGEST_DESCRIPTION, appByline, dragTitle, fitState,
+  launchBrowser, listState, loadBooklist, measureTitleBlocks, openApp, panelFit, plainByline, saveBooklist,
+  serveRepo, shapedCovers,
 } from '../lib.mjs';
 
 let failures = 0;
@@ -66,74 +67,16 @@ const SPEC = {
 const MIN_GAP = 10;
 const TITLE_PANELS = ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'];
 const SHORT = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
-const LONG_DESCRIPTION = SAMPLE_DESCRIPTIONS.reduce((a, b) => (b.length > a.length ? b : a));
 const SHORT_DESCRIPTION = 'Short.';
 // (c2)'s inside-left shortfall (measured 22 px, against (c)'s 4.4 px for
 // the same titles): pinned as "over this", clear of rendering noise.
 const HARD_SHORT_PX = 10;
-
-/** "Etxeberria, Marisol" -> "By Marisol Etxeberria": one line, as the mockup's authors. */
-const plainByline = i => `By ${SAMPLE_TITLES[i % SAMPLE_TITLES.length][1].split(', ').reverse().join(' ')}`;
-
-/** "By Marisol Etxeberria - FIC ETXEBERRIA": the line search-add and Quick Add write (app.js). */
-const appByline = i => `${plainByline(i)} - ${SAMPLE_TITLES[i % SAMPLE_TITLES.length][2]}`;
-
-/** Book, square and wide covers, cycling (shape names in `COVER_SHAPES`). */
-const COVER_SHAPES = ['book', 'square', 'wide'];
-async function shapedCovers(page) {
-  const book = (await makeSolidCovers(page, ['#7a1f1f'], { width: 300, height: 450 }))[0];
-  const square = (await makeSolidCovers(page, ['#6b3fa0'], { width: 400, height: 400 }))[0];
-  const wide = (await makeSolidCovers(page, ['#2f7f7f'], { width: 480, height: 360 }))[0];
-  return [book, square, wide];
-}
-
-/**
- * A tri-fold list of `count` titles T1..Tn. `description(i)` and
- * `byline(i)` pick each title's text; covers cycle book, square, wide.
- */
-function listState(base, covers, { format = 'trifold', count, qr = false, logo = false, wrap = true, description, byline }) {
-  const state = JSON.parse(JSON.stringify(base));
-  state.ui.format = format;
-  state.ui.showQr = qr;
-  state.ui.showBranding = logo;
-  state.ui.descriptionWrap = { bifold: false, trifold: wrap };
-  state.books = Array.from({ length: LIST_SLOTS }, (_, i) => {
-    if (i >= count) return { ...base.books[i] };
-    const entry = { ...bookEntry(i, { title: `T${i + 1}`, cover: covers[i % covers.length] }), description: description(i) };
-    if (byline) entry.authorDisplay = byline(i);
-    return entry;
-  });
-  return state;
-}
-
-/** Real titles (SAMPLE_TITLES), for the fit checks: their lengths are what makes a title one line or two. */
-function fitState(base, covers, { description, byline }) {
-  const state = listState(base, covers, { count: LIST_SLOTS, description, byline });
-  state.books.forEach((b, i) => { b.title = SAMPLE_TITLES[i % SAMPLE_TITLES.length][0]; });
-  return state;
-}
 
 const byPanel = blocks => {
   const out = {};
   for (const b of blocks) (out[b.panel] ||= []).push(b);
   return out;
 };
-
-/**
- * One panel's fit: the gaps between its blocks, and its spare room (the
- * content height less what every block needs: its box or its text,
- * whichever reaches lower). Negative spare is how far it is short.
- */
-function panelFit(bs) {
-  const gaps = bs.slice(1).map((b, i) => b.block.top - bs[i].block.bottom);
-  const need = bs.reduce((sum, b) => sum + Math.max(b.block.bottom, b.textBottom) - b.block.top, 0);
-  const spare = bs[0].panelContent.height - need;
-  const overflow = bs.filter(b => b.textBottom > b.block.bottom + TOL);
-  // How far any title's text reaches past the next block's top (the
-  // panel's content bottom for the last); negative is room left.
-  const runInto = Math.max(...bs.map((b, i) => b.textBottom - (i + 1 < bs.length ? bs[i + 1].block.top : b.panelContent.bottom)));
-  return { gaps, minGap: gaps.length ? Math.min(...gaps) : Infinity, spare, overflow, runInto };
-}
 
 /** Sizes, covers, minimum height and the text column of every shown block. */
 function checkBlocks(blocks, { format, wrapOn, label, shortTitles = [] }) {

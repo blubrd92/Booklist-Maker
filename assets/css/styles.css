@@ -1686,6 +1686,81 @@ input[type="color"]:hover {
    since "edit text fields directly" is not how a phone edits. */
 .toolbar-hint-phone { display: none; }
 
+/* Fit warning (tri-fold build, PLAN.md 4.3): names the title panels
+   whose contents are taller than their space, in the hint's place.
+   The sheet must not move when it appears or clears while someone
+   types, so .toolbar-status stacks the warning and the hint in one grid
+   cell: the hint stays in the layout (only made invisible) and alone
+   sizes the cell, because the warning's contain: size gives it no size
+   of its own; the cell stretches it to the hint's box exactly. The
+   wrapper does not grow, so it sits in the toolbar where the hint sat
+   (the switch centered, the hint flush right or under the list name);
+   growing it into the free space moved both. The line puts the panel
+   names first (BookUtils.formatFitWarningShort), so where even that is
+   longer than the hint, the ellipsis cuts the end of the list; the full
+   sentence is in its title attribute and the #fit-status screen-reader
+   region. Without the format switch (the tri-fold unavailable,
+   booklister.org before launch) the wrapper is display: contents and
+   the toolbar is as it was. :not([hidden]) for the [hidden] trap. */
+.toolbar-status { display: contents; }
+.toolbar:has(.toolbar-format:not([hidden])) .toolbar-status {
+  display: grid;
+  min-width: 0;
+}
+.toolbar:has(.toolbar-format:not([hidden])) .toolbar-status > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.toolbar-fit-warning:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  contain: size;
+  overflow: hidden;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  /* The pink reaches 3px past the box without taking layout room. */
+  box-shadow: 0 0 0 3px #fdecea;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.toolbar-fit-warning #fit-warning-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Where the hint wraps (a narrow main area: 2 lines at 769-899 px
+   windows), its box has room for more than one line, so the warning
+   wraps into it too rather than cutting names it has room for. A size
+   query reads the box the hint gives it; the container-type adds
+   nothing the contain: size above does not already impose. 2.5em /
+   4em sit between 1, 2 and 3 lines of the 1.5 line height. */
+.toolbar-fit-warning:not([hidden]) { container: fit-warning / size; }
+@container fit-warning (min-height: 2.5em) {
+  .toolbar-fit-warning #fit-warning-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+}
+@container fit-warning (min-height: 4em) {
+  .toolbar-fit-warning #fit-warning-text { -webkit-line-clamp: 3; line-clamp: 3; }
+}
+/* The whole sentence, shown in the line's place on phones only. */
+.toolbar-fit-warning .fit-warning-full { display: none; }
+/* The fit warning's screen-reader status (index.html, a body child):
+   [aria-live] { position: relative } below ties .sr-only and wins by
+   order, which leaves a live region in the body's flex column, where its
+   1px height and -1px margins pull the page up 1px. The id keeps this
+   one out of the flow, as .sr-only intends. */
+#fit-status { position: absolute; }
+.toolbar:has(.toolbar-fit-warning:not([hidden])) .toolbar-hint { visibility: hidden; }
+
 /* --- PREVIEW AREA --- */
 #preview-area {
   position: relative;
@@ -2677,6 +2752,18 @@ body.has-custom-qr #generate-qr-button:disabled {
    #back-cover-panel.all-books keeps its 27px on its own: its id outranks
    .print-mode .panel. */
 .print-mode .book-panel { padding-bottom: 27px; }
+/* Fit warning on the sheet: a too-full title panel is outlined in the
+   editor (checkPanelFit() in app.js sets .is-overfull). Absolutely
+   positioned, so it takes no part in the panel's flex layout; never in
+   print mode, so never in the PDF. .fit-measuring is set for one
+   synchronous measurement (no paint in between): every piece at its
+   natural height, unsqueezed. */
+.panel.is-overfull::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--danger-color);
+}
+.print-mode .panel.is-overfull::after { display: none; }
+.panel.fit-measuring > * { flex-shrink: 0 !important; }
 .print-mode .list-item-controls, .print-mode .page-divider, .print-mode .fold-line, .print-mode .placeholder-text { display: none !important; }
 .print-mode .cover-uploader, .print-mode .custom-uploader, .print-mode .editable-field:not(#qr-code-text), .print-mode #front-cover-uploader {
   border: none !important; outline: none !important; background: transparent !important;
@@ -4017,7 +4104,13 @@ body.has-custom-qr #generate-qr-button:disabled {
     width: auto;
     min-width: 0;
   }
-  .toolbar-hint { font-size: 0.8rem; }
+  .toolbar-hint, .toolbar-fit-warning:not([hidden]) { font-size: 0.8rem; }
+  /* Phones edit in the sheet, never in place, so nothing moves under a
+     typing finger: the warning shows the whole sentence, wrapped, and
+     the row grows to hold it. */
+  .toolbar-fit-warning:not([hidden]) { contain: none; container-type: normal; padding: 4px 10px; box-shadow: none; }
+  .toolbar-fit-warning #fit-warning-text { display: none; }
+  .toolbar-fit-warning .fit-warning-full { display: inline; }
   .toolbar-hint-desktop { display: none; }
   .toolbar-hint-phone { display: inline; }
 

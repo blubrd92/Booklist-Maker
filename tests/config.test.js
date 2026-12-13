@@ -550,6 +550,17 @@ describe('CONFIG.FORMATS', () => {
         }
       });
 
+      it('every panel has a unique lower-case name for the fit warning', () => {
+        const names = panels(fmt()).map((p) => p.name);
+        for (const n of names) {
+          expect(typeof n).toBe('string');
+          expect(n.trim()).toBe(n);
+          expect(n).toBe(n.toLowerCase());
+          expect(n.length).toBeGreaterThan(0);
+        }
+        expect(new Set(names).size).toBe(names.length);
+      });
+
       it('keeps the shared panel ids', () => {
         for (const id of ['back-cover-panel', 'front-cover-panel', 'inside-left-panel', 'inside-right-panel']) {
           expect(panel(fmt(), id)).toBeTruthy();
@@ -714,6 +725,17 @@ describe('CONFIG.FORMATS', () => {
       ]);
     });
 
+    it('panel names: flap, back, front cover; inside left, inside middle, inside right', () => {
+      expect(panels(T()).map((p) => [p.id, p.name])).toEqual([
+        ['flap-panel', 'flap'], ['back-cover-panel', 'back'], ['front-cover-panel', 'front cover'],
+        ['inside-left-panel', 'inside left'], ['inside-middle-panel', 'inside middle'], ['inside-right-panel', 'inside right'],
+      ]);
+      expect(panels(B()).map((p) => [p.id, p.name])).toEqual([
+        ['back-cover-panel', 'back cover'], ['front-cover-panel', 'front cover'],
+        ['inside-left-panel', 'inside left'], ['inside-right-panel', 'inside right'],
+      ]);
+    });
+
     it('the flap and inside right are one panel: same width, 1/16 in narrower', () => {
       expect(panel(T(), 'flap-panel').widthPx).toBe(panel(T(), 'inside-right-panel').widthPx);
       expect(panel(T(), 'inside-left-panel').widthPx - panel(T(), 'flap-panel').widthPx).toBe(96 / 16);
@@ -760,5 +782,21 @@ describe('CONFIG.FORMATS', () => {
       expect(T().extraCoversGrid).toBe(false);
       expect(T().wrapDescriptionDefault).toBe(true);
     });
+  });
+});
+
+describe('CONFIG.FIT_WARNING_TOLERANCE_PX', () => {
+  it('is a small positive number (subpixel rounding only)', () => {
+    expect(typeof CONFIG.FIT_WARNING_TOLERANCE_PX).toBe('number');
+    expect(CONFIG.FIT_WARNING_TOLERANCE_PX).toBeGreaterThan(0);
+    expect(CONFIG.FIT_WARNING_TOLERANCE_PX).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('CONFIG.FIT_CHECK_DELAY_MS', () => {
+  it('is a short positive delay (the warning must follow typing promptly)', () => {
+    expect(Number.isInteger(CONFIG.FIT_CHECK_DELAY_MS)).toBe(true);
+    expect(CONFIG.FIT_CHECK_DELAY_MS).toBeGreaterThan(0);
+    expect(CONFIG.FIT_CHECK_DELAY_MS).toBeLessThanOrEqual(500);
   });
 });

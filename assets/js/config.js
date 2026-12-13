@@ -56,9 +56,11 @@
     // until the code reading them moves to this table.
     //
     // - pages: the two printed pages, left to right, each panel with its
-    //   element id (no '#'), width and role: 'titles' (title blocks
+    //   element id (no '#'), width, role: 'titles' (title blocks
     //   only), 'back' (titles, then the QR block and the logo), 'front'
-    //   (the cover). Each page's widths sum to the 1056 px sheet.
+    //   (the cover), and name: what the fit warning calls the panel
+    //   (user-facing, lower case). Each page's widths sum to the 1056 px
+    //   sheet.
     // - panelPaddingPx: left, right and top padding of every panel, and
     //   the bottom padding unless a title block is last in the panel, in
     //   which case it is titleLastPaddingBottomPx (the descender buffer).
@@ -88,12 +90,12 @@
       bifold: {
         pages: [
           { id: 'print-page-1', panels: [
-            { id: 'back-cover-panel', widthPx: 528, role: 'back' },
-            { id: 'front-cover-panel', widthPx: 528, role: 'front' },
+            { id: 'back-cover-panel', widthPx: 528, role: 'back', name: 'back cover' },
+            { id: 'front-cover-panel', widthPx: 528, role: 'front', name: 'front cover' },
           ] },
           { id: 'print-page-2', panels: [
-            { id: 'inside-left-panel', widthPx: 528, role: 'titles' },
-            { id: 'inside-right-panel', widthPx: 528, role: 'titles' },
+            { id: 'inside-left-panel', widthPx: 528, role: 'titles', name: 'inside left' },
+            { id: 'inside-right-panel', widthPx: 528, role: 'titles', name: 'inside right' },
           ] },
         ],
         panelPaddingPx: 24,
@@ -122,14 +124,14 @@
         // 1/16 in narrower so it tucks in and the brochure closes flat.
         pages: [
           { id: 'print-page-1', panels: [
-            { id: 'flap-panel', widthPx: 348, role: 'titles' },
-            { id: 'back-cover-panel', widthPx: 354, role: 'back' },
-            { id: 'front-cover-panel', widthPx: 354, role: 'front' },
+            { id: 'flap-panel', widthPx: 348, role: 'titles', name: 'flap' },
+            { id: 'back-cover-panel', widthPx: 354, role: 'back', name: 'back' },
+            { id: 'front-cover-panel', widthPx: 354, role: 'front', name: 'front cover' },
           ] },
           { id: 'print-page-2', panels: [
-            { id: 'inside-left-panel', widthPx: 354, role: 'titles' },
-            { id: 'inside-middle-panel', widthPx: 354, role: 'titles' },
-            { id: 'inside-right-panel', widthPx: 348, role: 'titles' },
+            { id: 'inside-left-panel', widthPx: 354, role: 'titles', name: 'inside left' },
+            { id: 'inside-middle-panel', widthPx: 354, role: 'titles', name: 'inside middle' },
+            { id: 'inside-right-panel', widthPx: 348, role: 'titles', name: 'inside right' },
           ] },
         ],
         panelPaddingPx: 24,
@@ -199,6 +201,16 @@
     // bites on a remote cover whose host stops answering.
     IMAGE_LOAD_TIMEOUT_MS: 30000,
     PDF_RENDER_DELAY_MS: 300,
+    // Fit warning (docs/trifold/PLAN.md 4.3): a title panel warns when
+    // its contents need more than this many px beyond its content
+    // height. Absorbs subpixel layout rounding, nothing more.
+    FIT_WARNING_TOLERANCE_PX: 0.5,
+    // ...re-measured this long after the last change (typing, a style or
+    // a toggle). A check costs ~9 ms at zoom 1 and ~28 ms at other zooms
+    // (it re-lays the preview at the PDF's zoom 1; measured on a 20-title
+    // tri-fold), so it waits out a burst of keystrokes instead of running
+    // per keystroke.
+    FIT_CHECK_DELAY_MS: 150,
     // Font dropdown type-ahead: pause longer than this and the typed
     // buffer resets, so the next keystroke starts a fresh match.
     FONT_TYPEAHEAD_RESET_MS: 800,

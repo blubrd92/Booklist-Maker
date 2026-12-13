@@ -239,6 +239,82 @@ export function bookEntry(i, { title, author, callNumber, cover = null, starred 
   };
 }
 
+/* ------------------------------------------------------------------------ */
+/* Fit fixtures (chunks 4.2 and 4.3)                                        */
+/* ------------------------------------------------------------------------ */
+
+/** The longest of SAMPLE_DESCRIPTIONS (293 characters, ending in descenders). */
+export const LONG_DESCRIPTION = SAMPLE_DESCRIPTIONS.reduce((a, b) => (b.length > a.length ? b : a));
+
+/** "Etxeberria, Marisol" -> "By Marisol Etxeberria": one line, as the mockup's authors. */
+export const plainByline = i => `By ${SAMPLE_TITLES[i % SAMPLE_TITLES.length][1].split(', ').reverse().join(' ')}`;
+
+/** "By Marisol Etxeberria - FIC ETXEBERRIA": the line search-add and Quick Add write (app.js). */
+export const appByline = i => `${plainByline(i)} - ${SAMPLE_TITLES[i % SAMPLE_TITLES.length][2]}`;
+
+/** Cover shapes `shapedCovers` returns, in order. */
+export const COVER_SHAPES = ['book', 'square', 'wide'];
+
+/** A book (2:3), a square and a wide (4:3) cover, as data URLs (COVER_SHAPES order). */
+export async function shapedCovers(page) {
+  const book = (await makeSolidCovers(page, ['#7a1f1f'], { width: 300, height: 450 }))[0];
+  const square = (await makeSolidCovers(page, ['#6b3fa0'], { width: 400, height: 400 }))[0];
+  const wide = (await makeSolidCovers(page, ['#2f7f7f'], { width: 480, height: 360 }))[0];
+  return [book, square, wide];
+}
+
+/**
+ * A list state built from `base` (a saveBooklist() result) holding
+ * `count` titles T1..Tn in `format`. `description(i)` and `byline(i)`
+ * pick each title's text (no byline: bookEntry's unflipped
+ * "By Last, First - CALL"); covers cycle through `covers`.
+ */
+export function listState(base, covers, { format = 'trifold', count, qr = false, logo = false, wrap = true, description, byline, slots = 20 }) {
+  const state = JSON.parse(JSON.stringify(base));
+  state.ui.format = format;
+  state.ui.showQr = qr;
+  state.ui.showBranding = logo;
+  state.ui.descriptionWrap = { bifold: false, trifold: wrap };
+  state.books = Array.from({ length: slots }, (_, i) => {
+    if (i >= count) return { ...base.books[i] };
+    const entry = { ...bookEntry(i, { title: `T${i + 1}`, cover: covers[i % covers.length] }), description: description(i) };
+    if (byline) entry.authorDisplay = byline(i);
+    return entry;
+  });
+  return state;
+}
+
+/**
+ * listState with every one of the 20 slots filled and real titles
+ * (SAMPLE_TITLES), for fit checks: their lengths are what makes a title
+ * one line or two. 4.2's cases: (a) SPEC_LONGEST_DESCRIPTION +
+ * plainByline, (b) the same + appByline, (c) LONG_DESCRIPTION +
+ * appByline, (c2) LONG_DESCRIPTION with no byline (the overfull fixture).
+ */
+export function fitState(base, covers, { description, byline, ...rest }) {
+  const state = listState(base, covers, { count: 20, description, byline, ...rest });
+  state.books.forEach((b, i) => { b.title = SAMPLE_TITLES[i % SAMPLE_TITLES.length][0]; });
+  return state;
+}
+
+/**
+ * One panel's fit from measureTitleBlocks' blocks (one panel's, in
+ * order): the gaps between its blocks, and its spare room (the content
+ * height less what every block needs: its box or its text, whichever
+ * reaches lower). Negative spare is how far it is short. `overflow` are
+ * the blocks whose text passes their bottom, `runInto` how far any
+ * title's text reaches past the next block's top (the panel's content
+ * bottom for the last); negative is room left.
+ */
+export function panelFit(bs, { tol = 0.5 } = {}) {
+  const gaps = bs.slice(1).map((b, i) => b.block.top - bs[i].block.bottom);
+  const need = bs.reduce((sum, b) => sum + Math.max(b.block.bottom, b.textBottom) - b.block.top, 0);
+  const spare = bs[0].panelContent.height - need;
+  const overflow = bs.filter(b => b.textBottom > b.block.bottom + tol);
+  const runInto = Math.max(...bs.map((b, i) => b.textBottom - (i + 1 < bs.length ? bs[i + 1].block.top : b.panelContent.bottom)));
+  return { gaps, minGap: gaps.length ? Math.min(...gaps) : Infinity, spare, overflow, runInto };
+}
+
 /**
  * Answer Open Library from the test instead of the network: every search
  * returns `docs` (Open Library's search.json doc shape: key, title,
@@ -826,6 +902,139 @@ export async function measureTitleBlocks(page, { printMode = false } = {}) {
     await settle(page, 200);
   }
   return out;
+}
+
+/**
+ * The fit warning (chunk 4.3) as shown: `flagged` the ids of the panels
+ * marked too full (.is-overfull), `overPx` each one's measured excess
+ * (data-fit-over-px), `outline` whether each flagged panel's outline
+ * (::after) draws, `shown` whether #fit-warning is displayed, its
+ * `text`, `hintShown` whether the toolbar hint still shows,
+ * `status` the screen-reader announcement (#fit-status), `title` the
+ * warning's title attribute, `box` / `hintBox` the two boxes ({ top,
+ * height, width } in screen px; the hint keeps its box while hidden),
+ * `oneLine` whether the warning's text sits on one line, `lines` how
+ * many lines of it show, `cut` whether it is cut with an ellipsis, `full` / `fullShown` the phone's
+ * whole-sentence span (#fit-warning-full) and whether it is displayed,
+ * `uncut` for each of `names` whether its every character lies inside
+ * the line's visible box and, when the line is cut, ends before the
+ * ellipsis (measured in the line's font) begins (false when the ellipsis
+ * covers any of it or it is missing), and `sheetTop` #print-page-1's top in the scroll area's
+ * content (independent of its scroll). Waits out the check's delay
+ * (CONFIG.FIT_CHECK_DELAY_MS) and two frames first.
+ */
+export async function readFitWarning(page, names = []) {
+  await page.evaluate(() => new Promise(r => window.setTimeout(r, (window.CONFIG.FIT_CHECK_DELAY_MS || 0) + 50)));
+  await page.evaluate(() => new Promise(r => window.requestAnimationFrame(() => window.requestAnimationFrame(r))));
+  return page.evaluate(names => {
+    // The hint stays in the layout under a shown warning, only invisible.
+    const shows = el => !!el && window.getComputedStyle(el).display !== 'none'
+      && window.getComputedStyle(el).visibility !== 'hidden' && el.getBoundingClientRect().width > 0;
+    const flagged = Array.from(document.querySelectorAll('.panel.is-overfull')).map(p => p.id);
+    const overPx = {};
+    const outline = {};
+    for (const id of flagged) {
+      const p = document.getElementById(id);
+      overPx[id] = p.dataset.fitOverPx == null ? null : Number(p.dataset.fitOverPx);
+      const after = window.getComputedStyle(p, '::after');
+      outline[id] = after.display !== 'none' && after.content !== 'none' && after.boxShadow !== 'none';
+    }
+    const warning = document.getElementById('fit-warning');
+    return {
+      flagged, overPx, outline,
+      shown: shows(warning),
+      text: document.getElementById('fit-warning-text').textContent,
+      hintShown: shows(document.querySelector('.toolbar-hint')),
+      status: document.getElementById('fit-status').textContent,
+      title: warning.title,
+      box: (r => ({ top: r.top, height: r.height, width: r.width }))(warning.getBoundingClientRect()),
+      hintBox: (r => ({ top: r.top, height: r.height, width: r.width }))(document.querySelector('.toolbar-hint').getBoundingClientRect()),
+      oneLine: (() => {
+        const r = document.createRange();
+        r.selectNodeContents(document.getElementById('fit-warning-text'));
+        return new Set(Array.from(r.getClientRects()).map(x => Math.round(x.top))).size <= 1;
+      })(),
+      // Lines shown: glyph lines that start inside the span's box (a
+      // line-clamped line warning lays the rest out below, clipped).
+      lines: (() => {
+        const t = document.getElementById('fit-warning-text');
+        const box = t.getBoundingClientRect();
+        const r = document.createRange();
+        r.selectNodeContents(t);
+        return new Set(Array.from(r.getClientRects()).filter(x => x.top < box.bottom - 0.5).map(x => Math.round(x.top))).size;
+      })(),
+      cut: (t => t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight + 0.5)(document.getElementById('fit-warning-text')),
+      full: document.getElementById('fit-warning-full').textContent,
+      fullShown: shows(document.getElementById('fit-warning-full')),
+      uncut: (() => {
+        const t = document.getElementById('fit-warning-text');
+        const node = t.firstChild;
+        const box = t.getBoundingClientRect();
+        const all = document.createRange();
+        all.selectNodeContents(t);
+        const shownTops = Array.from(all.getClientRects()).filter(x => x.top < box.bottom - 0.5).map(x => x.top);
+        const lastTop = shownTops.length ? Math.max(...shownTops) : -Infinity;
+        // With an ellipsis (text-overflow, or a line clamp's last line)
+        // the glyph rects still run to the box's edge, but the "…" is
+        // painted over the last stretch of the last shown line: a name
+        // ending there is cut. Measure the ellipsis in the span's own
+        // font and require such a name to end before it.
+        let ellipsis = 0;
+        if (t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight + 0.5) {
+          const probe = document.createElement('span');
+          probe.textContent = '\u2026';
+          probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit;letter-spacing:inherit;';
+          t.appendChild(probe);
+          ellipsis = probe.getBoundingClientRect().width;
+          probe.remove();
+        }
+        const out = {};
+        for (const name of names) {
+          const at = node ? node.textContent.indexOf(name) : -1;
+          if (at < 0 || !box.width) { out[name] = false; continue; }
+          const r = document.createRange();
+          r.setStart(node, at); r.setEnd(node, at + name.length);
+          const rects = Array.from(r.getClientRects());
+          out[name] = rects.length > 0 && rects.every(x => x.left >= box.left - 0.5 && x.top >= box.top - 0.5
+            && x.bottom <= box.bottom + 0.5
+            && x.right <= box.right - (Math.abs(x.top - lastTop) < 1 ? ellipsis : 0) + 0.5);
+        }
+        return out;
+      })(),
+      sheetTop: (() => {
+        const area = document.querySelector('.main-content');
+        return document.getElementById('print-page-1').getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop;
+      })(),
+    };
+  }, names);
+}
+
+/**
+ * The preview toolbar's layout: the left, right and top (screen px,
+ * rounded to 0.1) of the list name, the format switch and the hint
+ * (which keeps its box under a shown fit warning). With `asBefore`, as
+ * it was before chunk 4.3 wrapped the hint in .toolbar-status (the
+ * wrapper made display: contents for the reading, warning hidden), for
+ * checking the wrapper moves nothing.
+ */
+export async function toolbarBoxes(page, { asBefore = false } = {}) {
+  return page.evaluate(asBefore => {
+    let tag = null;
+    let wasHidden = null;
+    const warning = document.getElementById('fit-warning');
+    if (asBefore) {
+      tag = document.createElement('style');
+      tag.textContent = '.toolbar-status { display: contents !important; }';
+      document.head.appendChild(tag);
+      wasHidden = warning.hidden;
+      warning.hidden = true;
+    }
+    const r1 = n => Math.round(n * 10) / 10;
+    const box = sel => (r => ({ left: r1(r.left), right: r1(r.right), top: r1(r.top) }))(document.querySelector(sel).getBoundingClientRect());
+    const out = { name: box('.toolbar-list-name'), format: box('.toolbar-format'), hint: box('.toolbar-hint') };
+    if (asBefore) { tag.remove(); warning.hidden = wasHidden; }
+    return out;
+  }, asBefore);
 }
 
 /**

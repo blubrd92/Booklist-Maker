@@ -1144,6 +1144,87 @@
     },
 
     /**
+     * What the fit warning calls a format's panel: its `name` in
+     * CONFIG.FORMATS ('inside left', 'inside middle', 'flap', 'back'...),
+     * or the id itself for a panel the format does not have. An unknown
+     * format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {string} panelId - a panel element id (no '#')
+     * @returns {string}
+     */
+    getPanelName: function(format, panelId) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      let name = null;
+      formats[key].pages.forEach(function(pageSpec) {
+        pageSpec.panels.forEach(function(p) { if (p.id === panelId && p.name) name = p.name; });
+      });
+      return name || String(panelId);
+    },
+
+    /**
+     * Whether a panel's contents fit its space (PLAN.md 4.3): `needPx` is
+     * the sum of its pieces' natural heights (each title block, QR block
+     * or logo as tall as its contents, unsqueezed), `overPx` how far that
+     * passes `availablePx` (the panel's content height; negative is room
+     * to spare), and `overfull` whether it passes by more than the
+     * tolerance (CONFIG.FIT_WARNING_TOLERANCE_PX unless given), which only
+     * absorbs subpixel rounding. Non-finite or negative pieces count 0.
+     * @param {number} availablePx
+     * @param {number[]} piecesPx
+     * @param {number} [tolerancePx]
+     * @returns {{needPx: number, overPx: number, overfull: boolean}}
+     */
+    getPanelFit: function(availablePx, piecesPx, tolerancePx) {
+      const tol = (typeof tolerancePx === 'number' && isFinite(tolerancePx)) ? tolerancePx : CONFIG.FIT_WARNING_TOLERANCE_PX;
+      const pieces = Array.isArray(piecesPx) ? piecesPx : [];
+      const need = pieces.reduce(function(sum, h) {
+        return sum + ((typeof h === 'number' && isFinite(h) && h > 0) ? h : 0);
+      }, 0);
+      const avail = (typeof availablePx === 'number' && isFinite(availablePx)) ? availablePx : 0;
+      const over = need - avail;
+      return { needPx: need, overPx: over, overfull: over > tol };
+    },
+
+    /**
+     * The fit warning's sentence for the panels that do not fit, named
+     * as getPanelName gives them, in the order given; '' for none.
+     * "Too full to print cleanly: the inside left panel. Shorten a title
+     * or description there." Two or more read "the inside left and
+     * inside middle panels" / "the a, b and c panels" and end "in each".
+     * @param {string[]} names
+     * @returns {string}
+     */
+    formatFitWarning: function(names) {
+      const list = (Array.isArray(names) ? names : []).filter(function(n) {
+        return typeof n === 'string' && n.trim();
+      });
+      if (!list.length) return '';
+      if (list.length === 1) {
+        return 'Too full to print cleanly: the ' + list[0] + ' panel. Shorten a title or description there.';
+      }
+      const joined = list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+      return 'Too full to print cleanly: the ' + joined + ' panels. Shorten a title or description in each.';
+    },
+
+    /**
+     * The fit warning's visible toolbar line, names first so a narrow
+     * toolbar's ellipsis can only cut the end of the list, never the
+     * instruction before a name: "Too full to print: inside left, inside
+     * middle, inside right"; '' for none. formatFitWarning's sentence
+     * goes in the line's title and the screen-reader status.
+     * @param {string[]} names
+     * @returns {string}
+     */
+    formatFitWarningShort: function(names) {
+      const list = (Array.isArray(names) ? names : []).filter(function(n) {
+        return typeof n === 'string' && n.trim();
+      });
+      if (!list.length) return '';
+      return 'Too full to print: ' + list.join(', ');
+    },
+
+    /**
      * The back panel's QR block and logo box for a format, in CSS px,
      * from CONFIG.FORMATS: the QR block spans the back's content width
      * (its panel width less padding both sides) at qr.blockHeightPx, with

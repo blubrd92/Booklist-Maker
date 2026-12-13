@@ -2605,3 +2605,83 @@ describe('BookUtils.pickBrandingLogo', () => {
     expect(BookUtils.pickBrandingLogo(null, 'bifold')).toEqual({ src: null, fallback: false });
   });
 });
+
+describe('BookUtils.getPanelName', () => {
+  it('names every tri-fold and bifold title panel from CONFIG.FORMATS', () => {
+    expect(BookUtils.getTitlePanels('trifold').map(p => BookUtils.getPanelName('trifold', p.id)))
+      .toEqual(['inside left', 'inside middle', 'inside right', 'flap', 'back']);
+    expect(BookUtils.getTitlePanels('bifold').map(p => BookUtils.getPanelName('bifold', p.id)))
+      .toEqual(['inside left', 'inside right', 'back cover']);
+  });
+
+  it('falls back to the id for a panel the format lacks, and to the default format', () => {
+    expect(BookUtils.getPanelName('bifold', 'flap-panel')).toBe('flap-panel');
+    expect(BookUtils.getPanelName('nope', 'back-cover-panel')).toBe('back cover');
+  });
+});
+
+describe('BookUtils.getPanelFit', () => {
+  it('sums the pieces and reports how far they pass the space', () => {
+    expect(BookUtils.getPanelFit(765, [200, 200, 200, 169.4])).toEqual({ needPx: 769.4, overPx: expect.any(Number), overfull: true });
+    expect(BookUtils.getPanelFit(765, [200, 200, 200, 169.4]).overPx).toBeCloseTo(4.4, 6);
+    const room = BookUtils.getPanelFit(765, [150, 150, 150, 150]);
+    expect(room.overPx).toBe(-165);
+    expect(room.overfull).toBe(false);
+  });
+
+  it('only warns past the tolerance (CONFIG.FIT_WARNING_TOLERANCE_PX by default)', () => {
+    const tol = CONFIG.FIT_WARNING_TOLERANCE_PX;
+    expect(BookUtils.getPanelFit(100, [100 + tol]).overfull).toBe(false);
+    expect(BookUtils.getPanelFit(100, [100 + tol + 0.01]).overfull).toBe(true);
+    expect(BookUtils.getPanelFit(100, [100]).overfull).toBe(false);
+    expect(BookUtils.getPanelFit(100, [103], 5).overfull).toBe(false);
+    expect(BookUtils.getPanelFit(100, [103], 0).overfull).toBe(true);
+  });
+
+  it('counts missing, negative and non-numeric pieces as nothing', () => {
+    expect(BookUtils.getPanelFit(100, [50, NaN, -20, null, '40', Infinity]).needPx).toBe(50);
+    expect(BookUtils.getPanelFit(100, null)).toEqual({ needPx: 0, overPx: -100, overfull: false });
+    expect(BookUtils.getPanelFit(undefined, [10]).overfull).toBe(true);
+  });
+});
+
+describe('BookUtils.formatFitWarning', () => {
+  it('is empty when every panel fits', () => {
+    expect(BookUtils.formatFitWarning([])).toBe('');
+    expect(BookUtils.formatFitWarning(null)).toBe('');
+    expect(BookUtils.formatFitWarning(['', '  '])).toBe('');
+  });
+
+  it('names one panel', () => {
+    expect(BookUtils.formatFitWarning(['inside left']))
+      .toBe('Too full to print cleanly: the inside left panel. Shorten a title or description there.');
+  });
+
+  it('names two or more panels in the order given', () => {
+    expect(BookUtils.formatFitWarning(['inside left', 'back']))
+      .toBe('Too full to print cleanly: the inside left and back panels. Shorten a title or description in each.');
+    expect(BookUtils.formatFitWarning(['inside left', 'inside middle', 'inside right']))
+      .toBe('Too full to print cleanly: the inside left, inside middle and inside right panels. Shorten a title or description in each.');
+  });
+});
+
+describe('BookUtils.formatFitWarningShort', () => {
+  it('is empty when every panel fits', () => {
+    expect(BookUtils.formatFitWarningShort([])).toBe('');
+    expect(BookUtils.formatFitWarningShort(undefined)).toBe('');
+    expect(BookUtils.formatFitWarningShort(['', ' '])).toBe('');
+  });
+
+  it('puts the names first, comma separated, in the order given', () => {
+    expect(BookUtils.formatFitWarningShort(['inside left'])).toBe('Too full to print: inside left');
+    expect(BookUtils.formatFitWarningShort(['inside left', 'inside middle', 'inside right']))
+      .toBe('Too full to print: inside left, inside middle, inside right');
+    expect(BookUtils.formatFitWarningShort(['inside left', 'inside middle', 'inside right', 'flap', 'back']))
+      .toBe('Too full to print: inside left, inside middle, inside right, flap, back');
+  });
+
+  it('is shorter than the full sentence, so it fits where the sentence is cut', () => {
+    const names = ['inside left', 'inside middle', 'inside right'];
+    expect(BookUtils.formatFitWarningShort(names).length).toBeLessThan(BookUtils.formatFitWarning(names).length);
+  });
+});
