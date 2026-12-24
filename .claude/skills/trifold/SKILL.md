@@ -89,8 +89,10 @@ Five, from owner decision O14. A, B and D follow the last chunk of stages 2,
 2. Publish a review page with the Artifact tool (run its quickstart first;
    keep the page plain and scannable). Contents, in order:
    - one paragraph: what the owner is looking at and what to judge
-   - where to try it: the `trifold` branch's Cloudflare preview with
-     `?trifold=1` (booklister.org will not have it until approval)
+   - where to try it: the `trifold` branch's Cloudflare preview
+     (`trifold.<project>.pages.dev`; the format switch is on there by
+     default, and the preview chip's Tri-fold switch turns it off and on;
+     booklister.org will not have it until approval)
    - the screenshots, as published files next to the page
    - every `DECISIONS.md` "Agent decisions" row added since the last
      checkpoint, each with its reason

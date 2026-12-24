@@ -523,6 +523,10 @@ describe('CONFIG.FORMATS', () => {
     expect(Object.keys(FORMATS()).sort()).toEqual(['bifold', 'trifold']);
   });
 
+  it('names the preview chip\'s tri-fold storage key beside the other preview keys', () => {
+    expect(C().PREVIEW_TRIFOLD_STORAGE_KEY).toBe('booklister.previewTrifold');
+  });
+
   it('the sheet matches the PDF page size', () => {
     expect(PAGE_WIDTH_PX).toBe(C().PDF_WIDTH_IN * 96);
     expect(PAGE_HEIGHT_PX).toBe(C().PDF_HEIGHT_IN * 96);

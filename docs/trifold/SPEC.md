@@ -18,7 +18,9 @@ PDF export already use (the export scales by `CONFIG.PDF_CANVAS_SCALE`,
    owner says otherwise (stage 8). While it is false, booklister.org shows no
    trace of the tri-fold: no control, no markup visible, no behavior change.
    On `*.pages.dev` previews and on localhost, `?trifold=1` makes the format
-   available, mirroring how `?library=` works there.
+   available, mirroring how `?library=` works there. On previews the
+   preview chip also has a remembered Tri-fold switch, and the `trifold`
+   branch alias starts with it on (CLAUDE.md, Tri-fold section).
 3. **Everything in CLAUDE.md still applies**: no Firebase on the public tool,
    the IIFE/module split, `npm run stamp` after any local CSS/JS edit, lint
    and tests before committing, the `.font-select` and `[hidden]` traps, the

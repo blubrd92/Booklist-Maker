@@ -70,10 +70,21 @@ const BooklistApp = (function() {
   // bifold wherever the tri-fold is not available (so a tri-fold list
   // opened on booklister.org before launch shows as a bifold and keeps
   // its format when saved).
+  // On *.pages.dev previews the chip's Tri-fold toggle is remembered in
+  // localStorage (preview-helper.js). No other host reads it.
+  const _trifoldRemembered = (function() {
+    if (!window.location.hostname.endsWith('.pages.dev')) return null;
+    try {
+      return localStorage.getItem(CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
   const _trifoldAvailable = BookUtils.isTrifoldAvailable({
     enabled: CONFIG.TRIFOLD_ENABLED,
     hostname: window.location.hostname,
     search: window.location.search,
+    remembered: _trifoldRemembered,
   });
   let _savedFormat = CONFIG.DEFAULT_FORMAT;
   // Each format's "wrap descriptions under the cover box" setting

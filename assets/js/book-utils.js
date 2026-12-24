@@ -954,24 +954,42 @@
 
     /**
      * Whether the tri-fold format may be offered on this page. Always
-     * when the flag is on; otherwise only on localhost, 127.0.0.1 and
-     * Cloudflare Pages previews (`*.pages.dev`) whose query string
-     * carries `trifold=1`, mirroring where `?library=` is accepted.
-     * Production hosts ignore the parameter, so booklister.org shows no
-     * trace of the format while CONFIG.TRIFOLD_ENABLED is false.
-     * @param {{enabled?: boolean, hostname?: string, search?: string}} opts
+     * when the flag is on. Otherwise:
+     * - localhost and 127.0.0.1: only when the query string carries
+     *   `trifold=1` (the check:bifold and tri-fold chunk scripts rely on
+     *   exactly this, so nothing else counts there).
+     * - Cloudflare Pages previews (`*.pages.dev`): `trifold=1` turns it
+     *   on and `trifold=0` off for that load; with neither, the preview
+     *   chip's remembered toggle decides (`remembered`, the raw
+     *   localStorage value: '1' on, '0' off); with nothing remembered,
+     *   it is on for the trifold branch's own alias
+     *   (`trifold.<project>.pages.dev`) and off everywhere else.
+     * - Every other host (booklister.org, library subdomains): never.
+     *   The parameter and `remembered` are ignored, so booklister.org
+     *   shows no trace of the format while CONFIG.TRIFOLD_ENABLED is
+     *   false.
+     * @param {{enabled?: boolean, hostname?: string, search?: string, remembered?: (string|null)}} opts
      *   enabled: CONFIG.TRIFOLD_ENABLED; hostname / search: from
-     *   window.location.
+     *   window.location; remembered: localStorage
+     *   CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY, read by the caller on
+     *   `*.pages.dev` only.
      * @returns {boolean}
      */
     isTrifoldAvailable: function(opts) {
       const o = opts || {};
       if (o.enabled === true) return true;
       const host = typeof o.hostname === 'string' ? o.hostname.toLowerCase() : '';
-      const devHost = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.pages.dev');
-      if (!devHost) return false;
+      const localHost = host === 'localhost' || host === '127.0.0.1';
+      const previewHost = host.endsWith('.pages.dev');
+      if (!localHost && !previewHost) return false;
       const search = typeof o.search === 'string' ? o.search : '';
-      return new URLSearchParams(search).get('trifold') === '1';
+      const param = new URLSearchParams(search).get('trifold');
+      if (param === '1') return true;
+      if (localHost) return false;
+      if (param === '0') return false;
+      if (o.remembered === '1') return true;
+      if (o.remembered === '0') return false;
+      return host.split('.')[0] === 'trifold';
     },
 
     /**
