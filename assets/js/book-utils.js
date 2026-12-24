@@ -227,7 +227,10 @@
       function capitalizeWord(word) {
         return word.split('-').map(function(seg) {
           if (!seg) return seg;
-          return seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase();
+          // Spanish opens a question or exclamation with a mark, so the
+          // first letter is not the first character: "¿quién" is "¿Quién".
+          const start = (/^["'([«“‘]*[¿¡]+["'([«“‘]*/.exec(seg) || [''])[0].length;
+          return seg.slice(0, start) + seg.charAt(start).toUpperCase() + seg.slice(start + 1).toLowerCase();
         }).join('-');
       }
       return tokens.map(function(token, i) {
@@ -244,6 +247,62 @@
         }
         return capitalizeWord(token);
       }).join('');
+    },
+
+    /**
+     * Whether a list slot holds nothing to print: no title, author line or
+     * description beyond the editor's prompts, and no cover. Read from the
+     * content, not from `isBlank`, which stays true while only an author or
+     * a description has been typed.
+     * @param {Object} book
+     * @returns {boolean}
+     */
+    isEmptySlot: function(book) {
+      if (!book) return true;
+      const PH = CONFIG.PLACEHOLDERS;
+      const filled = (value, prompts) => {
+        const text = typeof value === 'string' ? value.replace(/\u00A0/g, ' ').trim() : '';
+        return text !== '' && prompts.indexOf(text) === -1;
+      };
+      const line = typeof book.authorDisplay === 'string' ? book.authorDisplay : book.author;
+      return !filled(book.title, [PH.title])
+        && !filled(line, [PH.author, PH.authorWithCall])
+        && !filled(book.description, [PH.description])
+        && !BookUtils.hasValidCover(book);
+    },
+
+    /**
+     * Remove the editor's unfilled prompts from a title, author line or
+     * description on its way to the PDF. A field that is only a prompt
+     * becomes ''; an author line keeps the half that was filled in
+     * ("By Toni Morrison - [Call #]" becomes "By Toni Morrison"). Any other
+     * text comes back exactly as given.
+     * @param {string} text
+     * @returns {string}
+     */
+    stripUnfilledPrompts: function(text) {
+      if (typeof text !== 'string') return '';
+      const PH = CONFIG.PLACEHOLDERS;
+      const plain = text.replace(/\u00A0/g, ' ').trim();
+      if ([PH.title, PH.author, PH.callNumber, PH.authorWithCall, PH.description].indexOf(plain) !== -1) return '';
+      const callTail = ' - ' + PH.callNumber;
+      if (plain.endsWith(callTail)) return plain.slice(0, -callTail.length).trim();
+      const authorHead = PH.author + ' - ';
+      if (plain.startsWith(authorHead)) return plain.slice(authorHead.length).trim();
+      return text;
+    },
+
+    /**
+     * Put the additional covers in the order the grid now shows. The grid
+     * draws only as many as fit beside the starred titles, so covers it does
+     * not show keep their order after the ones it does; none is dropped.
+     * @param {Array<{id: string}>} covers
+     * @param {string[]} drawnIds - ids in the grid's new order
+     * @returns {Array<{id: string}>}
+     */
+    reorderDrawnCovers: function(covers, drawnIds) {
+      const drawn = drawnIds.map(id => covers.find(c => c.id === id)).filter(Boolean);
+      return drawn.concat(covers.filter(c => drawn.indexOf(c) === -1));
     },
 
     /**

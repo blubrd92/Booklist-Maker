@@ -1976,11 +1976,18 @@ const BooklistApp = (function() {
     debouncedSave();
   }
   
+  // exportPdf leaves out the blocks marked data-is-blank, so the mark has to
+  // follow what the slot holds now, not what it held at the last render:
+  // a title typed into an empty slot used to be missing from the PDF.
+  function syncEmptySlotFlag(listItem, bookItem) {
+    if (listItem) listItem.dataset.isBlank = String(BookUtils.isEmptySlot(bookItem));
+  }
+
   function createListItem(bookItem, index, targetPanel) {
     const listItem = document.createElement('div');
     listItem.className = 'list-item';
     listItem.dataset.id = bookItem.key;
-    listItem.dataset.isBlank = bookItem.isBlank;
+    syncEmptySlotFlag(listItem, bookItem);
     listItem.setAttribute('role', 'listitem');
     
     // Controls
@@ -2885,6 +2892,7 @@ const BooklistApp = (function() {
       if (bookItem.isBlank && bookItem.title !== CONFIG.PLACEHOLDERS.title) {
         bookItem.isBlank = false;
       }
+      syncEmptySlotFlag(e.target.closest('.list-item'), bookItem);
       // Typing the first title into a blank slot un-blanks it, which
       // makes BOTH transforms reachable. Refresh without waiting for the
       // next full render.
@@ -2915,6 +2923,7 @@ const BooklistApp = (function() {
       commitPreEditSnapshot('edit-text');
       // Store the raw display text exactly as typed
       bookItem.authorDisplay = e.target.innerText;
+      syncEmptySlotFlag(e.target.closest('.list-item'), bookItem);
       // Typing over the placeholder is what makes this line transformable
       // (hasTransformableByline skips the untouched sentinel), so the
       // buttons have to be refreshed here and not only on a full render.
@@ -2936,6 +2945,7 @@ const BooklistApp = (function() {
       sanitizeContentEditable(e.target);
       commitPreEditSnapshot('edit-text');
       bookItem.description = e.target.innerText;
+      syncEmptySlotFlag(e.target.closest('.list-item'), bookItem);
       debouncedSave();
     };
     
@@ -7940,6 +7950,16 @@ const BooklistApp = (function() {
     return _pdfLibrariesPromise;
   }
 
+  function removeUnfilledPrompts(clonedDoc) {
+    clonedDoc.querySelectorAll('.title-field, .author-field, .description-field').forEach(field => {
+      const text = field.innerText;
+      const kept = BookUtils.stripUnfilledPrompts(text);
+      if (kept === text) return;
+      if (kept) field.innerText = kept;
+      else field.style.display = 'none';
+    });
+  }
+
   async function exportPdf() {
     if (isExportingPdf) return;
     // Fetch jsPDF + html2canvas on first export; say so plainly if the
@@ -8029,7 +8049,11 @@ const BooklistApp = (function() {
       const options = {
         scale,
         useCORS: true,
-        backgroundColor: '#FFFFFF'
+        backgroundColor: '#FFFFFF',
+        // Editor prompts nobody filled in ("[Enter a brief description
+        // here...]", " - [Call #]") are not part of the list. They come out
+        // of html2canvas's copy of the page, so the editor never changes.
+        onclone: removeUnfilledPrompts
       };
 
       // Each canvas is ~135 MB at 600 DPI, and browsers are slow to
@@ -9211,13 +9235,8 @@ const BooklistApp = (function() {
           pushUndo('reorder-extra');
           // Rebuild extraCollageCovers array based on new order
           const draggableItems = elements.extraCoversGrid.querySelectorAll('.draggable-extra');
-          const newOrder = [];
-          draggableItems.forEach(item => {
-            const extraId = item.dataset.extraId;
-            const cover = extraCollageCovers.find(c => c.id === extraId);
-            if (cover) newOrder.push(cover);
-          });
-          extraCollageCovers = newOrder;
+          const drawnIds = Array.from(draggableItems, item => item.dataset.extraId);
+          extraCollageCovers = BookUtils.reorderDrawnCovers(extraCollageCovers, drawnIds);
           debouncedSave();
           
           // Auto-regenerate if there's an auto-generated cover

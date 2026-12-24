@@ -2030,3 +2030,70 @@ describe('sanitizeImageSrc', () => {
     expect(s({ src: 'https://x' })).toBeNull();
   });
 });
+
+describe('BookUtils.toTitleCase with Spanish opening marks', () => {
+  const tc = (s) => globalThis.BookUtils.toTitleCase(s);
+  it('capitalizes the letter after ¿ or ¡, wherever the word falls', () => {
+    expect(tc('¿Quién fue Celia Cruz?')).toBe('¿Quién Fue Celia Cruz?');
+    expect(tc('¡viva la vida!')).toBe('¡Viva La Vida!');
+    expect(tc('mamá, ¿eres tú?')).toBe('Mamá, ¿Eres Tú?');
+    expect(tc('"¿quién?"')).toBe('"¿Quién?"');
+    expect(tc('¿¡qué!?')).toBe('¿¡Qué!?');
+  });
+  it('changes nothing for words without one', () => {
+    expect(tc("rock 'n' roll")).toBe("Rock 'n' Roll");
+    expect(tc('the 20th century (a novel)')).toBe('The 20th Century (a Novel)');
+    expect(tc('¿')).toBe('¿');
+  });
+});
+
+describe('BookUtils.isEmptySlot', () => {
+  const blank = () => globalThis.BookUtils.createBlankBook();
+  const empty = (over) => globalThis.BookUtils.isEmptySlot({ ...blank(), ...over });
+  it('is true for an untouched slot and for one typed in and cleared again', () => {
+    expect(empty({})).toBe(true);
+    expect(empty({ isBlank: false, title: '', authorDisplay: ' ', description: '\u00A0' })).toBe(true);
+    expect(globalThis.BookUtils.isEmptySlot(null)).toBe(true);
+  });
+  it('is false once any field or the cover is filled, whatever isBlank says', () => {
+    expect(empty({ title: 'Beloved' })).toBe(false);
+    expect(empty({ authorDisplay: 'By Toni Morrison' })).toBe(false);
+    expect(empty({ description: 'A haunting.' })).toBe(false);
+    expect(empty({ customCoverData: 'data:image/jpeg;base64,AAAA' })).toBe(false);
+    expect(empty({ cover_ids: [123] })).toBe(false);
+  });
+  it('reads the author itself when no line was typed (titles added from search)', () => {
+    expect(empty({ authorDisplay: null, author: 'Toni Morrison' })).toBe(false);
+    expect(empty({ authorDisplay: null })).toBe(true);
+  });
+});
+
+describe('BookUtils.stripUnfilledPrompts', () => {
+  const strip = (s) => globalThis.BookUtils.stripUnfilledPrompts(s);
+  it('empties a field that is only a prompt', () => {
+    Object.entries(globalThis.CONFIG.PLACEHOLDERS).filter(([k]) => k !== 'qrText')
+      .forEach(([, text]) => expect(strip(text)).toBe(''));
+    expect(strip(' [Enter Author] -\u00A0[Call #] ')).toBe('');
+  });
+  it('keeps the filled half of an author line', () => {
+    expect(strip('By Toni Morrison - [Call #]')).toBe('By Toni Morrison');
+    expect(strip('[Enter Author] - FIC MORRISON')).toBe('FIC MORRISON');
+  });
+  it('returns anything else exactly as given', () => {
+    ['By Toni Morrison - FIC MORRISON', '  spaced\u00A0text\n', 'A book about [brackets] - and dashes', '']
+      .forEach(t => expect(strip(t)).toBe(t));
+  });
+});
+
+describe('BookUtils.reorderDrawnCovers', () => {
+  const covers = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id }));
+  const ids = (drawn) => globalThis.BookUtils.reorderDrawnCovers(covers, drawn).map(c => c.id).join('');
+  it('moves the drawn covers and keeps the ones the grid does not show', () => {
+    expect(ids(['b', 'a', 'c'])).toBe('bacde');
+    expect(ids(['e', 'd', 'c', 'b', 'a'])).toBe('edcba');
+  });
+  it('ignores unknown ids and never drops or repeats a cover', () => {
+    expect(ids(['x', 'c'])).toBe('cabde');
+    expect(ids([])).toBe('abcde');
+  });
+});
