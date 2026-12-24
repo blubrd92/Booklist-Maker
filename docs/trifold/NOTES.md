@@ -417,8 +417,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - chunks/CP-B.2.mjs covers the faults the December review planted that no
   check caught. Its `previewContext()` serves this checkout as a
   `*.pages.dev` host through `context.route` (Firestore's library list
-  stubbed), the way to test anything gated on that hostname; `launched`
-  serves config.js with the flag on. Move it to lib.mjs if a second script
+  stubbed), the way to test anything gated on that hostname; it serves
+  config.js with the flag set to `launched`. Move it to lib.mjs if a second script
   needs it.
 - run-chunks.mjs also runs `CP-<letter>.<n>.mjs` scripts, after the numbered
   ones.

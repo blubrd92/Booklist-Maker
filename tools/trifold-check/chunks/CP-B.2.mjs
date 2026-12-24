@@ -3,7 +3,9 @@
  * Chunk CP-B.2 acceptance: the test gaps the December review found
  * (docs/trifold/PLAN.md, CP-B.2). The app was right in each case; no check
  * would have noticed if it stopped being right. Each check here was proven
- * by planting its fault once.
+ * by planting its fault once, with one exception: taking the save out of
+ * setFormat changes nothing, because renderBooklist, which it calls, saves
+ * too. The switch's autosave check catches only the loss of both.
  *
  *   - a full bifold (13, 14 and 15 titles) refuses one more from Quick
  *     Add's Single tab and from search-add, and puts nothing in a slot it
@@ -126,7 +128,9 @@ const PREVIEW = 'https://abc123.test-project.pages.dev/';
 
 /**
  * A context where *.pages.dev is this checkout and Firestore lists one
- * public library. `launched` serves config.js with the flag on.
+ * public library. config.js is served with TRIFOLD_ENABLED set to
+ * `launched`, whatever this checkout has, so launch day doesn't break the
+ * checks of the unlaunched chip.
  */
 async function previewContext({ launched = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -135,10 +139,11 @@ async function previewContext({ launched = false } = {}) {
     const file = join(REPO_ROOT, path === '/' ? 'index.html' : path);
     if (!file.startsWith(REPO_ROOT) || !existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = readFileSync(file);
-    if (launched && path.endsWith('/config.js')) {
-      const on = body.toString('utf8').replace('TRIFOLD_ENABLED: false', 'TRIFOLD_ENABLED: true');
-      if (!on.includes('TRIFOLD_ENABLED: true')) throw new Error('config.js: TRIFOLD_ENABLED not found');
-      body = on;
+    if (path.endsWith('/config.js')) {
+      const flag = /TRIFOLD_ENABLED: (true|false)/;
+      const text = body.toString('utf8');
+      if (!flag.test(text)) throw new Error('config.js: TRIFOLD_ENABLED not found');
+      body = text.replace(flag, `TRIFOLD_ENABLED: ${launched}`);
     }
     return route.fulfill({ status: 200, contentType: TYPES[extname(file)] || 'application/octet-stream', body });
   });
@@ -256,6 +261,9 @@ try {
         brandingImagePath: 'assets/img/libraries/test/logo.png',
         brandingImagePathTrifold: 'assets/img/libraries/test/logo-trifold.png',
       });
+      const applied = await page.evaluate(() => ['has-library-branding', 'has-library-branding-trifold']
+        .filter(c => document.body.classList.contains(c)));
+      check(applied.length === 2, `the library config was applied, both logos (${shown} on screen)`, `body classes: ${applied.join(', ') || 'neither'}`);
       const after = (await saveBooklist(page)).images;
       const isUpload = s => typeof s === 'string' && s.startsWith('data:image/');
       check(isUpload(mine.branding) && isUpload(mine.brandingTrifold) && mine.branding !== mine.brandingTrifold,
@@ -334,7 +342,12 @@ try {
     const bad = listOf(base, 2, { format: 'trifold', logo: true });
     bad.images.brandingTrifold = 'javascript:alert(1)';
     await loadBooklist(page, bad);
-    const saved = (await saveBooklist(page)).images.brandingTrifold;
+    const state = await saveBooklist(page);
+    // A Load that throws is rolled back to the list before it, which has no
+    // logo either: only the file's titles prove this one was applied.
+    check(state.ui.format === 'trifold' && JSON.stringify(titles(state)) === slots(numbered(2)),
+      'the file with the javascript: logo loads, titles and format', `${state.ui.format}; ${JSON.stringify(titles(state))}`);
+    const saved = state.images.brandingTrifold;
     const src = (await readLogo(page)).src;
     check(!saved && !/^javascript:/i.test(src || ''), 'a javascript: tri-fold logo in a file is dropped, not shown or saved back',
       `saved ${saved}, shown ${src}`);
