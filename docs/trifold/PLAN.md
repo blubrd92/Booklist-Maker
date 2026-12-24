@@ -36,8 +36,9 @@ One short note per row, for the next session. A chunk's commit is found with
 | 4.3 | Fit warning | done | Too-full panels get a red outline (never in the PDF) and a names-first toolbar line ("Too full to print: inside left, ..."); full sentence in title and a screen-reader status; wraps in the hint's box below ~900 px so the sheet never moves; only where the tri-fold is available. Extra owner-approved fix round after 3 checks. A19. |
 | 4.4 | Wrapped text in the PDF | done | No app change: html2canvas already draws wrapped blocks. 4.4.mjs proves it per line (ink edges, offsets vs the live bifold export, below/beside-box medians, ink mass), with planted faults; limits read from the bifold each run. One fix round. A20. |
 | CP-B | **Checkpoint B**: the new title blocks | approved 2026-12-24 | Owner: "keep working till things are done" (O17: checkpoints C and D publish and carry on; E still waits). Review page: https://claude.ai/artifact/XD4LbNBjYv2ve1KgQ9yZJg |
-| CP-B.1 | Fixes from the December review | todo | See "CP-B.1" under Checkpoint B. |
-| CP-B.2 | Close the test gaps the review found | todo | See "CP-B.2" under Checkpoint B. |
+| CP-B.1 | Fixes from the December review | done | All 11 items; first check passed. Export locks format, undo, redo and Load; notice when titles hide; fit warning reworded, scoped to what prints, and repeated at export; Text & Styling matches main again. A4, A6, A15, A19 amended, A23 new. Leftovers in CP-B.3. |
+| CP-B.2 | Close the test gaps the review found | done | chunks/CP-B.2.mjs plus a unit test; every planted fault that mattered is now caught. The chunk runner now picks up CP-*.mjs scripts, and `check:bifold --only` fails when it captures nothing. No app change. |
+| CP-B.3 | Leftovers from CP-B.1's checks | todo | See "CP-B.3" under Checkpoint B. |
 | 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
 | 6.1 | Collage canvas per format | todo | |
@@ -371,6 +372,25 @@ app code changes here.
      lib.mjs's header, which names an export that does not exist.
 - **Accept**: `chunks/CP-B.2.mjs`, plus unit tests where a check needs no
   browser.
+
+### CP-B.3 Leftovers from CP-B.1's checks
+- **Do**:
+  1. Reset (both choices) and starting the tour are refused while a PDF is
+     being generated, like Load: page 1 was the old list and page 2 the blank
+     one. Leaving a tour that outlasts an export needs no lock.
+  2. On phones, More > "Load saved list" (and any other proxy of a disabled
+     control) shows as disabled during an export instead of doing nothing.
+  3. The "no empty title slots" message says turning off the QR and logo
+     toggles shows the hidden titles even when they sit past slot 15, which
+     the bifold never shows. Say it only when it is true.
+  4. Branded instances: a draft saved before the tri-fold that holds the
+     user's own logo, restored before the library config arrives, gets the
+     library's tri-fold logo. Loading the same state as a file shows the
+     user's. Make the draft agree with Load (A15).
+  5. Pin a null `brandingTrifold` through draft reload and undo, and add a
+     DECISIONS row for the phone word wrap (`overflow-wrap`), which also
+     reaches the bifold.
+- **Accept**: added to `chunks/CP-B.1.mjs` or a small `CP-B.3.mjs`.
 
 ## Stage 5: first real print
 

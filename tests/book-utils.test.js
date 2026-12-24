@@ -2689,14 +2689,136 @@ describe('BookUtils.formatFitWarning', () => {
 
   it('names one panel', () => {
     expect(BookUtils.formatFitWarning(['inside left']))
-      .toBe('Too full to print cleanly: the inside left panel. Shorten a title or description there.');
+      .toBe('The text is very tight in the inside left panel, and lines may touch when printed. Shorten a description or author line there until this message clears.');
   });
 
   it('names two or more panels in the order given', () => {
-    expect(BookUtils.formatFitWarning(['inside left', 'back']))
-      .toBe('Too full to print cleanly: the inside left and back panels. Shorten a title or description in each.');
+    expect(BookUtils.formatFitWarning(['inside left', 'inside middle']))
+      .toBe('The text is very tight in the inside left and inside middle panels, and lines may touch when printed. Shorten a description or author line in each until this message clears.');
     expect(BookUtils.formatFitWarning(['inside left', 'inside middle', 'inside right']))
-      .toBe('Too full to print cleanly: the inside left, inside middle and inside right panels. Shorten a title or description in each.');
+      .toContain('in the inside left, inside middle and inside right panels, and');
+  });
+
+  it('says to shorten the QR code text where that is what is too long', () => {
+    expect(BookUtils.formatFitWarning(['back'], { blurb: 'only' }))
+      .toBe('The text is very tight in the back panel, and lines may touch when printed. Shorten the QR code text there until this message clears.');
+    expect(BookUtils.formatFitWarning(['inside left', 'back'], { blurb: 'also' }))
+      .toContain('Shorten a description, an author line or the QR code text in each until');
+    expect(BookUtils.formatFitWarning([], { blurb: 'only' })).toBe('');
+  });
+});
+
+describe('BookUtils.formatFitWarningExport', () => {
+  it('tells which panels to check before printing, and nothing when all fit', () => {
+    expect(BookUtils.formatFitWarningExport([])).toBe('');
+    expect(BookUtils.formatFitWarningExport(['inside left']))
+      .toBe('Check the inside left panel before you print. Its text is very tight.');
+    expect(BookUtils.formatFitWarningExport(['inside left', 'back']))
+      .toBe('Check the inside left and back panels before you print. Their text is very tight.');
+  });
+});
+
+describe('BookUtils.getBlurbFit', () => {
+  // Two titles, the QR block, the logo: 765 - 700 = 65 px in 3 gaps.
+  const base = { availablePx: 765, piecesPx: [206, 206, 144, 144], index: 2, abovePx: 0, belowPx: 0 };
+  const gap = 65 / 3;
+
+  it('gives the text the even gap on either side of its block', () => {
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: gap, belowPx: gap })).toEqual({ overPx: 0, crosses: false });
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: gap + 1 }).crosses).toBe(true);
+    expect(BookUtils.getBlurbFit({ ...base, belowPx: gap + 1 }).overPx).toBeCloseTo(1);
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: -40, belowPx: -40 }).crosses).toBe(false);
+  });
+
+  it('allows the tolerance the panel sum allows', () => {
+    const tol = globalThis.CONFIG.FIT_WARNING_TOLERANCE_PX;
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: gap + tol - 0.01 }).crosses).toBe(false);
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: gap + tol + 0.01 }).crosses).toBe(true);
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: gap + 3 }, 5).crosses).toBe(false);
+  });
+
+  it('has no gap in a panel that is already too full', () => {
+    expect(BookUtils.getBlurbFit({ ...base, piecesPx: [300, 300, 144, 144], abovePx: 1 }).crosses).toBe(true);
+  });
+
+  it('counts an empty logo box as room, above never below', () => {
+    expect(BookUtils.getBlurbFit({ ...base, belowPx: 100, freeBelowPx: 144 }).crosses).toBe(false);
+    expect(BookUtils.getBlurbFit({ ...base, abovePx: 100, freeBelowPx: 144 }).crosses).toBe(true);
+  });
+
+  it('stops at the content edge past the first or last piece', () => {
+    expect(BookUtils.getBlurbFit({ availablePx: 765, piecesPx: [206, 144], index: 1, abovePx: 5, belowPx: 5 }).overPx).toBe(5);
+    expect(BookUtils.getBlurbFit({ availablePx: 765, piecesPx: [144, 144], index: 0, abovePx: 5, belowPx: 5 }).overPx).toBe(5);
+    // Alone, the block sits at the top with the rest of the panel below it.
+    const alone = { availablePx: 765, piecesPx: [144], index: 0 };
+    expect(BookUtils.getBlurbFit({ ...alone, abovePx: 0, belowPx: 100 }).crosses).toBe(false);
+    expect(BookUtils.getBlurbFit({ ...alone, abovePx: 5, belowPx: 5 }).crosses).toBe(true);
+  });
+});
+
+describe('BookUtils hidden-title messages', () => {
+  const list = n => Array.from({ length: 20 }, (_, i) => ({ isBlank: i >= n }));
+
+  it('countHiddenTitles counts filled titles past the limit', () => {
+    expect(BookUtils.countHiddenTitles(list(18), 13)).toBe(5);
+    expect(BookUtils.countHiddenTitles(list(13), 13)).toBe(0);
+    expect(BookUtils.countHiddenTitles(list(20), 20)).toBe(0);
+    const gappy = list(18);
+    gappy[15].isBlank = true;
+    expect(BookUtils.countHiddenTitles(gappy, 13)).toBe(4);
+    expect(BookUtils.countHiddenTitles(null, 13)).toBe(0);
+  });
+
+  it('formatHiddenTitlesNotice names the room, the hidden and where to see them', () => {
+    const f = o => BookUtils.formatHiddenTitlesNotice({ format: 'bifold', from: 'trifold', room: 13, ...o });
+    expect(f({ hidden: 5, seen: 5 }))
+      .toBe('The bifold has room for 13 titles. The other 5 are hidden, not deleted. Switch back to Tri-fold to see them.');
+    expect(f({ hidden: 1, seen: 1 }))
+      .toBe('The bifold has room for 13 titles. The other one is hidden, not deleted. Switch back to Tri-fold to see it.');
+    expect(f({ hidden: 7, seen: 5 })).toContain('The other 7 are hidden, not deleted. Switch back to Tri-fold to see 5 of them.');
+  });
+
+  it('formatNoEmptySlots says titles are hidden, or nothing when none are', () => {
+    const f = BookUtils.formatNoEmptySlots;
+    expect(f({ hidden: 0, seen: 0, other: 'trifold' })).toBe('');
+    expect(f({ hidden: 5, seen: 5, other: 'trifold' }))
+      .toBe('No empty title slots. 5 of your titles are hidden in this format. Switch to Tri-fold to see them, or remove a title first.');
+    expect(f({ hidden: 1, seen: 1, other: 'trifold' }))
+      .toBe('No empty title slots. 1 of your titles is hidden in this format. Switch to Tri-fold to see it, or remove a title first.');
+    expect(f({ hidden: 7, seen: 5, other: 'trifold' })).toContain('Switch to Tri-fold to see 5 of them,');
+    expect(f({ hidden: 2, seen: 0, other: null }))
+      .toBe('No empty title slots. 2 of your titles are hidden to make room for the QR code or logo. Remove a title first, or turn off the QR / branding toggles to see them.');
+  });
+});
+
+describe('BookUtils.pickLoadedTrifoldLogo', () => {
+  const LOGO = 'assets/img/libraries/test/logo.png';
+  const TRI = 'assets/img/libraries/test/logo-trifold.png';
+
+  it('takes the logo the state carries; null there means deleted', () => {
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: 'data:image/png;base64,x' }, LOGO, TRI)).toBe('data:image/png;base64,x');
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: null }, LOGO, TRI)).toBe(null);
+  });
+
+  it('gives a state from before the tri-fold the library logo only if it uses the library\'s bifold one', () => {
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO }, LOGO, TRI)).toBe(TRI);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: `/${LOGO}` }, LOGO, TRI)).toBe(TRI);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: 'data:image/png;base64,x' }, LOGO, TRI)).toBe(null);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: null }, LOGO, TRI)).toBe(null);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO }, LOGO, '')).toBe(null);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO }, '', '')).toBe(null);
+    expect(BookUtils.pickLoadedTrifoldLogo(undefined, LOGO, TRI)).toBe(null);
+  });
+});
+
+describe('BookUtils.isLibraryLogo', () => {
+  it('matches the path with or without a leading slash or a booklister.org origin', () => {
+    expect(BookUtils.isLibraryLogo('/a/logo.png', 'a/logo.png')).toBe(true);
+    expect(BookUtils.isLibraryLogo('https://sonoma.booklister.org/a/logo.png', 'a/logo.png')).toBe(true);
+    expect(BookUtils.isLibraryLogo('https://booklister.org.evil.com/a/logo.png', 'a/logo.png')).toBe(false);
+    expect(BookUtils.isLibraryLogo('a/other.png', 'a/logo.png')).toBe(false);
+    expect(BookUtils.isLibraryLogo(null, 'a/logo.png')).toBe(false);
+    expect(BookUtils.isLibraryLogo('a/logo.png', '')).toBe(false);
   });
 });
 
@@ -2708,11 +2830,9 @@ describe('BookUtils.formatFitWarningShort', () => {
   });
 
   it('puts the names first, comma separated, in the order given', () => {
-    expect(BookUtils.formatFitWarningShort(['inside left'])).toBe('Too full to print: inside left');
-    expect(BookUtils.formatFitWarningShort(['inside left', 'inside middle', 'inside right']))
-      .toBe('Too full to print: inside left, inside middle, inside right');
+    expect(BookUtils.formatFitWarningShort(['inside left'])).toBe('Text too tight: inside left');
     expect(BookUtils.formatFitWarningShort(['inside left', 'inside middle', 'inside right', 'flap', 'back']))
-      .toBe('Too full to print: inside left, inside middle, inside right, flap, back');
+      .toBe('Text too tight: inside left, inside middle, inside right, flap, back');
   });
 
   it('is shorter than the full sentence, so it fits where the sentence is cut', () => {

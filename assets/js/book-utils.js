@@ -1205,30 +1205,83 @@
     },
 
     /**
-     * The fit warning's sentence for the panels that do not fit, named
-     * as getPanelName gives them, in the order given; '' for none.
-     * "Too full to print cleanly: the inside left panel. Shorten a title
-     * or description there." Two or more read "the inside left and
-     * inside middle panels" / "the a, b and c panels" and end "in each".
-     * @param {string[]} names
-     * @returns {string}
+     * Whether the QR blurb's text runs into its neighbours on the back
+     * panel. The blurb's block keeps its height (SPEC.md section 5)
+     * however long the text, so a long blurb spills out of it, evenly
+     * above and below, and getPanelFit's sum cannot see it. The panel
+     * spreads its pieces evenly, so the space either side of the block is
+     * (available - pieces) / (pieces - 1); past the first or last piece
+     * the limit is the panel's content edge.
+     * @param {Object} opts
+     * @param {number} opts.availablePx - the panel's content height
+     * @param {number[]} opts.piecesPx - the heights of the pieces that
+     *   print, top to bottom, the QR block among them
+     * @param {number} opts.index - the QR block's place in piecesPx
+     * @param {number} opts.abovePx - how far the text passes the block's top
+     * @param {number} opts.belowPx - how far it passes the block's bottom
+     * @param {number} [opts.freeBelowPx] - more room below the gap (an
+     *   empty logo box, which prints nothing)
+     * @param {number} [tolerancePx] - CONFIG.FIT_WARNING_TOLERANCE_PX unless given
+     * @returns {{overPx: number, crosses: boolean}} overPx: how far the
+     *   text passes the nearer limit (negative is room left)
      */
-    formatFitWarning: function(names) {
+    getBlurbFit: function(opts, tolerancePx) {
+      const tol = (typeof tolerancePx === 'number' && isFinite(tolerancePx)) ? tolerancePx : CONFIG.FIT_WARNING_TOLERANCE_PX;
+      const n = opts.piecesPx.length;
+      const spare = Math.max(0, -this.getPanelFit(opts.availablePx, opts.piecesPx).overPx);
+      const gap = n > 1 ? spare / (n - 1) : 0;
+      const roomAbove = opts.index > 0 ? gap : 0;
+      // Alone in the panel, the block sits at the top.
+      const roomBelow = n === 1 ? spare : (opts.index < n - 1 ? gap + (opts.freeBelowPx || 0) : 0);
+      const over = Math.max(opts.abovePx - roomAbove, opts.belowPx - roomBelow);
+      return { overPx: over, crosses: over > tol };
+    },
+
+    /**
+     * The panels a message names: "the inside left panel", "the inside
+     * left and back panels", "the a, b and c panels"; '' for none.
+     * @param {string[]} names - as getPanelName gives them, in order
+     * @returns {{text: string, count: number}}
+     */
+    joinPanelNames: function(names) {
       const list = (Array.isArray(names) ? names : []).filter(function(n) {
         return typeof n === 'string' && n.trim();
       });
-      if (!list.length) return '';
-      if (list.length === 1) {
-        return 'Too full to print cleanly: the ' + list[0] + ' panel. Shorten a title or description there.';
-      }
-      const joined = list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
-      return 'Too full to print cleanly: the ' + joined + ' panels. Shorten a title or description in each.';
+      if (!list.length) return { text: '', count: 0 };
+      if (list.length === 1) return { text: 'the ' + list[0] + ' panel', count: 1 };
+      return {
+        text: 'the ' + list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] + ' panels',
+        count: list.length,
+      };
+    },
+
+    /**
+     * The fit warning's sentence for the panels that do not fit, named
+     * as getPanelName gives them, in the order given; '' for none.
+     * "The text is very tight in the inside left panel, and lines may
+     * touch when printed. Shorten a description or author line there
+     * until this message clears." Two or more end "in each until ...".
+     * `blurb` names the QR code text as something to shorten: 'only'
+     * where it alone is too long (getBlurbFit), 'also' where title text is too.
+     * @param {string[]} names
+     * @param {{blurb: (string|null)}} [options]
+     * @returns {string}
+     */
+    formatFitWarning: function(names, options) {
+      const panels = this.joinPanelNames(names);
+      if (!panels.count) return '';
+      const blurb = options && options.blurb;
+      const what = blurb === 'only' ? 'the QR code text'
+        : blurb === 'also' ? 'a description, an author line or the QR code text'
+          : 'a description or author line';
+      return 'The text is very tight in ' + panels.text + ', and lines may touch when printed. Shorten '
+        + what + (panels.count === 1 ? ' there' : ' in each') + ' until this message clears.';
     },
 
     /**
      * The fit warning's visible toolbar line, names first so a narrow
      * toolbar's ellipsis can only cut the end of the list, never the
-     * instruction before a name: "Too full to print: inside left, inside
+     * instruction before a name: "Text too tight: inside left, inside
      * middle, inside right"; '' for none. formatFitWarning's sentence
      * goes in the line's title and the screen-reader status.
      * @param {string[]} names
@@ -1239,7 +1292,111 @@
         return typeof n === 'string' && n.trim();
       });
       if (!list.length) return '';
-      return 'Too full to print: ' + list.join(', ');
+      return 'Text too tight: ' + list.join(', ');
+    },
+
+    /**
+     * What a finished export adds while the fit warning shows (the
+     * toolbar line may be scrolled out of view): "Check the inside left
+     * panel before you print. Its text is very tight."; '' for none.
+     * @param {string[]} names
+     * @returns {string}
+     */
+    formatFitWarningExport: function(names) {
+      const panels = this.joinPanelNames(names);
+      if (!panels.count) return '';
+      return 'Check ' + panels.text + ' before you print. '
+        + (panels.count === 1 ? 'Its' : 'Their') + ' text is very tight.';
+    },
+
+    /**
+     * How many filled titles sit past the first `shown` slots, where the
+     * format on screen does not show them.
+     * @param {Array} booklist
+     * @param {number} shown - the format's title limit (getMaxBooks)
+     * @returns {number}
+     */
+    countHiddenTitles: function(booklist, shown) {
+      return (Array.isArray(booklist) ? booklist : []).filter(function(b, i) {
+        return i >= shown && !!b && !b.isBlank;
+      }).length;
+    },
+
+    /**
+     * The notice after a switch to a format that hides titles: "The
+     * bifold has room for 13 titles. The other 5 are hidden, not deleted.
+     * Switch back to Tri-fold to see them."
+     * @param {Object} opts
+     * @param {string} opts.format - the format now shown (CONFIG.FORMATS key)
+     * @param {string} opts.from - the format switched from
+     * @param {number} opts.room - titles the shown format has room for
+     * @param {number} opts.hidden - filled titles it hides
+     * @param {number} opts.seen - how many of those `from` shows (fewer
+     *   where its QR block or logo hid some already)
+     * @returns {string}
+     */
+    formatHiddenTitlesNotice: function(opts) {
+      const label = CONFIG.FORMATS[opts.format].label.toLowerCase();
+      return 'The ' + label + ' has room for ' + opts.room + ' titles. '
+        + (opts.hidden === 1 ? 'The other one is' : 'The other ' + opts.hidden + ' are')
+        + ' hidden, not deleted. Switch back to ' + CONFIG.FORMATS[opts.from].label + ' to see '
+        + (opts.hidden === 1 ? 'it' : opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + '.';
+    },
+
+    /**
+     * The "no empty slots" message where filled titles are hidden, '' when
+     * none are. "No empty title slots. 5 of your titles are hidden in
+     * this format. Switch to Tri-fold to see them, or remove a title
+     * first." With no roomier format to switch to (`other` null), the QR
+     * block or logo is what hides them, and the message says that.
+     * @param {Object} opts
+     * @param {number} opts.hidden - filled titles the format hides
+     * @param {number} opts.seen - how many of those `other` would show
+     * @param {?string} opts.other - a CONFIG.FORMATS key, or null
+     * @returns {string}
+     */
+    formatNoEmptySlots: function(opts) {
+      if (!opts.hidden) return '';
+      const one = opts.hidden === 1;
+      const count = 'No empty title slots. ' + opts.hidden + ' of your titles ' + (one ? 'is' : 'are') + ' hidden ';
+      if (!opts.other || !opts.seen) {
+        return count + 'to make room for the QR code or logo. Remove a title first, or turn off the QR / branding toggles to see '
+          + (one ? 'it' : 'them') + '.';
+      }
+      return count + 'in this format. Switch to ' + CONFIG.FORMATS[opts.other].label + ' to see '
+        + (one ? 'it' : opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + ', or remove a title first.';
+    },
+
+    /**
+     * The tri-fold logo a loaded state gives the list. Normally the one
+     * it carries: null there means the user deleted it. A state from
+     * before the tri-fold has no `brandingTrifold` key at all; if its
+     * bifold logo is this library's own, the list was using the library's
+     * logos, so it gets the library's tri-fold one too.
+     * @param {?Object} images - the state's `images`
+     * @param {?string} libraryBifold - the library's logo path, '' or null for none
+     * @param {?string} libraryTrifold - its tri-fold logo path
+     * @returns {?string}
+     */
+    pickLoadedTrifoldLogo: function(images, libraryBifold, libraryTrifold) {
+      const im = images || {};
+      if (Object.prototype.hasOwnProperty.call(im, 'brandingTrifold')) return im.brandingTrifold || null;
+      return this.isLibraryLogo(im.branding, libraryBifold) ? (libraryTrifold || null) : null;
+    },
+
+    /**
+     * Whether a logo is the library's own default: the same path, with or
+     * without a leading slash or a booklister.org origin.
+     * @param {?string} src
+     * @param {?string} path - the library's configured path
+     * @returns {boolean}
+     */
+    isLibraryLogo: function(src, path) {
+      if (typeof src !== 'string' || !src || !path) return false;
+      const bare = function(p) {
+        return String(p).replace(/^https?:\/\/([a-z0-9-]+\.)*booklister\.org(?=\/)/i, '').replace(/^\//, '');
+      };
+      return bare(src) === bare(path);
     },
 
     /**

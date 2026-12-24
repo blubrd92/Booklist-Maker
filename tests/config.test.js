@@ -159,6 +159,10 @@ describe('CONFIG value constraints', () => {
     expect(globalThis.CONFIG.NOTIFICATION_DURATION_MS).toBeGreaterThan(0);
   });
 
+  it('NOTIFICATION_DURATION_LONG_MS outlasts the ordinary one', () => {
+    expect(globalThis.CONFIG.NOTIFICATION_DURATION_LONG_MS).toBeGreaterThan(globalThis.CONFIG.NOTIFICATION_DURATION_MS);
+  });
+
   it('FONT_TYPEAHEAD_RESET_MS is within a reasonable range', () => {
     expect(globalThis.CONFIG.FONT_TYPEAHEAD_RESET_MS).toBeGreaterThan(0);
     expect(globalThis.CONFIG.FONT_TYPEAHEAD_RESET_MS).toBeLessThan(5000);
@@ -521,6 +525,13 @@ describe('CONFIG.FORMATS', () => {
     expect(C().TRIFOLD_ENABLED).toBe(false);
     expect(C().DEFAULT_FORMAT).toBe('bifold');
     expect(Object.keys(FORMATS()).sort()).toEqual(['bifold', 'trifold']);
+  });
+
+  it('labels are the words the format switch shows', () => {
+    const html = readFileSync(resolve('index.html'), 'utf-8');
+    Object.entries(FORMATS()).forEach(([key, spec]) => {
+      expect(html).toMatch(new RegExp(`name="booklist-format" value="${key}"[^>]*/>\\s*<span>${spec.label}</span>`));
+    });
   });
 
   it('names the preview chip\'s tri-fold storage key beside the other preview keys', () => {

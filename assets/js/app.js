@@ -1847,7 +1847,7 @@ const BooklistApp = (function() {
           }
         }
       } else {
-        showNotification(`All ${MAX_BOOKS} title slots are full. Please delete one before adding another.`);
+        showNotification(noEmptySlotsMessage(`All ${MAX_BOOKS} title slots are full. Please delete one before adding another.`));
       }
     } else {
       const indexToRemove = getFormatBooks().findIndex(item => BookUtils.keyMatchesWork(item.key, book.key));
@@ -1964,6 +1964,21 @@ const BooklistApp = (function() {
    */
   function updateMaxBooks() {
     MAX_BOOKS = BookUtils.getMaxBooks(getFormat(), getBackElementCount());
+  }
+
+  /**
+   * What an add says when the format has no empty slot: `fallback`, or,
+   * where the tri-fold is available and filled titles are hidden, that
+   * they are and how to see them (BookUtils.formatNoEmptySlots).
+   */
+  function noEmptySlotsMessage(fallback) {
+    if (!_trifoldAvailable) return fallback;
+    const hidden = BookUtils.countHiddenTitles(myBooklist, MAX_BOOKS);
+    const other = getFormat() === 'trifold' ? null : 'trifold';
+    const seen = other
+      ? hidden - BookUtils.countHiddenTitles(myBooklist, BookUtils.getMaxBooks(other, getBackElementCount()))
+      : 0;
+    return BookUtils.formatNoEmptySlots({ hidden, seen, other }) || fallback;
   }
 
   /**
@@ -3340,6 +3355,9 @@ const BooklistApp = (function() {
         elements.previewArea.style.setProperty(`--${styleGroup}-text-align`, activeAlign.dataset.align || 'center');
       }
     });
+    // The QR blurb's box keeps its size whatever its text does, so no
+    // observer sees its type change.
+    scheduleFitCheck();
   }
   
   function applyBlockCoverStyle() {
@@ -7055,7 +7073,7 @@ const BooklistApp = (function() {
       return item.isBlank && index < MAX_BOOKS;
     });
     if (firstBlankIndex === -1) {
-      errorEl.textContent = 'No empty title slots left. Remove a title first, or turn off the QR/branding toggles to free up a slot.';
+      errorEl.textContent = noEmptySlotsMessage('No empty title slots left. Remove a title first, or turn off the QR/branding toggles to free up a slot.');
       errorEl.hidden = false;
       return;
     }
@@ -7164,7 +7182,7 @@ const BooklistApp = (function() {
       if (myBooklist[i].isBlank && i < MAX_BOOKS) blanks.push(i);
     }
     if (blanks.length === 0) {
-      setError('No empty title slots. Remove a title first or turn off the QR / branding toggles.');
+      setError(noEmptySlotsMessage('No empty title slots. Remove a title first or turn off the QR / branding toggles.'));
       return;
     }
 
@@ -8064,7 +8082,12 @@ const BooklistApp = (function() {
       return;
     }
     if (isExportingPdf) return; // a second press landed while the libraries loaded
+    // Measured now, before the export's own changes to the page, so the
+    // finishing message names the panels as they print.
+    if (_fitObserver) checkPanelFit();
+    const tightPanels = BookUtils.formatFitWarningExport(_fitWarningNames);
     isExportingPdf = true;
+    updateExportLocks();
     setLoading(elements.exportPdfButton, true, 'Generating...');
     
     // Get file name from list name input (primary), or fallback to 'booklist'
@@ -8160,10 +8183,11 @@ const BooklistApp = (function() {
 
       pdf.save(suggestedName);
       showNotification(
-        'PDF download started. Print at Default or Actual Size scaling for best quality.',
+        'PDF download started. Print at Default or Actual Size scaling for best quality.'
+          + (tightPanels ? ' ' + tightPanels : ''),
         'success',
         true,
-        5000
+        tightPanels ? CONFIG.NOTIFICATION_DURATION_LONG_MS : 5000
       );
 
       // Folio: excited about PDF. The 'satisfied' reaction overlays
@@ -8197,6 +8221,7 @@ const BooklistApp = (function() {
       });
     } finally {
       isExportingPdf = false;
+      updateExportLocks();
       elements.previewArea.classList.remove('print-mode');
       // The fit check skips print mode; catch up on anything it missed.
       scheduleFitCheck();
@@ -8206,6 +8231,20 @@ const BooklistApp = (function() {
     }
   }
   
+  /**
+   * While a PDF is being made, nothing may swap the whole page under it:
+   * the two pages are captured a second or more apart, so a format
+   * switch, undo, redo or Load in between gave a PDF of two different
+   * lists. The switch, both undo buttons and Load are disabled; undo(),
+   * redo() and the Load handler check isExportingPdf too. Typing is not
+   * locked. Called when an export starts and when it ends, failed or not.
+   */
+  function updateExportLocks() {
+    updateFormatControlLock();
+    updateUndoRedoButtons();
+    if (elements.loadListButton) elements.loadListButton.disabled = isExportingPdf;
+  }
+
   // ---------------------------------------------------------------------------
   // Save/Load System
   // ---------------------------------------------------------------------------
@@ -8520,7 +8559,8 @@ const BooklistApp = (function() {
   // Fit warning (docs/trifold/PLAN.md 4.3)
   // ---------------------------------------------------------------------------
   // A title panel whose contents are taller than its space (blocks with
-  // long text, the QR block, the logo) is outlined on the sheet
+  // long text, the QR block, the logo), or whose QR blurb runs out of its
+  // block into the title above or the logo below, is outlined on the sheet
   // (.is-overfull, editor only) and named in the toolbar (#fit-warning).
   // Non-blocking: nothing is stopped or changed. Both formats, but only
   // where the tri-fold is available, so booklister.org shows no change
@@ -8530,11 +8570,16 @@ const BooklistApp = (function() {
   let _fitCheckFrame = 0;
   let _fitCheckTimer = null;
   let _fitWarningMessage = '';
+  let _fitWarningNames = []; // the panels it names, for the export's message
 
   /** Watch every title panel, its pieces and their text fields for size changes. */
   function initFitWarning() {
     if (!_trifoldAvailable || typeof window.ResizeObserver === 'undefined') return;
     _fitObserver = new window.ResizeObserver(() => scheduleFitCheck());
+    // The QR blurb's box never changes size, so typing in it and a font
+    // arriving for it need their own triggers (applyStyles is the third).
+    elements.previewArea.addEventListener('input', scheduleFitCheck);
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', scheduleFitCheck);
     observePanelFit();
   }
 
@@ -8587,7 +8632,9 @@ const BooklistApp = (function() {
    * ResizeObserver sees only the final sizes. Sizes are converted to
    * sheet px through the panel's own computed height. Skipped in print
    * mode (the PDF export) and mid-drag; both schedule a check when they
-   * end.
+   * end. The scroll position is written back only if the zoom change
+   * moved it: writing it, even unchanged, stops a smooth scroll that is
+   * under way.
    */
   function checkPanelFit() {
     const preview = elements.previewArea;
@@ -8603,7 +8650,8 @@ const BooklistApp = (function() {
     } finally {
       if (preview.style.zoom !== savedZoom) {
         preview.style.zoom = savedZoom;
-        if (scroller) { scroller.scrollTop = scrollTop; scroller.scrollLeft = scrollLeft; }
+        if (scroller && Math.abs(scroller.scrollTop - scrollTop) > 1) scroller.scrollTop = scrollTop;
+        if (scroller && Math.abs(scroller.scrollLeft - scrollLeft) > 1) scroller.scrollLeft = scrollLeft;
       }
     }
   }
@@ -8626,34 +8674,52 @@ const BooklistApp = (function() {
 
     panels.forEach(p => p.panel.classList.add('fit-measuring'));
     panels.forEach(p => {
-      p.pieces = Array.from(p.panel.children).map(child => {
+      p.blurb = null;
+      p.pieces = [];
+      Array.from(p.panel.children).forEach(child => {
         const cs = window.getComputedStyle(child);
-        if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return 0;
-        return child.getBoundingClientRect().height * p.scale
-          + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+        if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return;
+        // Blank titles are left out of the PDF (exportPdf's own test).
+        if (child.dataset.isBlank === 'true') return;
+        if (child.id === 'qr-code-area') p.blurb = measureBlurb(child, p.scale, p.pieces.length);
+        p.pieces.push(child.getBoundingClientRect().height * p.scale
+          + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0));
       });
     });
     panels.forEach(p => p.panel.classList.remove('fit-measuring'));
 
     const over = new Set();
     const names = [];
+    const tenth = n => (Math.round(n * 10) / 10).toString();
+    let blurbCrosses = false;
+    let anyOverfull = false;
     panels.forEach(p => {
       const fit = BookUtils.getPanelFit(p.available, p.pieces);
-      if (fit.overfull) {
-        over.add(p.panel);
-        names.push(BookUtils.getPanelName(format, p.panel.id));
-        p.panel.dataset.fitOverPx = (Math.round(fit.overPx * 10) / 10).toString();
-      }
+      const blurb = p.blurb
+        ? BookUtils.getBlurbFit({ ...p.blurb, availablePx: p.available, piecesPx: p.pieces })
+        : { crosses: false };
+      if (fit.overfull) p.panel.dataset.fitOverPx = tenth(fit.overPx);
+      else delete p.panel.dataset.fitOverPx;
+      if (blurb.crosses) p.panel.dataset.fitBlurbPx = tenth(blurb.overPx);
+      else delete p.panel.dataset.fitBlurbPx;
+      if (!fit.overfull && !blurb.crosses) return;
+      over.add(p.panel);
+      names.push(BookUtils.getPanelName(format, p.panel.id));
+      anyOverfull = anyOverfull || fit.overfull;
+      blurbCrosses = blurbCrosses || blurb.crosses;
     });
     // Clear the other panels, the other format's included.
     ALL_TITLE_PANEL_IDS.forEach(id => {
       const panel = document.getElementById(id);
       if (!panel) return;
       panel.classList.toggle('is-overfull', over.has(panel));
-      if (!over.has(panel)) delete panel.dataset.fitOverPx;
+      if (!over.has(panel)) { delete panel.dataset.fitOverPx; delete panel.dataset.fitBlurbPx; }
     });
 
-    const message = BookUtils.formatFitWarning(names);
+    _fitWarningNames = names;
+    const message = BookUtils.formatFitWarning(names, {
+      blurb: !blurbCrosses ? null : anyOverfull ? 'also' : 'only',
+    });
     if (message === _fitWarningMessage) return;
     _fitWarningMessage = message;
     // The line shows the panel names first and holds only the hint's box
@@ -8668,6 +8734,30 @@ const BooklistApp = (function() {
     }
     // Spoken once per change of the panels named, not on every keystroke.
     if (elements.fitStatus) elements.fitStatus.textContent = message;
+  }
+
+  /**
+   * How far the QR blurb's text passes its block above and below, in
+   * sheet px (BookUtils.getBlurbFit's input); null with no blurb (the
+   * editor's hint never prints). An empty logo box prints nothing, so its
+   * height counts as room.
+   */
+  function measureBlurb(block, scale, index) {
+    const text = elements.qrCodeTextArea;
+    if (!text || text.classList.contains('is-empty')) return null;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const rect = range.getBoundingClientRect();
+    if (!rect.height) return null;
+    const box = block.getBoundingClientRect();
+    const logo = elements.brandingUploader;
+    const emptyLogoPx = logo && !logo.classList.contains('has-image') ? logo.getBoundingClientRect().height * scale : 0;
+    return {
+      index,
+      abovePx: (box.top - rect.top) * scale,
+      belowPx: (rect.bottom - box.bottom) * scale,
+      freeBelowPx: emptyLogoPx,
+    };
   }
 
   /**
@@ -8690,10 +8780,31 @@ const BooklistApp = (function() {
     });
   }
 
+  let _hiddenTitlesNotice = ''; // the last one shown, to take down when stale
+
+  /**
+   * Say so when the switch just hid titles, and take that notice down
+   * when the next switch shows them again. From the switch only: undo,
+   * Load and the draft restore go through applyState.
+   */
+  function noticeHiddenTitles(before, shownBefore) {
+    const hidden = BookUtils.countHiddenTitles(myBooklist, MAX_BOOKS);
+    const seen = hidden - BookUtils.countHiddenTitles(myBooklist, shownBefore);
+    if (seen > 0) {
+      _hiddenTitlesNotice = BookUtils.formatHiddenTitlesNotice({
+        format: getFormat(), from: before, room: MAX_BOOKS, hidden, seen,
+      });
+      showNotification(_hiddenTitlesNotice, 'info', true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
+    } else if (_hiddenTitlesNotice && elements.notificationArea?.textContent === _hiddenTitlesNotice) {
+      hideNotification();
+    }
+  }
+
   /** The switch: change format and re-render. */
   function setFormat(value) {
     if (_tourActive || !_trifoldAvailable) return;
     const before = getFormat();
+    const shownBefore = MAX_BOOKS;
     setFormatState(value);
     if (getFormat() === before) return;
     renderBooklist();
@@ -8704,12 +8815,17 @@ const BooklistApp = (function() {
     updateExtraCoversCount();
     syncResultButtonsToFormat();
     debouncedSave();
+    noticeHiddenTitles(before, shownBefore);
   }
 
-  /** Locked during the tour, which always runs in the bifold. */
-  function setFormatControlDisabled(disabled) {
+  /**
+   * Locked during the tour, which always runs in the bifold, and while a
+   * PDF is being made (updateExportLocks). Either can end while the other
+   * is still on, so both ends call this rather than enabling the switch.
+   */
+  function updateFormatControlLock() {
     if (!elements.formatRadios) return;
-    elements.formatRadios.forEach(radio => { radio.disabled = !!disabled; });
+    elements.formatRadios.forEach(radio => { radio.disabled = _tourActive || isExportingPdf; });
   }
 
   /** Mark the page's format and reveal the switch where the tri-fold is available. */
@@ -8779,12 +8895,10 @@ const BooklistApp = (function() {
     // Each format has its own logo (SPEC.md section 6), each flagged the
     // same way against its own library default.
     captureShownBranding();
-    const isLibraryDefault = (src, path) => !!(src && path
-      && src.replace(/^\//, '') === String(path).replace(/^\//, ''));
     const brandingSrc = _brandingLogos.bifold;
-    const brandingIsLibraryDefault = isLibraryDefault(brandingSrc, libraryBrandingPath('bifold'));
+    const brandingIsLibraryDefault = BookUtils.isLibraryLogo(brandingSrc, libraryBrandingPath('bifold'));
     const brandingTrifoldSrc = _brandingLogos.trifold;
-    const brandingTrifoldIsLibraryDefault = isLibraryDefault(brandingTrifoldSrc, libraryBrandingPath('trifold'));
+    const brandingTrifoldIsLibraryDefault = BookUtils.isLibraryLogo(brandingTrifoldSrc, libraryBrandingPath('trifold'));
 
     return {
       schema: 'booklist-v1',
@@ -9233,9 +9347,13 @@ const BooklistApp = (function() {
       frontCoverImg.dataset.isAutoGenerated = loaded.images?.frontCoverIsAutoGenerated ? 'true' : 'false';
     }
     // Both formats' logos; a file from before the tri-fold has one, the
-    // bifold's. The uploader shows the current format's.
+    // bifold's (and gets the library's tri-fold logo if that one is the
+    // library's: BookUtils.pickLoadedTrifoldLogo). The uploader shows the
+    // current format's.
     _brandingLogos.bifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.branding)) || null;
-    _brandingLogos.trifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.brandingTrifold)) || null;
+    _brandingLogos.trifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(
+      BookUtils.pickLoadedTrifoldLogo(loaded.images, libraryBrandingPath('bifold'), libraryBrandingPath('trifold'))
+    )) || null;
     _brandingShowsFallback = false;
     renderBrandingLogo();
 
@@ -10495,6 +10613,17 @@ const BooklistApp = (function() {
       }
       const file = e.target.files?.[0];
       if (!file) return;
+      // Not while a PDF is being made (updateExportLocks). The button is
+      // disabled then; this covers a file that was already on its way.
+      const blockedByExport = () => {
+        if (!isExportingPdf) return false;
+        showNotification('A PDF is being generated. Load the file again when it finishes.', 'info');
+        return true;
+      };
+      if (blockedByExport()) {
+        e.target.value = '';
+        return;
+      }
       // Snapshot the current state so a malformed file can be rolled
       // back instead of leaving a half-applied UI that the next
       // autosave would write over the intact draft.
@@ -10502,6 +10631,7 @@ const BooklistApp = (function() {
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
+        if (blockedByExport()) return;
         applyState(parsed);
         // Clear undo history only AFTER applyState succeeds.
         // clearUndoHistory() wipes the entire IndexedDB image store —
@@ -11270,9 +11400,11 @@ const BooklistApp = (function() {
     const btnRedo = document.getElementById('btn-redo');
     // During the tour, undo()/redo() are no-ops (guarded on _tourActive),
     // so show the buttons as disabled instead of clickable-but-dead.
-    // exitTourMode calls this again after clearing the flag.
-    if (btnUndo) btnUndo.disabled = _tourActive || _undoStack.length === 0;
-    if (btnRedo) btnRedo.disabled = _tourActive || _redoStack.length === 0;
+    // exitTourMode calls this again after clearing the flag. The same
+    // while a PDF is being made (updateExportLocks).
+    const locked = _tourActive || isExportingPdf;
+    if (btnUndo) btnUndo.disabled = locked || _undoStack.length === 0;
+    if (btnRedo) btnRedo.disabled = locked || _redoStack.length === 0;
   }
 
   /**
@@ -11375,7 +11507,12 @@ const BooklistApp = (function() {
     // merging while never matching a different control. Radio groups
     // share a `name`, so they intentionally still coalesce as one unit.
     const key = group + ':' + (element.name || element.id || '');
-    const capture = () => pushUndo(key);
+    const capture = () => {
+      // A press on the format switch while an export locks it changes
+      // nothing, so it must not cost a no-op undo step (and the redo stack).
+      if (isExportingPdf && element.disabled) return;
+      pushUndo(key);
+    };
 
     // Direct interactions with the input itself.
     element.addEventListener('mousedown', capture);
@@ -11527,7 +11664,7 @@ const BooklistApp = (function() {
   }
 
   function undo() {
-    if (_tourActive || _undoRedoBusy || _undoStack.length === 0) return;
+    if (_tourActive || isExportingPdf || _undoRedoBusy || _undoStack.length === 0) return;
     if (collageRegenPending()) {
       // Finish the pending render so this undo reverts a change the user can
       // actually see, then run the real undo. Guarded so overlapping presses
@@ -11543,7 +11680,7 @@ const BooklistApp = (function() {
   }
 
   function _undoNow() {
-    if (_undoStack.length === 0 || _tourActive) return;
+    if (_undoStack.length === 0 || _tourActive || isExportingPdf) return;
 
     // Compute current state once so we can skip no-op entries and
     // avoid calling serializeState multiple times.
@@ -11577,7 +11714,7 @@ const BooklistApp = (function() {
   }
 
   function redo() {
-    if (_tourActive || _undoRedoBusy || _redoStack.length === 0) return;
+    if (_tourActive || isExportingPdf || _undoRedoBusy || _redoStack.length === 0) return;
     if (collageRegenPending()) {
       // Mirror undo(): let the pending collage render settle so this redo
       // reapplies a visible change, guarded against overlapping presses.
@@ -11592,7 +11729,7 @@ const BooklistApp = (function() {
   }
 
   function _redoNow() {
-    if (_redoStack.length === 0 || _tourActive) return;
+    if (_redoStack.length === 0 || _tourActive || isExportingPdf) return;
 
     // Same de-dup dance as undo() — skip any top-of-stack redo
     // entries that already match current, so redo doesn't flash.
@@ -11712,7 +11849,7 @@ const BooklistApp = (function() {
     // in exitTourMode.
     _descriptionWrap = BookUtils.readDescriptionWrap(null);
     setFormatState(CONFIG.DEFAULT_FORMAT);
-    setFormatControlDisabled(true);
+    updateFormatControlLock();
     initializeBooklist();
 
     // Reset UI controls to defaults
@@ -11829,7 +11966,7 @@ const BooklistApp = (function() {
     _deleteImageIDB(TOUR_BACKUP_IDB_KEY);
     _tourActive = false;
     _isRestoring = false;
-    setFormatControlDisabled(false);
+    updateFormatControlLock();
 
     // Re-sync draft with restored state
     saveDraftLocal();

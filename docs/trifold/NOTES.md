@@ -404,6 +404,29 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - lib.mjs: `uploadDataUrl(page, input, dataUrl)`, `inkByRegion(page, png,
   regions)` (share of dark pixels per region) and `pdfMediaBoxes(bytes)`.
 
+## CP-B.1
+
+- `updateExportLocks()` (start and end of `exportPdf`) disables the format
+  switch, Undo, Redo and Load; `undo`, `redo`, `_undoNow`, `_redoNow` and
+  the Load handler check `isExportingPdf` too. Anything new that replaces
+  the whole state needs the same check. Never enable the format radios
+  directly: call `updateFormatControlLock()`, which knows about the tour
+  and the export.
+- The fit check: the QR blurb's box never changes size, so no observer
+  sees its text change. Three extra triggers cover it: `input` on the
+  preview, `document.fonts` `loadingdone`, and the end of `applyStyles`.
+  `data-fit-blurb-px` (blurb past its limit) sits beside
+  `data-fit-over-px`; a panel can carry either or both.
+  `getBlurbFit` works from heights and the even gap rather than from the
+  page, because on screen blank titles still take room the PDF gives back.
+- `CONFIG.FORMATS.*.label` ('Bifold', 'Tri-fold') is the format's name in
+  messages; a test ties it to the switch.
+- `#description-wrap-row` must stay the Description box's last child: the
+  6 px above it is its own margin, so the hidden row leaves the box main's
+  height (`.control-row:nth-last-child(2)` in styles.css).
+- run-chunks.mjs runs a checkpoint's fix scripts (`CP-B.1.mjs`) after that
+  checkpoint's last stage.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
@@ -426,8 +449,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   names the inside left (4.4 px over), inside middle and inside right
   (1.5 px each); (b) shows nothing although its flap gap is 5.3 px,
   because the warning fires on "does not fit", not on "under 10 px".
-  The toolbar line is names first ("Too full to print: inside left,
-  ..."), the full sentence on hover; the toolbar layout is as before 4.3
+  The toolbar line is names first ("Text too tight: inside left,
+  ..." since CP-B.1), the full sentence on hover; the toolbar layout is as before 4.3
   (a growing wrapper had moved the switch 14 px and the hint 28 px at
   1600; removed). Below a 900 px window the line wraps into the hint's
   two lines, so every name shows down to 769 (A19).
@@ -474,3 +497,11 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   by Ellen Forney" flips wrongly.
 - Escape does not cancel a drag; deleting a title by keyboard drops focus; a
   search result keeps its checkmark after its add is undone.
+- (found in CP-B.1, worth fixing first) **A title typed by hand into a blank
+  slot is missing from the PDF** unless something re-renders the list before
+  the export (an add, a drag, a reload): `exportPdf` hides blocks whose
+  `data-is-blank` is "true", and only `createListItem` writes that attribute,
+  so typing leaves it stale. Reproduced: type a title into slot 1, press
+  Generate PDF, and the block is `display: none` in the capture. The fix is
+  one line in the title field's `oninput`. The fit check uses the same
+  attribute, so it follows whatever the PDF does.

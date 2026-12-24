@@ -32,6 +32,15 @@
   transition: background 150ms ease, transform 150ms ease;
 }
 
+/* " · tri-fold" on the chip, only where the header has room for it. The
+   chip already sits over some header buttons on narrow windows (Generate
+   PDF at 390px, Reset at 1024px); the longer label covered more of them.
+   The panel's switch shows the same thing at every width. */
+.preview-helper-chip-trifold { white-space: nowrap; }
+@media (max-width: 1279px) {
+  .preview-helper-chip-trifold { display: none; }
+}
+
 .preview-helper-chip:hover {
   background: rgba(252, 176, 64, 1);
   transform: translateX(-50%) translateY(-1px);

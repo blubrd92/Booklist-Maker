@@ -15,7 +15,7 @@
  *   - in every case the panels marked are exactly those 4.2's own
  *     measurement (measureTitleBlocks + panelFit) finds short, and by the
  *     same amount (within 0.5 px); the toolbar line names them, names
- *     first ("Too full to print: inside left, ..."), in title order, and
+ *     first ("Text too tight: inside left, ..."), in title order, and
  *     the whole sentence goes to its title and the screen-reader status
  *   - the sheet does not move: #print-page-1's top is the same before
  *     the warning, while it shows and after it clears, typing at desktop
@@ -76,13 +76,15 @@ const ORDER = {
 /** The sentence BookUtils.formatFitWarning builds (SPEC wording pinned here). */
 function sentence(names) {
   if (!names.length) return '';
-  if (names.length === 1) return `Too full to print cleanly: the ${names[0]} panel. Shorten a title or description there.`;
-  return `Too full to print cleanly: the ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} panels. Shorten a title or description in each.`;
+  const [where, each] = names.length === 1
+    ? [`the ${names[0]} panel`, 'there']
+    : [`the ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} panels`, 'in each'];
+  return `The text is very tight in ${where}, and lines may touch when printed. Shorten a description or author line ${each} until this message clears.`;
 }
 
 /** The visible line BookUtils.formatFitWarningShort builds: names first. */
 function line(names) {
-  return names.length ? `Too full to print: ${names.join(', ')}` : '';
+  return names.length ? `Text too tight: ${names.join(', ')}` : '';
 }
 
 /**

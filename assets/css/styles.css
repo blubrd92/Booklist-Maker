@@ -1398,10 +1398,15 @@ input[type="color"]:hover {
   background: var(--primary-color);
   color: #fff;
 }
-.collage-cover-count-option input[type="radio"]:focus-visible + span,
-.format-option input[type="radio"]:focus-visible + span {
+.collage-cover-count-option input[type="radio"]:focus-visible + span {
   outline: 2px solid var(--primary-color);
   outline-offset: 1px;
+}
+/* Inside the segment, which is the selected (blue) one: arrow keys select
+   as they move. Outside, the group's overflow: hidden clips the ring. */
+.format-option input[type="radio"]:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
 }
 .btn-icon {
   width: 32px;
@@ -2030,6 +2035,9 @@ body.is-dragging-title * {
 
 .title-field { font-family: var(--title-font); color: var(--title-color); font-size: var(--title-font-size); font-weight: var(--title-font-weight); font-style: var(--title-font-style); margin-bottom: 0; }
 .author-field { font-family: var(--author-font); color: var(--author-color); font-size: var(--author-font-size); font-weight: var(--author-font-weight); font-style: var(--author-font-style); margin-top: 2px; margin-bottom: 0; }
+/* Browsers break long words in an editable field; on phones the fields are
+   not editable (createListItemDetails), and one would run off the column. */
+.title-field, .author-field { overflow-wrap: break-word; }
 .description-field {
   font-family: var(--desc-font); color: var(--desc-color); font-size: var(--desc-font-size); font-weight: var(--desc-font-weight); font-style: var(--desc-font-style);
   margin-top: 2px; flex: 1;
@@ -3064,6 +3072,11 @@ body.has-custom-qr #generate-qr-button:disabled {
 [data-style-group="qr"] .control-row:last-child {
   margin-bottom: 0;
 }
+/* #description-wrap-row is the Description box's last child, hidden where
+   the tri-fold is unavailable. The row above it still ends the box then,
+   so the space between the two belongs to the wrap row, not that one. */
+[data-style-group="desc"] > .control-row:nth-last-child(2) { margin-bottom: 0; }
+#description-wrap-row { margin-top: 6px; }
 
 [data-style-group="title"] .font-select,
 [data-style-group="author"] .font-select,

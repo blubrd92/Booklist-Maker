@@ -59,6 +59,7 @@
     // COVER_THUMB_*, FRONT_COVER_*, BRANDING_*, COLLAGE_*), which stay
     // until the code reading them moves to this table.
     //
+    // - label: what the format switch calls the format, for messages.
     // - pages: the two printed pages, left to right, each panel with its
     //   element id (no '#'), width, role: 'titles' (title blocks
     //   only), 'back' (titles, then the QR block and the logo), 'front'
@@ -92,6 +93,7 @@
     //   box by default (each format remembers its own setting).
     FORMATS: {
       bifold: {
+        label: 'Bifold',
         pages: [
           { id: 'print-page-1', panels: [
             { id: 'back-cover-panel', widthPx: 528, role: 'back', name: 'back cover' },
@@ -124,6 +126,7 @@
         wrapDescriptionDefault: false,
       },
       trifold: {
+        label: 'Tri-fold',
         // The flap and the inside right are the two faces of one panel,
         // 1/16 in narrower so it tucks in and the brochure closes flat.
         pages: [
@@ -189,6 +192,9 @@
     // Timing
     NOTIFICATION_DURATION_MS: 3000,
     NOTIFICATION_DURATION_SUCCESS_MS: 1500,
+    // Messages of three or four sentences: titles hidden by a format
+    // switch, and an export with very tight panels.
+    NOTIFICATION_DURATION_LONG_MS: 9000,
     // Max notifications held while the tool is hidden (auth modal /
     // awaiting library config) before the oldest are dropped.
     MAX_DEFERRED_NOTIFICATIONS: 10,
