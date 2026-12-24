@@ -22,7 +22,8 @@ is what lets one session run a whole stage.
 
 ## Commands
 
-- `/trifold`: continue from the ledger until the next checkpoint.
+- `/trifold`: continue from the ledger until checkpoint E, publishing the
+  review pages for C and D on the way (O17).
 - `/trifold status`: summarize the ledger (done, next, waiting) in a few
   lines and stop.
 - `/trifold <chunk>` (for example `/trifold 2.3`): run that one chunk only.
@@ -49,9 +50,9 @@ is what lets one session run a whole stage.
    that). Stop and tell the owner: the baseline is theirs to regenerate
    (`tools/trifold-check/README.md`).
 3. Read the ledger in `docs/trifold/PLAN.md`. The next chunk is the first
-   row that is not `done`. If that row is a checkpoint that is not
-   `approved`, stop: say what it waits on and link its review page if one
-   exists.
+   row that is not `done`, passing over checkpoints C and D once they are
+   `waiting` (O17: they publish and the build carries on). Only checkpoint E
+   stops the run: say what it waits on and link its review page.
 
 ## Each chunk
 
@@ -77,7 +78,7 @@ is what lets one session run a whole stage.
    instructions give for commits. No model names in the message. Push to
    **`trifold`** (retry network errors up to 4 times with backoff). Find a
    past chunk's commit later with `git log --grep "Tri-fold <id>:"`.
-5. Go to the next row. Stop at a checkpoint row.
+5. Go to the next row. At a checkpoint row, follow "Checkpoints" below.
 
 ## Checkpoints
 
@@ -105,8 +106,8 @@ Five, from owner decision O14. A, B and D follow the last chunk of stages 2,
    files, and the checklist) instead, and approving it merges nothing new.
 3. Set the checkpoint's ledger row to `waiting`, with the page's link in its
    note, commit and push to `trifold`. Tell the owner in two or three lines,
-   with the link, and stop. The session watches the page, so their comment
-   wakes it.
+   with the link. For C and D, carry on with the next stage (O17), and turn
+   any comment that arrives later into change rows. For E, stop.
 
 ## On approval
 

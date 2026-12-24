@@ -2,8 +2,9 @@
 
 Run with `/trifold` (see `.claude/skills/trifold/SKILL.md`). The runner reads
 the ledger, hands the next chunk to the implementer, verifier and reviewer
-agents (`.claude/agents/`), commits it to the `trifold` branch, and continues
-until a checkpoint. `main` (booklister.org) receives the work once, when the
+agents (`.claude/agents/`), commits it to the `trifold` branch, and continues.
+Checkpoints C and D publish a review page without stopping the build; E stops
+it (O17). `main` (booklister.org) receives the work once, when the
 owner approves the last checkpoint, E (decision O16, replacing O15).
 
 **Sources of truth**: `SPEC.md` (what to build), `DECISIONS.md` (who decided
@@ -36,6 +37,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 4.4 | Wrapped text in the PDF | done | No app change: html2canvas already draws wrapped blocks. 4.4.mjs proves it per line (ink edges, offsets vs the live bifold export, below/beside-box medians, ink mass), with planted faults; limits read from the bifold each run. One fix round. A20. |
 | CP-B | **Checkpoint B**: the new title blocks | approved 2026-12-24 | Owner: "keep working till things are done" (O17: checkpoints C and D publish and carry on; E still waits). Review page: https://claude.ai/artifact/XD4LbNBjYv2ve1KgQ9yZJg |
 | CP-B.1 | Fixes from the December review | todo | See "CP-B.1" under Checkpoint B. |
+| CP-B.2 | Close the test gaps the review found | todo | See "CP-B.2" under Checkpoint B. |
 | 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
 | 6.1 | Collage canvas per format | todo | |
@@ -341,6 +343,35 @@ unless noted.
   `?trifold=1` against heights measured on main. Earlier chunk scripts that
   pin old strings are updated, not loosened.
 
+### CP-B.2 Close the test gaps the review found
+70 faults were planted one at a time; 15 that a user or the owner would notice
+passed every check. The app is right in each case; the checks are missing. No
+app code changes here.
+- **Do** (new checks, each proven by planting its fault once and reverting):
+  1. A full bifold (13, 14, 15) refuses another title from search-add and
+     Quick Add's Single tab, and puts nothing in a hidden slot.
+  2. The tri-fold takes titles 16 to 20 from a spreadsheet paste and from
+     search-add, and refuses the next one.
+  3. On a branded instance, a logo the user uploaded survives the library
+     config arriving, in both formats.
+  4. The preview chip's Tri-fold switch on a routed `*.pages.dev` host: on, off,
+     kept across a library switch, `?trifold=` dropped from the address, and
+     hidden once `TRIFOLD_ENABLED` is true.
+  5. The wrap choice alone is autosaved; hidden titles keep their stars on a
+     bifold load with 12 shown titles starred; the extra covers grid is
+     rebuilt on a switch; a logo still uploading during a switch lands in the
+     format it started in; a `javascript:` tri-fold logo is dropped.
+  6. `check:bifold -- --only=<name>` exits 1 when it captured nothing.
+  7. Correct the false statements the review listed: CLAUDE.md on where title
+     limits come from (`CONFIG.FORMATS`), on `SLOTS_PER_INSIDE_PANEL`, app.js's
+     length and the test files; SPEC.md section 3's "about 15 px" (true at 285
+     characters with one-line author lines, 0 px at 293 with call numbers, see
+     A18); NOTES.md 1.1 (what reads `FORMATS`, `isTrifoldAvailable`'s fourth
+     field) and its page count for a stylesheet edit (8 with 404.html);
+     lib.mjs's header, which names an export that does not exist.
+- **Accept**: `chunks/CP-B.2.mjs`, plus unit tests where a check needs no
+  browser.
+
 ## Stage 5: first real print
 
 ### 5.1 Print kit
@@ -362,6 +393,9 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
   a format switch. The two canvases differ in shape and an auto-generated
   cover keeps art for titles the new format hides. Decide and log it (rebuild
   an auto-generated cover; never touch an uploaded one).
+- **Also**: the bifold's upload hint is written in app.js in three places as
+  well as in index.html (search "4800" and "upload"), and the Looks scratch
+  canvas is sized in `openLooksModal`, not in `renderLookCoverCanvas`.
 - **Read**: `createCollageCanvas`, `renderLookCoverCanvas` (scratch canvas),
   `generateCoverCollage`, the front cover uploader, `compressImage` callers.
 - **Do**: spec section 7 canvas and upload sizes.
@@ -374,6 +408,11 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
   stars from *visible* titles (worse than A6 says). The restore cap must be
   the shown format's own limit. Accept also needs: star 18, undo something
   else, still 18; the same after reload and Load.
+- **Also**: four places accept only 12, 16 or 20 and turn 15 and 18 into 12:
+  `BookUtils.getRequiredCovers`, `getCollageCoverCount`,
+  `setCollageCoverCount` and `applyState`. A tri-fold list opened where the
+  tri-fold is unavailable must save its count back unchanged, as `ui.format`
+  does.
 - **Read**: `getCollageCoverCount`, `setCollageCoverCount`,
   `renderExtraCoversGrid`, the BookUtils counting functions and their tests.
 - **Do**: 15 (default) and 18; no extras grid in tri-fold; auto-starring and
@@ -396,7 +435,10 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
   four layouts are unavailable in tri-fold with a short explanation (the way
   Stretch is disabled with a hint for Masonry).
 - **Accept**: new unit tests at 1913 x 4800 for both rules (every title whole
-  at least once; repeats never touch) at every bar position and Cover Size;
+  at least once; repeats never touch) at every bar position and Cover Size up
+  to 100. At 105 and 110 the whole-title rule bends on purpose (measured here:
+  up to 10 of 18 titles not whole), so use the existing test's floor there:
+  every title at least 80% visible;
   `chunks/6.4.mjs` draws both and checks the image size; bifold covers
   unchanged.
 
