@@ -23,10 +23,16 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 
 ## 1.1
 
-- `CONFIG.FORMATS.bifold|trifold` and `CONFIG.DEFAULT_FORMAT` exist; nothing
-  in app.js reads them yet, and the old constants (`TOTAL_SLOTS` 15,
-  `MAX_BOOKS_*`, `COVER_THUMB_*`, `COLLAGE_*_IN`...) are untouched. Panel ids
-  in the table have no `#`. `maxBooks[n]` is the limit with n back elements.
+- `CONFIG.FORMATS.bifold|trifold` drives the pages, title placement and
+  limits, title blocks and back panel, almost always through `BookUtils`
+  (`getPageLayout`, `getTitlePanels`, `getMaxBooks`, `getTitleBlockLayout`,
+  `getBackPanelLayout`...). Not read by the app yet: `collageCanvas`,
+  `coverCounts`, `defaultCoverCount`, `extraCoversGrid`, `frontCoverBox` and
+  `frontCoverUploadHint`, which wait for stage 6, and
+  `titleLastPaddingBottomPx`, which styles.css holds. The old constants
+  (`TOTAL_SLOTS` 15, `MAX_BOOKS_*`, `COVER_THUMB_*`, `COLLAGE_*_IN`...) are
+  still there for the code and tests that use them. Panel ids in the table
+  have no `#`. `maxBooks[n]` is the limit with n back elements.
 - Size a collage canvas from `collageCanvas.widthPx`, not inches x DPI (1912.5
   trap; decision A1).
 - tests/config.test.js checks the bifold entry against literal px values in
@@ -35,8 +41,10 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   `#qr-code-canvas`, `.custom-uploader`, `#front-cover-uploader`) and the
   upload hints in index.html. Moving one into a CSS variable fails that
   test: repoint it, don't drop it.
-- `BookUtils.isTrifoldAvailable({ enabled, hostname, search })` takes
-  `CONFIG.TRIFOLD_ENABLED` and `window.location.hostname` / `.search`.
+- `BookUtils.isTrifoldAvailable({ enabled, hostname, search, remembered })`
+  takes `CONFIG.TRIFOLD_ENABLED`, `window.location.hostname` / `.search` and,
+  on `*.pages.dev` only, the preview chip's stored choice (localStorage
+  `CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY`, `'1'` / `'0'` / null).
 
 ## 1.2
 
@@ -51,8 +59,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   restores. `BookUtils.resolveFormat(value, available)` -> `{saved, shown}`.
 - Acceptance helpers added to lib.mjs: `saveBooklist(page)` (parsed Save
   download) and `loadBooklist(page, state)` (through the Load input).
-- Any styles.css edit restamps all 7 pages, privacy.html and terms.html
-  included (only their `?v=` token changes; no policy text).
+- Any styles.css edit restamps 8 pages, privacy.html, terms.html and
+  404.html included (only their `?v=` token changes; no policy text).
 
 ## 1.3
 
@@ -426,6 +434,17 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   height (`.control-row:nth-last-child(2)` in styles.css).
 - run-chunks.mjs runs a checkpoint's fix scripts (`CP-B.1.mjs`) after that
   checkpoint's last stage.
+
+## CP-B.2
+
+- chunks/CP-B.2.mjs covers the faults the December review planted that no
+  check caught. Its `previewContext()` serves this checkout as a
+  `*.pages.dev` host through `context.route` (Firestore's library list
+  stubbed), the way to test anything gated on that hostname; it serves
+  config.js with the flag set to `launched`. Move it to lib.mjs if a second script
+  needs it.
+- For 6.2: the script's extra covers check expects 4 covers in the tri-fold's
+  grid; when the tri-fold loses its grid (P5), change it.
 
 ## For Checkpoint B
 

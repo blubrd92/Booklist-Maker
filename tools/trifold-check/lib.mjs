@@ -6,7 +6,7 @@
  * check.mjs (the bifold regression check) is the first consumer; a chunk's
  * own acceptance script can import the same helpers:
  *
- *   import { openApp, buildFixture, capturePages } from './lib.mjs';
+ *   import { openApp, buildFixture, captureScreen, capturePdf } from './lib.mjs';
  *
  * Like tools/og-image, nothing here is a project dependency. Chromium and
  * Playwright come from the machine: `playwright-core` if installed,

@@ -7,7 +7,7 @@ as it went in, and this proves it.
 
 ```bash
 npm run check:bifold                       # compare against baseline/; exits 1 on any difference
-npm run check:bifold -- --only=pdf         # just the captures whose name contains "pdf"
+npm run check:bifold -- --only=pdf         # just the captures whose name contains "pdf"; exits 1 if none does
 npm run check:bifold -- --update           # rewrite baseline/ (see "Regenerating" first)
 ```
 
@@ -31,6 +31,12 @@ A difference writes the new image and a diff (changed pixels in red) to
 `out/`, which is gitignored. Each run deletes the previous run's images in
 `out/` but not its folders, so `out/print-kit/` survives. Output is one line
 per capture, so an agent can read the verdict without spending tokens on logs.
+
+`--only` can mislead in one case: a `print` capture on its own
+(`--only=allbooks15-print`) reports about 10,560 px of the front cover
+differing by up to 24 levels on an unchanged app, because the full run takes
+the `screen` captures first. Before believing a `print` difference, run the
+whole list (`--only=allbooks15`).
 
 It was checked both ways when it was built: two consecutive runs were 19/19
 identical, and a planted 3 px change to the print-mode padding failed exactly

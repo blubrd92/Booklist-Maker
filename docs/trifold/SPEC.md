@@ -86,9 +86,14 @@ its cover box.
   - Bifold with wrapping off must render exactly as today
     (`check:bifold`).
 - **Measured fit** (4 per panel, wrapping on, mixed cover shapes): about
-  65 px between blocks at typical description lengths; about 15 px when
-  every description is at the Magic button's ~293-character ceiling.
-  Nothing runs off the page.
+  65 px between blocks at typical description lengths. With every
+  description long it is tight, and the author line decides how tight (least
+  gap per panel, `chunks/4.2.mjs`): about 15 px or more at 285 characters
+  with one-line author lines (`By Name`), and 0 px in the inside panels at
+  the Magic button's ~293-character ceiling with the lines the app writes
+  (`By Name - CALL`, two lines), where the inside left is 4.4 px short of
+  room. Those panels show the fit warning. DECISIONS.md A18 has every case;
+  the owner settles it at Checkpoint C.
 
 ## 4. How many titles, and where
 

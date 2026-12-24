@@ -3,8 +3,10 @@
  * Run every tri-fold chunk acceptance script (`npm run check:trifold`).
  *
  * Each finished chunk in docs/trifold/PLAN.md leaves a script at
- * chunks/<id>.mjs that checks what it built. Running all of them after every
- * chunk means later work can't quietly break earlier work.
+ * chunks/<id>.mjs that checks what it built (2.3.mjs, or CP-B.2.mjs for a
+ * checkpoint's change row, which runs after that checkpoint's stage). Running all
+ * of them after every chunk means later work can't quietly break earlier
+ * work.
  *
  *   node tools/trifold-check/run-chunks.mjs            all chunks, in order
  *   node tools/trifold-check/run-chunks.mjs --only=2.3 one chunk
