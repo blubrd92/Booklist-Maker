@@ -35,7 +35,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 4.3 | Fit warning | done | Too-full panels get a red outline (never in the PDF) and a names-first toolbar line ("Too full to print: inside left, ..."); full sentence in title and a screen-reader status; wraps in the hint's box below ~900 px so the sheet never moves; only where the tri-fold is available. Extra owner-approved fix round after 3 checks. A19. |
 | 4.4 | Wrapped text in the PDF | done | No app change: html2canvas already draws wrapped blocks. 4.4.mjs proves it per line (ink edges, offsets vs the live bifold export, below/beside-box medians, ink mass), with planted faults; limits read from the bifold each run. One fix round. A20. |
 | CP-B | **Checkpoint B**: the new title blocks | approved 2026-12-24 | Owner: "keep working till things are done" (O17: checkpoints C and D publish and carry on; E still waits). Review page: https://claude.ai/artifact/XD4LbNBjYv2ve1KgQ9yZJg |
-| 5.1 | Print kit | todo | |
+| 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
 | 6.1 | Collage canvas per format | todo | |
 | 6.2 | Tri-fold cover counts | todo | |

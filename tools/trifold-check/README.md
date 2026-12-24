@@ -28,12 +28,28 @@ and compares them pixel for pixel:
 27 px descender buffer matters).
 
 A difference writes the new image and a diff (changed pixels in red) to
-`out/`, which is gitignored. Output is one line per capture, so an agent can
-read the verdict without spending tokens on logs.
+`out/`, which is gitignored. Each run deletes the previous run's images in
+`out/` but not its folders, so `out/print-kit/` survives. Output is one line
+per capture, so an agent can read the verdict without spending tokens on logs.
 
 It was checked both ways when it was built: two consecutive runs were 19/19
 identical, and a planted 3 px change to the print-mode padding failed exactly
 the four inside-page print and PDF captures and nothing else.
+
+## print-kit.mjs
+
+The Checkpoint C print kit (chunk 5.1): three PDFs made with the real
+Generate PDF button, a one-page checklist, each list's `.booklist` and PNG
+previews, written to `out/print-kit/` (gitignored).
+
+```bash
+node tools/trifold-check/print-kit.mjs              # out/print-kit/
+node tools/trifold-check/print-kit.mjs --out=<dir>  # somewhere else
+```
+
+The tri-fold front cover in the kit is a stand-in until stage 6
+(docs/trifold/DECISIONS.md A22). `chunks/5.1.mjs` builds its own copy and
+checks it.
 
 ## lib.mjs
 

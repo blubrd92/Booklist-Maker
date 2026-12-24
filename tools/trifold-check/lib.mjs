@@ -363,6 +363,45 @@ export async function uploadGenerated(page, inputSelector, { width, height, labe
 }
 
 /**
+ * Upload an image the test drew itself (a data URL) through a file input,
+ * as a user picking a file would. Added for the print kit (chunk 5.1).
+ */
+export async function uploadDataUrl(page, inputSelector, dataUrl, name = 'upload.png') {
+  await page.evaluate(async ({ inputSelector, dataUrl, name }) => {
+    const blob = await (await window.fetch(dataUrl)).blob();
+    const dt = new window.DataTransfer();
+    dt.items.add(new window.File([blob], name, { type: blob.type || 'image/png' }));
+    const input = document.querySelector(inputSelector);
+    input.files = dt.files;
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  }, { inputSelector, dataUrl, name });
+}
+
+/**
+ * How much of each region of an image is ink: for every `{ name, x, y, w,
+ * h }` (in the image's own px), the share of its pixels whose average
+ * channel is under `threshold` (0 to 1). Added for the print kit (5.1),
+ * to prove no panel of an exported page came out blank.
+ */
+export async function inkByRegion(page, png, regions, { threshold = 235 } = {}) {
+  return page.evaluate(async ({ b64, regions, threshold }) => {
+    const img = new Image();
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = 'data:image/png;base64,' + b64; });
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const out = {};
+    for (const r of regions) {
+      const w = Math.max(1, Math.round(r.w)), h = Math.max(1, Math.round(r.h));
+      const d = x.getImageData(Math.round(r.x), Math.round(r.y), w, h).data;
+      let ink = 0;
+      for (let i = 0; i < d.length; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) / 3 < threshold) ink++;
+      out[r.name] = ink / (w * h);
+    }
+    return { width: img.width, height: img.height, ink: out };
+  }, { b64: png.toString('base64'), regions, threshold });
+}
+
+/**
  * Set a form field that may sit in a sidebar tab that isn't open (Playwright
  * won't type into hidden fields), firing the input event a keystroke would.
  */
@@ -1235,6 +1274,15 @@ export async function measurePreviewFit(page, { skip = [] } = {}) {
 /** Number of pages in a PDF file's bytes (page objects, not the /Pages tree). */
 export function countPdfPages(pdfBytes) {
   return (pdfBytes.toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
+}
+
+/**
+ * Every /MediaBox in a PDF as [width, height] in points (72 per inch), in
+ * file order. Letter landscape is [792, 612]. Added for the print kit (5.1).
+ */
+export function pdfMediaBoxes(pdfBytes) {
+  const re = /\/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/g;
+  return Array.from(pdfBytes.toString('latin1').matchAll(re), m => [Number(m[3]) - Number(m[1]), Number(m[4]) - Number(m[2])]);
 }
 
 /* ------------------------------------------------------------------------ */

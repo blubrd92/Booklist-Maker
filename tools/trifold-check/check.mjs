@@ -19,14 +19,15 @@
  *   node tools/trifold-check/check.mjs --only=pdf   run captures whose name contains "pdf"
  *
  * Differences are written to out/ (gitignored): the new image and a diff
- * with every changed pixel in red. Output is one line per capture so an
+ * with every changed pixel in red. Each run clears the previous run's
+ * images there and leaves out/'s folders (the print kit) alone. Output is one line per capture so an
  * agent can read the result cheaply.
  *
  * Baselines are tied to the machine that drew them (Chromium version and
  * the fonts it can reach). See README.md before regenerating.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import {
   REPO_ROOT, TOOL_DIR, COLLAGE_VARIANTS, buildFixture, capturePdf, capturePrintMode,
@@ -119,7 +120,13 @@ async function run() {
     if (manifest.chromium !== chromiumVersion) {
       console.log(`warning: baseline drawn on Chromium ${manifest.chromium}, this is ${chromiumVersion}. Differences may be the browser, not the code. See README.md.`);
     }
-    rmSync(OUT_DIR, { recursive: true, force: true });
+    // Clear only the last run's comparison images (top-level PNGs). The
+    // folders beside them (out/print-kit/, chunk scripts' output) are left.
+    if (existsSync(OUT_DIR)) {
+      for (const e of readdirSync(OUT_DIR, { withFileTypes: true })) {
+        if (e.isFile() && e.name.endsWith('.png')) rmSync(join(OUT_DIR, e.name), { force: true });
+      }
+    }
     const { context, page } = await openApp(browser, origin);
     let failed = 0;
     for (const [name, png] of Object.entries(captures)) {
