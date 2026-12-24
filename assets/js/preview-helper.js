@@ -24,6 +24,15 @@
 // panel remembers every ?library= this browser has opened a preview with
 // (localStorage, this browser only) and offers them again. That is how a
 // gated library like San Rafael stays one click away.
+//
+// The panel also carries a Tri-fold on/off switch while the tri-fold is
+// unlaunched (CONFIG.TRIFOLD_ENABLED false). It is remembered in
+// localStorage (CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY, this browser only),
+// which app.js reads on *.pages.dev and hands to
+// BookUtils.isTrifoldAvailable; this file asks the same function what
+// the page is showing, so the switch can never disagree with the app.
+// Because the choice lives in storage rather than the address, it
+// survives library switches and links without ?trifold=1.
 
 (function() {
   'use strict';
@@ -72,6 +81,77 @@
     } catch { /* storage blocked; the panel just won't remember */ }
   }
 
+  // Tri-fold switch. Null when the page has no BookUtils/CONFIG (only
+  // index.html loads this file today, after both) or once the format has
+  // launched, in which cases the switch is not shown.
+  function readTrifold() {
+    try {
+      return localStorage.getItem(CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+  function trifoldOn() {
+    if (typeof BookUtils === 'undefined' || typeof CONFIG === 'undefined') return null;
+    if (CONFIG.TRIFOLD_ENABLED === true || !CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY) return null;
+    return BookUtils.isTrifoldAvailable({
+      enabled: false,
+      hostname: window.location.hostname,
+      search: window.location.search,
+      remembered: readTrifold(),
+    });
+  }
+  // Why the switch reads the way it does, for its second line.
+  function trifoldReason(on) {
+    const param = new URLSearchParams(window.location.search).get('trifold');
+    if (param === '1' || param === '0') return 'set by ?trifold=' + param + ' in the address, this load only';
+    if (readTrifold() === null && on) return 'on by default on the trifold branch preview';
+    return on ? 'the format switch shows in the toolbar' : 'shows the format switch in the toolbar';
+  }
+  function setTrifold(on) {
+    const url = new URL(window.location.href);
+    // The stored choice governs from now on, so drop any ?trifold= that
+    // would override it. If storage is blocked, carry it in the address.
+    url.searchParams.delete('trifold');
+    try {
+      localStorage.setItem(CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY, on ? '1' : '0');
+    } catch {
+      url.searchParams.set('trifold', on ? '1' : '0');
+    }
+    const next = url.toString();
+    if (next === window.location.href) {
+      window.location.reload();
+    } else {
+      window.location.assign(next);
+    }
+  }
+
+  function buildTrifoldToggle(on) {
+    const row = document.createElement('label');
+    row.className = 'preview-helper-toggle';
+
+    const text = document.createElement('span');
+    text.className = 'preview-helper-toggle-text';
+    const main = document.createElement('span');
+    main.className = 'preview-helper-option-main';
+    main.textContent = 'Tri-fold';
+    const sub = document.createElement('span');
+    sub.className = 'preview-helper-option-sub';
+    sub.textContent = trifoldReason(on);
+    text.appendChild(main);
+    text.appendChild(sub);
+    row.appendChild(text);
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.className = 'preview-helper-switch';
+    input.setAttribute('role', 'switch');
+    input.checked = on;
+    input.addEventListener('change', function() { setTrifold(input.checked); });
+    row.appendChild(input);
+    return row;
+  }
+
   function getCurrentLibrary() {
     return new URLSearchParams(window.location.search).get('library') || null;
   }
@@ -88,7 +168,7 @@
 
   function updateChipLabel() {
     const current = getCurrentLibrary();
-    chip.textContent = '\u{1F4CD} PREVIEW · ' + (current || 'public');
+    chip.textContent = '\u{1F4CD} PREVIEW · ' + (current || 'public') + (trifoldOn() ? ' · tri-fold' : '');
   }
 
   function buildPanel() {
@@ -110,6 +190,9 @@
     help.className = 'preview-helper-help';
     help.textContent = 'Switch which mode this preview renders as.';
     panel.appendChild(help);
+
+    const on = trifoldOn();
+    if (on !== null) panel.appendChild(buildTrifoldToggle(on));
 
     const list = document.createElement('div');
     list.className = 'preview-helper-options';

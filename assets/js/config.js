@@ -41,9 +41,13 @@
 
     // Tri-fold format (docs/trifold/). Off on booklister.org until the
     // owner launches it; BookUtils.isTrifoldAvailable also accepts
-    // ?trifold=1 on localhost and *.pages.dev previews. Do not turn this
-    // on as part of building the format.
+    // ?trifold=1 on localhost and *.pages.dev previews, plus the preview
+    // chip's toggle on *.pages.dev. Do not turn this on as part of
+    // building the format.
     TRIFOLD_ENABLED: false,
+    // localStorage key for the preview chip's Tri-fold toggle ('1' / '0').
+    // Read and written on *.pages.dev only (app.js, preview-helper.js).
+    PREVIEW_TRIFOLD_STORAGE_KEY: 'booklister.previewTrifold',
     // The format a list has when nothing says otherwise (ui.format).
     DEFAULT_FORMAT: 'bifold',
 

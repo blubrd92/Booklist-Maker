@@ -2122,6 +2122,41 @@ describe('BookUtils.isTrifoldAvailable', () => {
     expect(avail({ ...base, search: 'trifold=1' })).toBe(true);
   });
 
+  it('on *.pages.dev, the remembered toggle decides when the address says nothing', () => {
+    const base = { enabled: false, hostname: 'abc123.booklist-maker.pages.dev', search: '' };
+    expect(avail(base)).toBe(false);
+    expect(avail({ ...base, remembered: '1' })).toBe(true);
+    expect(avail({ ...base, remembered: '0' })).toBe(false);
+    expect(avail({ ...base, remembered: 'yes' })).toBe(false);
+    expect(avail({ ...base, search: '?library=sonoma', remembered: '1' })).toBe(true);
+  });
+
+  it('on *.pages.dev, ?trifold=1 and ?trifold=0 beat the remembered toggle', () => {
+    const base = { enabled: false, hostname: 'abc123.booklist-maker.pages.dev' };
+    expect(avail({ ...base, search: '?trifold=1', remembered: '0' })).toBe(true);
+    expect(avail({ ...base, search: '?trifold=0', remembered: '1' })).toBe(false);
+    expect(avail({ ...base, search: '?trifold=0' })).toBe(false);
+  });
+
+  it('defaults on for the trifold branch alias unless the toggle is off', () => {
+    const base = { enabled: false, hostname: 'trifold.booklist-maker.pages.dev', search: '' };
+    expect(avail(base)).toBe(true);
+    expect(avail({ ...base, remembered: null })).toBe(true);
+    expect(avail({ ...base, hostname: 'TRIFOLD.booklist-maker.pages.dev' })).toBe(true);
+    expect(avail({ ...base, remembered: '0' })).toBe(false);
+    expect(avail({ ...base, search: '?trifold=0' })).toBe(false);
+    for (const hostname of ['main.booklist-maker.pages.dev', 'trifold-2.booklist-maker.pages.dev', 'x.trifold.pages.dev']) {
+      expect(avail({ ...base, hostname })).toBe(false);
+    }
+  });
+
+  it('ignores the remembered toggle on localhost and production hosts', () => {
+    for (const hostname of ['localhost', '127.0.0.1', 'booklister.org', 'sonoma.booklister.org', 'trifold.booklister.org']) {
+      expect(avail({ enabled: false, hostname, search: '', remembered: '1' })).toBe(false);
+    }
+    expect(avail({ enabled: false, hostname: 'localhost', search: '?trifold=1', remembered: '0' })).toBe(true);
+  });
+
   it('does not treat lookalike hosts as previews', () => {
     expect(avail({ enabled: false, hostname: 'pages.dev', search: '?trifold=1' })).toBe(false);
     expect(avail({ enabled: false, hostname: 'evilpages.dev', search: '?trifold=1' })).toBe(false);

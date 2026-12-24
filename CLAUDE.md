@@ -61,6 +61,13 @@ branch, which is merged into `main` only when the owner approves the final
 checkpoint (launch).
 On `main` it stays behind `CONFIG.TRIFOLD_ENABLED` (off on booklister.org
 until the owner launches it).
+To try it before then (`BookUtils.isTrifoldAvailable`): on localhost and
+127.0.0.1, add `?trifold=1` (only that; `check:bifold` and the chunk scripts
+rely on it). On a `*.pages.dev` preview, use the Tri-fold switch in the
+preview chip's panel, which is remembered in this browser and survives
+library switches; `?trifold=1` / `?trifold=0` override it for one load, and
+the `trifold` branch's own alias (`trifold.<project>.pages.dev`) starts on
+when nothing is remembered. Production hosts ignore all of it.
 Everything about it lives in `docs/trifold/`: `SPEC.md` (what, all owner
 decisions), `PLAN.md` (chunks and the progress ledger), `DECISIONS.md`,
 `NOTES.md`, and `mockup.html`. `_config.yml` excludes `docs/` from the GitHub
@@ -143,7 +150,15 @@ assets/
                                 fallback list: one went stale when San
                                 Rafael became gated. While the sign-in modal
                                 is up it sits above it (z-index 2600 vs the
-                                modal's 2500) so it stays clickable.
+                                modal's 2500) so it stays clickable. While
+                                the tri-fold is unlaunched its panel also has
+                                a Tri-fold on/off switch, remembered in
+                                localStorage
+                                `booklister.previewTrifold` ('1' / '0',
+                                `CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY`); a flip
+                                saves and reloads, the chip label adds
+                                "· tri-fold" when on, and library switches
+                                keep it. See the Tri-fold section.
     analytics.js                IIFE. Injects the Cloudflare Web Analytics
                                 beacon (cookieless page-view counting).
                                 Self-gates to `booklister.org` /
