@@ -134,7 +134,7 @@ assets/
   js/
     config.js                   CONFIG constants (loaded first as global)
     book-utils.js               BookUtils shared pure functions (loaded second)
-    app.js                      Core application logic (IIFE, ~8900 lines)
+    app.js                      Core application logic (IIFE, ~12,800 lines)
     folio.js                    Animated cat mascot companion
     tour.js                     Guided tour system
     preview-helper.js           IIFE. Cloudflare Pages preview-only mode-picker
@@ -392,6 +392,9 @@ tests/
   create-blank-book.test.js     Unit tests for the createBlankBook factory
   asset-version.test.js         The ?v= stamper, plus the safety net: fails when
                                 any committed token no longer matches its file
+  sri.test.js                   The CDN integrity stamper's tag rewriting
+  extension-sort.test.js        The extension popup's sort comparators
+  trifold-check.test.js         check:bifold's --only guard (no browser)
 eslint.config.js                Four blocks: ES2022 sourceType "script" for the
                                 IIFE files, ES2022 sourceType "module" for the
                                 Firebase/admin module files, sourceType "script"
@@ -456,8 +459,8 @@ Do NOT merge the two layers. Don't import from `assets/js/app.js` in a module fi
 
 ### Key Configuration (config.js)
 All constants live in the `CONFIG` object:
-- **Layout**: `TOTAL_SLOTS` (15, the bifold's slots), `LIST_SLOTS` (20, the slots every list holds underneath), `SLOTS_PER_INSIDE_PANEL` (5), cover dimensions
-- **Dynamic max books**: `MAX_BOOKS_FULL` (15), `MAX_BOOKS_ONE_ELEMENT` (14), `MAX_BOOKS_BOTH_ELEMENTS` (13)
+- **Layout**: `TOTAL_SLOTS` (15, the bifold's slots), `LIST_SLOTS` (20, the slots every list holds underneath), cover dimensions. `SLOTS_PER_INSIDE_PANEL` (5) is no longer read by app code, only by a test that ties it to the bifold's `FORMATS` entry: titles per panel come from `CONFIG.FORMATS[format].titlesPerPanel` (bifold 5, tri-fold 4)
+- **Title limits**: `CONFIG.FORMATS[format].maxBooks`, indexed by how many of the QR block and logo are shown (bifold 15 / 14 / 13, tri-fold 20 / 19 / 18), read through `BookUtils.getMaxBooks`. The older `MAX_BOOKS_FULL` (15) is only app.js's value before the first layout pass; `MAX_BOOKS_ONE_ELEMENT` (14) and `MAX_BOOKS_BOTH_ELEMENTS` (13) are read only by tests, which tie them to the bifold's entry
 - **Collage**: `MIN_COVERS_FOR_COLLAGE` (12), `MAX_COVERS_FOR_COLLAGE` (20), grid config
 - **PDF export**: 600 DPI, 6.25x canvas scale (600/96), 11"x8.5" output
 - **QR code**: `QR_SIZE_PX` (900) — renders at 600 DPI equivalent, CSS constrains display to 144px
@@ -517,7 +520,7 @@ Pure functions that eliminate duplicated logic. All are tested:
 ### State Management
 - `myBooklist` array: all book objects, always `CONFIG.LIST_SLOTS` (20) slots; the bifold renders and counts only its first 15 (`getFormatBooks()`, of which 13-15 show depending on UI toggles) and keeps titles 16-20 hidden, never dropped
 - `extraCollageCovers` array: additional covers for extended mode (up to 8)
-- `MAX_BOOKS`: dynamically adjusted based on QR code and branding toggles
+- `MAX_BOOKS`: the current title limit, set by `updateMaxBooks()` from the format's `CONFIG.FORMATS` entry and the QR code and branding toggles
 - **IndexedDB autosave**: debounced via `saveDraftLocal()`, restored by `restoreDraftLocalIfPresent()`. The `'draft'` key holds the serialized state as JSON with every data-URL image replaced by a `'__draftimg:<session>-<n>'` key (`_packDraft`), and each image lives once under that key, so an autosave writes a few KB instead of the whole list (a 12-cover list went from ~17.5 MB per save to ~7 KB). `_writeDraft` checks, in the same transaction that writes the draft, that every image it points at exists and writes any that don't, so a Load (which wipes the store), a second tab or the cleanup can never leave a committed draft pointing at nothing. `_unpackDraft` resolves keys on restore and still reads the older all-inline drafts. `_cleanImageStore()` (startup, and 10s after a save) deletes image entries the stored draft no longer points at, reading the draft inside its own transaction. **A rollback to a version before this would show ref strings instead of images for a draft saved by this one**; the list text survives. **Undo images are memory only** (`_getImageRef`): undo history never survives a reload, so the IndexedDB copy it used to write was never read. `_scheduleUndoImagePrune()` drops images no undo/redo snapshot (or the pending text-field snapshot) refers to. A lightweight `'has-draft'` flag in localStorage enables sync checks. Autosave is suppressed by guard flags during undo/redo restore (`_isRestoring`), the tour (`_tourActive`), reset (`_resetting`), and the startup window between `init()` and the async draft restore completing (`_initialRestorePending` — without it, the blank init render's debounced save could land before the IndexedDB draft read on a slow start and overwrite the saved draft).
 - **Load-file safety**: the `.booklist` Load handler snapshots the current state, applies the file, and only THEN calls `clearUndoHistory()` (which wipes the whole IndexedDB image store, draft included). A file that throws mid-`applyState` is rolled back to the snapshot. Loading is also blocked mid-tour, since the store wipe would destroy the `'tour-backup'` key.
 - **File export/import**: `.booklist` JSON files via `serializeState()` / `applyState()`
@@ -891,13 +894,17 @@ All 7 pages share ONE social share image, `assets/img/og-image.jpg` (1200x630), 
 
 Tests use **Vitest** with **jsdom** environment. The test setup (`tests/setup.js`) loads `config.js` and `book-utils.js` into the global scope via indirect `eval` to match the browser's global loading pattern.
 
-Three test files cover the pure / DOM-light surfaces of the codebase:
+Seven test files cover the pure / DOM-light surfaces of the codebase:
 
 - `tests/book-utils.test.js` — every function in `BookUtils` (cover validation, starred-book filtering, cover counting, URL builders, `flipAuthorName`, `toTitleCase`, `parseQuickAddTsv`, etc.)
 - `tests/config.test.js` — invariants on the `CONFIG` object (constants exist, layout math adds up, font list is well-formed, etc.)
 - `tests/create-blank-book.test.js` — the `createBlankBook` factory's shape and defaults
+- `tests/asset-version.test.js` — the `?v=` and CSP-hash stamper, and that every committed token still matches its file
+- `tests/sri.test.js` — `applySri`, the CDN integrity stamper's tag rewriting
+- `tests/extension-sort.test.js` — the extension popup's sort comparators
+- `tests/trifold-check.test.js` — `check:bifold -- --only=<name>` fails when no capture has that name
 
-Roughly ~215 test cases total across the three files. Exact counts drift as utilities are added; check `npm run test` output rather than relying on a number cached here.
+Roughly 640 test cases total across the seven files. Exact counts drift as utilities are added; check `npm run test` output rather than relying on a number cached here.
 
 `app.js` is not tested directly due to its heavy DOM dependency and IIFE encapsulation. The strategy is to push as much logic as possible out of `app.js` and into `book-utils.js` (or `config.js` for constants) where it can be tested in isolation.
 
@@ -912,7 +919,7 @@ This project uses IIFEs with globals — there are no ES6 imports to signal cros
 - **Before adding a utility function**, check `book-utils.js` — it may already exist. `BookUtils` has functions for cover validation, starred book filtering, cover counting, URL building, and collage readiness checks.
 - **Before adding or using a constant**, check `config.js` — it may already be in `CONFIG`. Layout dimensions, cover limits, timing values, API URLs, placeholder URLs, and font lists all live there.
 - **Before adding inline logic in `app.js`**, consider whether it belongs in `book-utils.js` as a shared, testable function instead.
-- **Before writing a new function**, search `app.js` for existing functions that do the same thing. At ~8900 lines, it's easy to miss what's already there.
+- **Before writing a new function**, search `app.js` for existing functions that do the same thing. At ~12,800 lines, it's easy to miss what's already there.
 
 ### Never Hardcode These Values
 
@@ -923,7 +930,7 @@ The following values have constants in `CONFIG` — always use the constant, nev
 | `12` (min covers for collage) | `CONFIG.MIN_COVERS_FOR_COLLAGE` | The collage-count comparisons in the layout functions now use the constant. Don't reintroduce raw `12`s for this meaning. (Raw `16`s remain by design — there's no constant for the middle count — and grid-math literals like "4 per row" are not cover counts.) |
 | `20` (max covers for collage) | `CONFIG.MAX_COVERS_FOR_COLLAGE` | Same issue — use the constant. |
 | `15` (total book slots) | `CONFIG.TOTAL_SLOTS` | |
-| `5` (slots per inside panel) | `CONFIG.SLOTS_PER_INSIDE_PANEL` | |
+| `5` (titles per inside panel) | `CONFIG.FORMATS[format].titlesPerPanel`, or `BookUtils.getTitlePanels(format)` | The tri-fold's is 4. |
 | `'placehold.co'` string checks | Check if `BookUtils.hasValidCover()` or a similar function covers your case | Placeholder detection is scattered — prefer using BookUtils. |
 | `'https://openlibrary.org/...'` | `CONFIG.OPEN_LIBRARY_SEARCH_URL` / `CONFIG.OPEN_LIBRARY_COVERS_URL` | |
 | Transparent 1x1 GIF data URL | `CONFIG.TRANSPARENT_GIF` | |

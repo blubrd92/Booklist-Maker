@@ -3,8 +3,10 @@
  * Run every tri-fold chunk acceptance script (`npm run check:trifold`).
  *
  * Each finished chunk in docs/trifold/PLAN.md leaves a script at
- * chunks/<id>.mjs that checks what it built. Running all of them after every
- * chunk means later work can't quietly break earlier work.
+ * chunks/<id>.mjs that checks what it built (2.3.mjs, or CP-B.2.mjs for a
+ * checkpoint's change row; those run after the numbered ones). Running all
+ * of them after every chunk means later work can't quietly break earlier
+ * work.
  *
  *   node tools/trifold-check/run-chunks.mjs            all chunks, in order
  *   node tools/trifold-check/run-chunks.mjs --only=2.3 one chunk
@@ -22,14 +24,9 @@ import { TOOL_DIR } from './lib.mjs';
 const CHUNK_DIR = join(TOOL_DIR, 'chunks');
 const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 
-const byId = (a, b) => {
-  const pa = a.replace(/\.mjs$/, '').split('.').map(Number);
-  const pb = b.replace(/\.mjs$/, '').split('.').map(Number);
-  return (pa[0] - pb[0]) || ((pa[1] || 0) - (pb[1] || 0));
-};
-
 const scripts = existsSync(CHUNK_DIR)
-  ? readdirSync(CHUNK_DIR).filter(f => /^\d+\.\d+\.mjs$/.test(f)).sort(byId)
+  ? readdirSync(CHUNK_DIR).filter(f => /^(\d+|CP-[A-E])\.\d+\.mjs$/.test(f))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   : [];
 const selected = scripts.filter(f => !ONLY || f === `${ONLY}.mjs`);
 

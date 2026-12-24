@@ -17,6 +17,7 @@
  *   node tools/trifold-check/check.mjs              compare; exit 1 on any difference
  *   node tools/trifold-check/check.mjs --update     rewrite baseline/ (only on purpose!)
  *   node tools/trifold-check/check.mjs --only=pdf   run captures whose name contains "pdf"
+ *                                                   (exit 1 when no name does)
  *
  * Differences are written to out/ (gitignored): the new image and a diff
  * with every changed pixel in red. Each run clears the previous run's
@@ -49,8 +50,19 @@ const FIXTURES = [
 ];
 
 const wanted = name => !ONLY || name.includes(ONLY);
+/** Every capture a fixture makes, by name. */
+const captureNames = fx => ['screen', 'print', 'pdf'].flatMap(k => [`${fx.name}-${k}-p1`, `${fx.name}-${k}-p2`])
+  .concat(fx.covers ? COLLAGE_VARIANTS.map(v => `${fx.name}-cover-${v.name}`) : []);
+/** A pair of page images is taken together, so wanting either page takes both. */
+const wantedPages = (fx, kind) => wanted(`${fx.name}-${kind}-p1`) || wanted(`${fx.name}-${kind}-p2`);
 
 async function run() {
+  // A mistyped --only must not read as "0/0 identical, all good".
+  const names = FIXTURES.flatMap(captureNames);
+  if (!names.some(wanted)) {
+    console.log(`bifold check: FAILED, no capture's name contains "${ONLY}". Names: ${names.join(', ')}`);
+    return 1;
+  }
   const { server, origin } = await serveRepo();
   const browser = await launchBrowser();
   const chromiumVersion = browser.version();
@@ -59,25 +71,23 @@ async function run() {
 
   try {
     for (const fx of FIXTURES) {
-      const names = ['screen', 'print', 'pdf'].flatMap(k => [`${fx.name}-${k}-p1`, `${fx.name}-${k}-p2`])
-        .concat(fx.covers ? COLLAGE_VARIANTS.map(v => `${fx.name}-cover-${v.name}`) : []);
-      if (!names.some(wanted)) continue;
+      if (!captureNames(fx).some(wanted)) continue;
 
       const { context, page, errors } = await openApp(browser, origin);
       await buildFixture(page, fx);
       await createCover(page, COLLAGE_VARIANTS[0]);
 
-      if (wanted(`${fx.name}-screen`)) {
+      if (wantedPages(fx, 'screen')) {
         const s = await captureScreen(page);
         captures[`${fx.name}-screen-p1`] = s['print-page-1'];
         captures[`${fx.name}-screen-p2`] = s['print-page-2'];
       }
-      if (wanted(`${fx.name}-print`)) {
+      if (wantedPages(fx, 'print')) {
         const s = await capturePrintMode(page);
         captures[`${fx.name}-print-p1`] = s['print-page-1'];
         captures[`${fx.name}-print-p2`] = s['print-page-2'];
       }
-      if (wanted(`${fx.name}-pdf`)) {
+      if (wantedPages(fx, 'pdf')) {
         const { pages, pdfBytes } = await capturePdf(page);
         if (pdfBytes.subarray(0, 5).toString() !== '%PDF-' || pdfBytes.length < 100000) {
           throw new Error(`${fx.name}: the exported PDF looks wrong (${pdfBytes.length} bytes)`);
@@ -144,7 +154,7 @@ async function run() {
     await context.close();
     const total = Object.keys(captures).length;
     if (pageErrors.length) console.log('page errors (these fail the check too):\n  ' + pageErrors.join('\n  '));
-    const ok = !failed && !pageErrors.length;
+    const ok = total > 0 && !failed && !pageErrors.length;
     console.log(ok ? `bifold check: ${total}/${total} identical` : `bifold check: FAILED, ${total - failed}/${total} identical${pageErrors.length ? `, ${pageErrors.length} page error(s)` : ''}`);
     return ok ? 0 : 1;
   } finally {
