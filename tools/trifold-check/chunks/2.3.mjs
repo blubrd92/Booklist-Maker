@@ -320,10 +320,22 @@ try {
     }
     {
       const b = await readOrder(page, BIFOLD_ORDER);
-      const mid = await dragTitle(page, blockSel('inside-left-panel', 3), corner);
+      // Straight out to the empty margin beside the sheet, then to the
+      // corner, so the pointer crosses no other title. On the direct line it
+      // brushed title 2's controls for about 40 ms: when Sortable's 50 ms
+      // poll fell inside that, title 3 rightly moved up the page (as its
+      // number showed) before it reached the corner, one run in five.
+      const margin = await page.evaluate(sel => {
+        const h = document.querySelector(`${sel} .drag-handle`).getBoundingClientRect();
+        const sheet = document.getElementById('print-page-2').getBoundingClientRect();
+        return { x: sheet.left / 2, y: h.top + h.height / 2 };
+      }, blockSel('inside-left-panel', 3));
+      const mid = await dragTitle(page, blockSel('inside-left-panel', 3), corner, { via: [margin] });
       const after = await readOrder(page, BIFOLD_ORDER);
       check(!['flap-panel', 'inside-middle-panel'].includes(mid.ghost?.panel),
         'bifold: a title held at the window\'s corner never moves into a hidden panel', JSON.stringify(mid.ghost));
+      check(mid.ghost?.panel === 'inside-left-panel' && mid.ghost?.number === 3,
+        'bifold: its placeholder stays where the title was, showing 3', JSON.stringify(mid.ghost));
       check(same(after.titles, b.titles), 'bifold: dropped at the corner, the order is unchanged', JSON.stringify(after.titles));
       check(same(BIFOLD_ORDER.map(id => after.panels[id].length), [5, 5, 3]), 'bifold: and the panels still hold 5 / 5 / 3',
         JSON.stringify(BIFOLD_ORDER.map(id => after.panels[id].length)));

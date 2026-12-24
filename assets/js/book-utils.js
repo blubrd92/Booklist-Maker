@@ -1407,7 +1407,10 @@
      * none are. "No empty title slots. 5 of your titles are hidden in
      * this format. Switch to Tri-fold to see them, or remove a title
      * first." With no roomier format to switch to (`other` null), the QR
-     * block or logo is what hides them, and the message says that.
+     * block or logo is what hides them, and the message says that. Where
+     * `other` would hide them all too (titles 19 and 20 beside the QR
+     * block and logo), it takes both steps, and the message says both:
+     * the bifold never shows them, whatever its toggles.
      * @param {Object} opts
      * @param {number} opts.hidden - filled titles the format hides
      * @param {number} opts.seen - how many of those `other` would show
@@ -1418,12 +1421,13 @@
       if (!opts.hidden) return '';
       const one = opts.hidden === 1;
       const count = 'No empty title slots. ' + opts.hidden + ' of your titles ' + (one ? 'is' : 'are') + ' hidden ';
-      if (!opts.other || !opts.seen) {
+      if (!opts.other) {
         return count + 'to make room for the QR code or logo. Remove a title first, or turn off the QR / branding toggles to see '
           + (one ? 'it' : 'them') + '.';
       }
-      return count + 'in this format. Switch to ' + CONFIG.FORMATS[opts.other].label + ' to see '
-        + (one ? 'it' : opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + ', or remove a title first.';
+      return count + 'in this format. Switch to ' + CONFIG.FORMATS[opts.other].label
+        + (opts.seen ? '' : ' and turn off the QR / branding toggles') + ' to see '
+        + (one ? 'it' : opts.seen && opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + ', or remove a title first.';
     },
 
     /**

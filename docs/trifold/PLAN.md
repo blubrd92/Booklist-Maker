@@ -38,9 +38,9 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-B | **Checkpoint B**: the new title blocks | approved 2026-12-24 | Owner: "keep working till things are done" (O17: checkpoints C and D publish and carry on; E still waits). Review page: https://claude.ai/artifact/XD4LbNBjYv2ve1KgQ9yZJg |
 | CP-B.1 | Fixes from the December review | done | All 11 items; first check passed. Export locks format, undo, redo and Load; notice when titles hide; fit warning reworded, scoped to what prints, and repeated at export; Text & Styling matches main again. A4, A6, A15, A19 amended, A23 new. Leftovers in CP-B.3. |
 | CP-B.2 | Close the test gaps the review found | done | chunks/CP-B.2.mjs plus a unit test; every planted fault that mattered is now caught. The chunk runner now picks up CP-*.mjs scripts, and `check:bifold --only` fails when it captures nothing. No app change. |
-| CP-B.3 | Leftovers from CP-B.1's checks | todo | See "CP-B.3" under Checkpoint B. |
+| CP-B.3 | Leftovers from CP-B.1's checks | done | Reset and the tour wait for an export too; phone menu shows disabled items; branded drafts and files agree on whose logo shows; the fit check ignores prompts that don't print (found while checking main's fixes); 2.3's corner check no longer flakes (the check was at fault). First check passed. A4, A15, A19 amended, A24 new. |
 | 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
-| CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
+| CP-C | **Checkpoint C**: owner prints, folds, scans | waiting | Page: https://claude.ai/artifact/RrqTDTitxtMZtUQZqdiKWC (PDFs sent in chat December 24, 2026). Settles A18. The build carries on (O17). |
 | 6.1 | Collage canvas per format | todo | |
 | 6.2 | Tri-fold cover counts | todo | |
 | 6.3 | Tri-fold cover header sizes | todo | |

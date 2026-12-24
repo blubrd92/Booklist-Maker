@@ -2089,7 +2089,11 @@ const BooklistApp = (function() {
   // follow what the slot holds now, not what it held at the last render:
   // a title typed into an empty slot used to be missing from the PDF.
   function syncEmptySlotFlag(listItem, bookItem) {
-    if (listItem) listItem.dataset.isBlank = String(BookUtils.isEmptySlot(bookItem));
+    if (!listItem) return;
+    const empty = String(BookUtils.isEmptySlot(bookItem));
+    if (listItem.dataset.isBlank === empty) return;
+    listItem.dataset.isBlank = empty;
+    scheduleFitCheck(); // empty blocks do not print, so they do not count
   }
 
   function createListItem(bookItem, index, targetPanel) {
@@ -8081,11 +8085,16 @@ const BooklistApp = (function() {
     return _pdfLibrariesPromise;
   }
 
-  function removeUnfilledPrompts(clonedDoc) {
-    clonedDoc.querySelectorAll('.title-field, .author-field, .description-field').forEach(field => {
+  /** Each title, author and description field holding an unfilled prompt, with the text that prints instead ('' for none). */
+  function fieldsWithPrompts(root) {
+    return Array.from(root.querySelectorAll('.title-field, .author-field, .description-field'), field => {
       const text = field.innerText;
-      const kept = BookUtils.stripUnfilledPrompts(text);
-      if (kept === text) return;
+      return { field, text, kept: BookUtils.stripUnfilledPrompts(text) };
+    }).filter(({ text, kept }) => kept !== text);
+  }
+
+  function removeUnfilledPrompts(clonedDoc) {
+    fieldsWithPrompts(clonedDoc).forEach(({ field, kept }) => {
       if (kept) field.innerText = kept;
       else field.style.display = 'none';
     });
@@ -8260,14 +8269,30 @@ const BooklistApp = (function() {
    * While a PDF is being made, nothing may swap the whole page under it:
    * the two pages are captured a second or more apart, so a format
    * switch, undo, redo or Load in between gave a PDF of two different
-   * lists. The switch, both undo buttons and Load are disabled; undo(),
-   * redo() and the Load handler check isExportingPdf too. Typing is not
-   * locked. Called when an export starts and when it ends, failed or not.
+   * lists. So did Reset and starting the tour (page 2 blank). Their
+   * buttons are disabled; undo(), redo() and refuseDuringExport()'s
+   * callers check isExportingPdf too. Typing is not locked, nor is
+   * leaving a tour. Called when an export starts and when it ends,
+   * failed or not.
    */
   function updateExportLocks() {
     updateFormatControlLock();
     updateUndoRedoButtons();
-    if (elements.loadListButton) elements.loadListButton.disabled = isExportingPdf;
+    [elements.loadListButton, elements.resetBlankButton, document.getElementById('tour-button')]
+      .forEach(btn => { if (btn) btn.disabled = isExportingPdf; });
+    syncMobileMenuLocks();
+  }
+
+  /**
+   * For what would replace the whole list: true, with a notice, while a
+   * PDF is being made. The buttons are disabled then; this covers a file,
+   * a dialog or a tour menu that was already open.
+   * @param {string} advice - what to do instead, a sentence
+   */
+  function refuseDuringExport(advice) {
+    if (!isExportingPdf) return false;
+    showNotification('A PDF is being generated. ' + advice, 'info');
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -8697,6 +8722,20 @@ const BooklistApp = (function() {
       };
     }).filter(Boolean);
 
+    // Unfilled prompts do not print (removeUnfilledPrompts), so each such
+    // field steps out of the layout and a copy holding what does print
+    // stands in. The field itself is not edited: its caret and the
+    // browser's own undo stay as they are.
+    const prompts = panels.flatMap(p => Array.from(p.panel.querySelectorAll('.list-item[data-is-blank="false"]')))
+      .flatMap(fieldsWithPrompts);
+    prompts.forEach(entry => {
+      entry.field.classList.add('fit-not-printed');
+      if (!entry.kept) return;
+      entry.standIn = entry.field.cloneNode(false);
+      entry.standIn.classList.remove('fit-not-printed');
+      entry.standIn.innerText = entry.kept;
+      entry.field.after(entry.standIn);
+    });
     panels.forEach(p => p.panel.classList.add('fit-measuring'));
     panels.forEach(p => {
       p.blurb = null;
@@ -8712,6 +8751,10 @@ const BooklistApp = (function() {
       });
     });
     panels.forEach(p => p.panel.classList.remove('fit-measuring'));
+    prompts.forEach(({ field, standIn }) => {
+      field.classList.remove('fit-not-printed');
+      if (standIn) standIn.remove();
+    });
 
     const over = new Set();
     const names = [];
@@ -9531,6 +9574,7 @@ const BooklistApp = (function() {
   }
 
   async function resetToBlank() {
+    if (refuseDuringExport('Reset the list again when it finishes.')) return;
     // Block any further autosave and cancel a pending debounced save, so a
     // stale timer can't write the still-populated in-memory state back into
     // the draft slot during the awaits below (which would survive reload).
@@ -9578,6 +9622,7 @@ const BooklistApp = (function() {
    */
   function clearContentKeepStyles() {
     if (_tourActive) return;
+    if (refuseDuringExport('Reset the list again when it finishes.')) return;
     pushUndo('clear-content');
 
     const st = serializeState();
@@ -10633,13 +10678,7 @@ const BooklistApp = (function() {
       }
       const file = e.target.files?.[0];
       if (!file) return;
-      // Not while a PDF is being made (updateExportLocks). The button is
-      // disabled then; this covers a file that was already on its way.
-      const blockedByExport = () => {
-        if (!isExportingPdf) return false;
-        showNotification('A PDF is being generated. Load the file again when it finishes.', 'info');
-        return true;
-      };
+      const blockedByExport = () => refuseDuringExport('Load the file again when it finishes.');
       if (blockedByExport()) {
         e.target.value = '';
         return;
@@ -11835,10 +11874,13 @@ const BooklistApp = (function() {
   /**
    * Enter tour mode: snapshot current state + undo history to IndexedDB,
    * then reset the app to a blank slate.  Suppresses undo/autosave while active.
-   * Returns a Promise<boolean> — false if backup failed (tour should not start).
+   * Returns a Promise<boolean> — false if backup failed or a PDF is being
+   * generated (tour should not start).
    */
   async function enterTourMode() {
     if (_tourActive) return false;
+    const blockedByExport = () => refuseDuringExport('Start the tour again when it finishes.');
+    if (blockedByExport()) return false;
 
     // 1. Capture current state (full serialization, images inline)
     const snapshot = serializeState();
@@ -11857,6 +11899,10 @@ const BooklistApp = (function() {
       await _putImageIDB(TOUR_BACKUP_IDB_KEY, JSON.stringify(backup));
     } catch {
       showNotification('Could not back up your current work. Save as a .booklist file before starting the tour.', 'error');
+      return false;
+    }
+    if (blockedByExport()) { // it started while the backup was being written
+      _deleteImageIDB(TOUR_BACKUP_IDB_KEY);
       return false;
     }
 
@@ -12364,6 +12410,17 @@ const BooklistApp = (function() {
     { id: 'auth-signout-button', icon: 'fa-right-from-bracket', label: () => 'Sign out' },
   ];
 
+  /**
+   * A menu item is disabled exactly while the control it clicks is (Load,
+   * Reset and the tour during a PDF export), also when that changes with
+   * the menu open.
+   */
+  function syncMobileMenuLocks() {
+    document.querySelectorAll('#mobile-more-menu [data-control]').forEach(item => {
+      item.disabled = !!document.getElementById(item.dataset.control)?.disabled;
+    });
+  }
+
   function buildMobileMoreMenu(menu, close) {
     menu.textContent = '';
     MOBILE_MENU_CONTROLS.forEach(({ id, icon, label }) => {
@@ -12372,6 +12429,7 @@ const BooklistApp = (function() {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'mobile-more-item';
+      item.dataset.control = id;
       item.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
       item.append(document.createTextNode(label(target)));
       item.addEventListener('click', () => {
@@ -12380,6 +12438,7 @@ const BooklistApp = (function() {
       });
       menu.appendChild(item);
     });
+    syncMobileMenuLocks();
     // The tool page's footer is hidden on phones; its links live here.
     const links = document.querySelectorAll('.site-footer-nav a');
     if (links.length) {
@@ -12450,7 +12509,7 @@ const BooklistApp = (function() {
       buildMobileMoreMenu(menu, close);
       menu.hidden = false;
       moreBtn.setAttribute('aria-expanded', 'true');
-      const first = menu.querySelector('.mobile-more-item');
+      const first = menu.querySelector('.mobile-more-item:not(:disabled)');
       if (first) first.focus();
     });
     document.addEventListener('keydown', (e) => {
@@ -12554,7 +12613,13 @@ const BooklistApp = (function() {
     if (config.brandingImagePathTrifold && elements.brandingUploader) {
       document.body.classList.add('has-library-branding-trifold');
       captureShownBranding();
-      if (!_brandingLogos.trifold) setBrandingLogo('trifold', config.brandingImagePathTrifold);
+      // Not beside a bifold logo of the user's own: a draft with one and
+      // no tri-fold logo shows the user's in both formats, whether it is
+      // restored after the config, before it, or loaded as a file
+      // (BookUtils.pickLoadedTrifoldLogo).
+      const usersOwn = _brandingLogos.bifold
+        && !BookUtils.isLibraryLogo(_brandingLogos.bifold, config.brandingImagePath);
+      if (!_brandingLogos.trifold && !usersOwn) setBrandingLogo('trifold', config.brandingImagePathTrifold);
     }
 
     // Auto-draft description toggle — only meaningful on branded

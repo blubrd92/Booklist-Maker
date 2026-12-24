@@ -2788,6 +2788,11 @@ describe('BookUtils hidden-title messages', () => {
     expect(f({ hidden: 7, seen: 5, other: 'trifold' })).toContain('Switch to Tri-fold to see 5 of them,');
     expect(f({ hidden: 2, seen: 0, other: null }))
       .toBe('No empty title slots. 2 of your titles are hidden to make room for the QR code or logo. Remove a title first, or turn off the QR / branding toggles to see them.');
+    // Titles 19 and 20 beside the QR block and logo: the bifold never shows
+    // them, so its toggles alone would not.
+    expect(f({ hidden: 2, seen: 0, other: 'trifold' }))
+      .toBe('No empty title slots. 2 of your titles are hidden in this format. Switch to Tri-fold and turn off the QR / branding toggles to see them, or remove a title first.');
+    expect(f({ hidden: 1, seen: 0, other: 'trifold' })).toContain('Switch to Tri-fold and turn off the QR / branding toggles to see it, or');
   });
 });
 

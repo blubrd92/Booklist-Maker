@@ -446,6 +446,26 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - For 6.2: the script's extra covers check expects 4 covers in the tri-fold's
   grid; when the tri-fold loses its grid (P5), change it.
 
+## CP-B.3
+
+- `updateExportLocks()` also disables Reset and the tour button.
+  `refuseDuringExport(advice)` is the check-and-say-so for anything that
+  replaces the whole list (Load, both resets, `enterTourMode`); use it for
+  the next one. The phone More menu's proxies follow their control's
+  `disabled` (`data-control`, `syncMobileMenuLocks`).
+- The fit check measures what prints: while it measures, a field with an
+  unfilled prompt is out of the layout (`.fit-not-printed`) and a copy with
+  the text that prints stands in, so the caret and the browser's undo are
+  untouched. CP-B.3.mjs compares it with html2canvas's own copy of the page
+  (its `onclone` wrap), the only place the printed layout exists: print mode
+  alone still shows the prompts.
+- A library's tri-fold logo is not filled in beside a bifold logo of the
+  user's own (`applyLibraryConfig`; A15).
+- `dragTitle` straight to a far point crosses whatever lies on the line, and
+  Sortable samples the pointer every 50 ms, so what it brushes is a matter of
+  timing. Give it a `via` round the other blocks when the check is about the
+  destination (2.3.mjs's corner check).
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
@@ -518,11 +538,14 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
 - "Alexie, Sherman; art by Ellen Forney" flips wrongly.
 - Escape does not cancel a drag; deleting a title by keyboard drops focus; a
   search result keeps its checkmark after its add is undone.
-- (found in CP-B.1, worth fixing first) **A title typed by hand into a blank
-  slot is missing from the PDF** unless something re-renders the list before
-  the export (an add, a drag, a reload): `exportPdf` hides blocks whose
-  `data-is-blank` is "true", and only `createListItem` writes that attribute,
-  so typing leaves it stale. Reproduced: type a title into slot 1, press
-  Generate PDF, and the block is `display: none` in the capture. The fix is
-  one line in the title field's `oninput`. The fit check uses the same
-  attribute, so it follows whatever the PDF does.
+- (found in CP-B.3, on the bifold too, worth deciding first) **Pulling a
+  title straight up or down by its handle does not follow the pointer.** The
+  handle sits in the controls beside the block, outside the block's own box,
+  and Sortable 1.15.0 reads a pointer more than 10 px to that side as "before
+  the first block" (left controls) or "after the last" (right controls).
+  Measured on a 13-title bifold: title 5 pulled up over title 4 along the
+  controls goes to position 1, title 1 pulled down over title 3 does not
+  move, title 10 pulled up over title 8 stays at 10; with the pointer over
+  the blocks the same drags land at 4, 3 and 8. The badge is honest
+  throughout (the title lands where it says). Not changed: bifold drag
+  behavior is the owner's.

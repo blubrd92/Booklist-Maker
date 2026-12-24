@@ -2772,6 +2772,9 @@ body.has-custom-qr #generate-qr-button:disabled {
 }
 .print-mode .panel.is-overfull::after { display: none; }
 .panel.fit-measuring > * { flex-shrink: 0 !important; }
+/* A field whose text will not print (an unfilled prompt), out of the
+   layout for that measurement; not display: none, which costs it focus. */
+.editable-field.fit-not-printed { position: absolute !important; }
 .print-mode .list-item-controls, .print-mode .page-divider, .print-mode .fold-line, .print-mode .placeholder-text { display: none !important; }
 .print-mode .cover-uploader, .print-mode .custom-uploader, .print-mode .editable-field:not(#qr-code-text), .print-mode #front-cover-uploader {
   border: none !important; outline: none !important; background: transparent !important;
@@ -4004,6 +4007,7 @@ body.has-custom-qr #generate-qr-button:disabled {
   }
   .mobile-more-item:hover,
   .mobile-more-item:focus-visible { background: var(--bg-color); }
+  .mobile-more-item:disabled { background: none; opacity: 0.5; cursor: not-allowed; }
   .mobile-more-item[aria-current="page"] { color: var(--text-light); }
   /* The page links carry no icon; indent them by the icon column
      (18px + 12px gap) so every label in the menu starts at one edge. */

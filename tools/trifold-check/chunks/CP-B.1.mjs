@@ -69,6 +69,8 @@ const locks = page => page.evaluate(() => ({
   undo: document.getElementById('btn-undo').disabled,
   redo: document.getElementById('btn-redo').disabled,
   load: document.getElementById('load-list-button').disabled,
+  reset: document.getElementById('reset-blank-button').disabled, // CP-B.3
+  tour: document.getElementById('tour-button').disabled,
   format: document.getElementById('preview-area').dataset.format,
   checked: document.querySelector('input[name="booklist-format"]:checked').value,
 }));
@@ -163,14 +165,15 @@ try {
     await page.waitForFunction(() => window.__lockedAtFailure !== undefined && !document.getElementById('export-pdf-button').disabled);
     const failed = await locks(page);
     const failNotes = await takeNotes(page);
-    check(await page.evaluate(() => window.__lockedAtFailure) && failed.radios === 'false,false' && !failed.undo && !failed.load
+    check(await page.evaluate(() => window.__lockedAtFailure) && failed.radios === 'false,false' && !failed.undo && !failed.load && !failed.reset && !failed.tour
       && failNotes.some(n => n.includes('error occurred')),
-    'export: a failed export unlocks the switch, undo and Load as well', J({ failed, failNotes }));
+    'export: a failed export unlocks the switch, undo, Load, Reset and the tour as well', J({ failed, failNotes }));
 
-    // The tour and an export overlapping, either way round: whichever
-    // ends first must not unlock the switch.
+    // The tour and an export overlapping: whichever ends first must not
+    // unlock the switch. (A tour cannot start during an export: CP-B.3.)
     const radiosOff = async () => (await locks(page)).radios === 'true,true';
-    await capturePdf(page, { shrink: 16, beforeCapture: async id => { if (id === 'print-page-2') await page.evaluate(() => BooklistApp.enterTourMode()); } });
+    check(await page.evaluate(() => BooklistApp.enterTourMode()), 'set-up: the tour starts once no PDF is being made');
+    await capturePdf(page, { shrink: 16, beforeCapture: async () => {} });
     await page.waitForFunction(() => !document.getElementById('export-pdf-button').disabled);
     check(await radiosOff(), 'export ending during the tour: the switch stays disabled', J(await locks(page)));
     let stillOff = false;
