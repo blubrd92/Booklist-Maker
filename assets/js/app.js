@@ -6229,7 +6229,9 @@ const BooklistApp = (function() {
         removeBtn.title = 'Remove cover';
         removeBtn.onclick = (e) => {
           e.stopPropagation();
-          removeExtraCover(i);
+          // By id, not position: a drag reorders the grid without
+          // rebuilding these buttons.
+          removeExtraCoverById(existingCover.id);
           // Folio: wince at cover removal
           if (window.folio) window.folio.react('wince');
         };
@@ -6370,19 +6372,6 @@ const BooklistApp = (function() {
       return true;
     }
     return false;
-  }
-  
-  /**
-   * Removes an extra cover at the specified index
-   */
-  function removeExtraCover(index) {
-    if (index >= 0 && index < extraCollageCovers.length) {
-      pushUndo('remove-extra-cover');
-      extraCollageCovers.splice(index, 1);
-      renderExtraCoversGrid();
-      renderBooklist(); // Update star states
-      debouncedSave();
-    }
   }
   
   /**
