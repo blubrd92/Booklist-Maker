@@ -563,21 +563,11 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
 - (Fixed on main December 24, 2026: a title typed into an empty slot missing
   from the PDF, additional covers lost on a drag, unfilled prompts printing,
   Title Case after `¿` and `¡`.)
-- After dragging an additional cover, the × on a cover removes the wrong one
-  until the grid is redrawn: the button keeps its old position.
 - A slot with only an author or a description counts as free, so the next
   Quick Add overwrites it.
 - "Alexie, Sherman; art by Ellen Forney" flips wrongly.
 - Escape does not cancel a drag; deleting a title by keyboard drops focus; a
   search result keeps its checkmark after its add is undone.
-- (found in CP-B.3, on the bifold too, worth deciding first) **Pulling a
-  title straight up or down by its handle does not follow the pointer.** The
-  handle sits in the controls beside the block, outside the block's own box,
-  and Sortable 1.15.0 reads a pointer more than 10 px to that side as "before
-  the first block" (left controls) or "after the last" (right controls).
-  Measured on a 13-title bifold: title 5 pulled up over title 4 along the
-  controls goes to position 1, title 1 pulled down over title 3 does not
-  move, title 10 pulled up over title 8 stays at 10; with the pointer over
-  the blocks the same drags land at 4, 3 and 8. The badge is honest
-  throughout (the title lands where it says). Not changed: bifold drag
-  behavior is the owner's.
+- (Fixed on main December 24, 2026: the × removing the wrong additional
+  cover, straight drags by the handle, and a drag released over a greyed-out
+  star. chunks/CP-B.4.mjs pins the drags in both formats.)

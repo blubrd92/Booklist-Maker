@@ -10091,6 +10091,27 @@ const BooklistApp = (function() {
   // ---------------------------------------------------------------------------
   // Drag and Drop (Sortable)
   // ---------------------------------------------------------------------------
+
+  // A title's handle sits beside its block, about 23px out. Sortable
+  // 1.15.0 reads a pointer more than 10px left of a list as "insert first"
+  // and more than 10px right of it as "insert last" (_ghostIsFirst and
+  // _ghostIsLast), so pulling a title straight up by its handle dropped it
+  // at the top of the page and pulling it straight down did nothing. Give
+  // Sortable a pointer inside the column instead: beside the titles, only
+  // its height says where the title goes. `_onDragOver` is private, so
+  // re-check this when the pinned Sortable version changes.
+  function keepDragInTitleColumn(sortable) {
+    const onDragOver = sortable._onDragOver;
+    sortable._onDragOver = function(evt) {
+      const block = sortable.el.querySelector(':scope > .list-item');
+      if (block && evt && evt.rootEl) {
+        const rect = block.getBoundingClientRect();
+        evt.clientX = Math.min(Math.max(evt.clientX, rect.left + 1), rect.right - 1);
+      }
+      return onDragOver(evt);
+    };
+  }
+
   function initializeSortable() {
     // Sortable comes from a CDN. If it was blocked (a content filter, an
     // outage, an integrity mismatch), `new Sortable` would throw here and
@@ -10195,7 +10216,7 @@ const BooklistApp = (function() {
     // hides is display: none, and onMove refuses it as a drop position.
     ALL_TITLE_PANEL_IDS.forEach(id => {
       const panel = document.getElementById(id);
-      if (panel) new Sortable(panel, sortableOptions);
+      if (panel) keepDragInTitleColumn(new Sortable(panel, sortableOptions));
     });
     
     // Extra covers sortable (only for draggable-extra items, not from-list)
