@@ -35,6 +35,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 4.3 | Fit warning | done | Too-full panels get a red outline (never in the PDF) and a names-first toolbar line ("Too full to print: inside left, ..."); full sentence in title and a screen-reader status; wraps in the hint's box below ~900 px so the sheet never moves; only where the tri-fold is available. Extra owner-approved fix round after 3 checks. A19. |
 | 4.4 | Wrapped text in the PDF | done | No app change: html2canvas already draws wrapped blocks. 4.4.mjs proves it per line (ink edges, offsets vs the live bifold export, below/beside-box medians, ink mass), with planted faults; limits read from the bifold each run. One fix round. A20. |
 | CP-B | **Checkpoint B**: the new title blocks | approved 2026-12-24 | Owner: "keep working till things are done" (O17: checkpoints C and D publish and carry on; E still waits). Review page: https://claude.ai/artifact/XD4LbNBjYv2ve1KgQ9yZJg |
+| CP-B.1 | Fixes from the December review | todo | See "CP-B.1" under Checkpoint B. |
 | 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | todo | |
 | 6.1 | Collage canvas per format | todo | |
@@ -279,6 +280,67 @@ control, and every agent decision since the start. Wait for approval.
 Review page with both formats, wrap on and off, the mixed cover shapes, the
 fit warning, and agent decisions since checkpoint A.
 
+### CP-B.1 Fixes from the December review
+The owner asked for a thorough review of stages 1 to 4 (December 24, 2026).
+These findings were reproduced, most of them twice. All are in this branch
+unless noted.
+- **Do**:
+  1. *Export lock.* Changing format, undo, redo or Load while a PDF is being
+     generated captures page 1 before and page 2 after, and still reports
+     success. While `isExportingPdf`: disable the format radios (a guard
+     inside `setFormat` alone leaves the radio out of step) and ignore undo,
+     redo and Load. Restore in `finally`, also after a failed export; never
+     re-enable the switch during the tour. (Undo and Load do this on main too;
+     the switch makes it easy to hit.) Typing stays allowed.
+  2. *Say when titles hide.* Switching to a format that hides titles shows one
+     notice, from the switch only (not undo, Load or restore): "The bifold has
+     room for 13 titles. The other 5 are hidden, not deleted. Switch back to
+     Tri-fold to see them." (live numbers; correct for one title). Where filled
+     titles are hidden and the tri-fold is available, both Quick Add "no empty
+     slots" messages and any search-add twin say so too: "No empty title
+     slots. 5 of your titles are hidden in this format. Switch to Tri-fold to
+     see them, or remove a title first."
+  3. *Fit warning wording.* It prints, tightly, so "Too full to print" is not
+     true, and shortening a title rarely helped. Short: "Text too tight:
+     inside left, inside middle". Full: "The text is very tight in the inside
+     left panel, and lines may touch when printed. Shorten a description or
+     author line there until this message clears." (several panels: "... in
+     the inside left and inside middle panels ... in each until ..."). A19's
+     width limits must still hold.
+  4. *Fit warning at export.* It scrolls out of view with the toolbar, so when
+     it is showing, the export's success message adds "Check the inside left
+     panel before you print. Its text is very tight."
+  5. *Fit check scope.* Skip blank title blocks, which the PDF leaves out
+     (false warnings at 13 pt and up). Flag the back panel when the QR
+     blurb's own text crosses the title above or the logo below; do not feed
+     its height into the sum, which misses it, and keep the block 144 px
+     (O10).
+  6. *Fit check and scrolling.* `checkPanelFit` writes the scroll position
+     back every time and stops a scroll in progress at zooms other than 100%.
+     Write it only when it moved more than 1 px.
+  7. *Older files on branded instances.* Loading a file saved before the
+     tri-fold hides the library's tri-fold logo. A file with no
+     `images.brandingTrifold` key at all whose bifold logo is the library
+     default gets the library's tri-fold logo; a key that is present and null
+     still means deleted. Amends A15.
+  8. *No trace before launch.* The hidden `#description-wrap-row` is the
+     Description box's last child, so the row above keeps a 6 px margin on
+     booklister.org. Make the box exactly main's height when it is hidden.
+  9. *Focus ring* on the format switch is clipped; draw it inside:
+     `outline: 2px solid #fff; outline-offset: -4px`. Leave the cover count
+     buttons alone.
+  10. *Long words on phones* run past the tri-fold's column: `overflow-wrap:
+      break-word` on `.title-field` and `.author-field`.
+  11. *Preview chip.* Work out the tri-fold state once at load, so the switch
+      never disagrees with the page (two tabs, or Stay on the leave warning).
+      Keep keyboard focus when the library list arrives and rebuilds the
+      panel. At 390 px the longer label must not cover more of Generate PDF
+      than main's does.
+- **Accept** (`chunks/CP-B.1.mjs`): each item fails on the code before the fix
+  and passes after; item 8 compares the Text & Styling panel without
+  `?trifold=1` against heights measured on main. Earlier chunk scripts that
+  pin old strings are updated, not loosened.
+
 ## Stage 5: first real print
 
 ### 5.1 Print kit
@@ -296,6 +358,10 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
 ## Stage 6: front cover, canvas and first layouts
 
 ### 6.1 Collage canvas per format
+- **From the December review**: nothing yet says what a finished cover does on
+  a format switch. The two canvases differ in shape and an auto-generated
+  cover keeps art for titles the new format hides. Decide and log it (rebuild
+  an auto-generated cover; never touch an uploaded one).
 - **Read**: `createCollageCanvas`, `renderLookCoverCanvas` (scratch canvas),
   `generateCoverCollage`, the front cover uploader, `compressImage` callers.
 - **Do**: spec section 7 canvas and upload sizes.
@@ -303,6 +369,11 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
   box 306 x 768; bifold covers unchanged.
 
 ### 6.2 Tri-fold cover counts
+- **From the December review**: `applyState` caps restored stars at 15
+  whatever the format, so on the tri-fold any undo, redo or reload removes
+  stars from *visible* titles (worse than A6 says). The restore cap must be
+  the shown format's own limit. Accept also needs: star 18, undo something
+  else, still 18; the same after reload and Load.
 - **Read**: `getCollageCoverCount`, `setCollageCoverCount`,
   `renderExtraCoversGrid`, the BookUtils counting functions and their tests.
 - **Do**: 15 (default) and 18; no extras grid in tri-fold; auto-starring and
@@ -352,4 +423,11 @@ sizes from 6.3.
   to the cross-file dependency table; fold `NOTES.md` into it.
 
 ### Checkpoint E: launch
-The owner turns on `CONFIG.TRIFOLD_ENABLED`. Not an agent's call.
+The owner turns on `CONFIG.TRIFOLD_ENABLED`. Not an agent's call. The
+review page must also say:
+- **To pull the tri-fold after launch, set the flag back to false. Never
+  revert the code**: today's version cuts a 20-title list to 15 on its first
+  edit and drops its tri-fold logo (tested both ways).
+- Add tri-fold logos to real libraries only after the new admin console is
+  live, and refresh open admin tabs: today's console erases the field when a
+  library is saved.

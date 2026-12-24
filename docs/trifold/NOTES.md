@@ -464,3 +464,13 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   badges 15). A switch from an 18-title tri-fold now lands there routinely.
   Counting only the first `MAX_BOOKS` would fix both; not done because it
   changes the bifold.
+
+## Owner suggestions from the December review (already on main; do not fix unasked)
+- Dragging one of the additional covers deletes the ones not drawn in the grid
+  (8 became 5 with 15 starred titles at 20 covers).
+- Untouched prompts such as "[Enter a brief description here...]" print in the
+  PDF.
+- Title Case leaves the word after `¿` or `¡` lowercase; "Alexie, Sherman; art
+  by Ellen Forney" flips wrongly.
+- Escape does not cancel a drag; deleting a title by keyboard drops focus; a
+  search result keeps its checkmark after its add is undone.
