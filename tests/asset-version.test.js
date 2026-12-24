@@ -27,15 +27,24 @@ describe('applyAssetVersions', () => {
     expect(out.bare).toEqual(['assets/js/firebase-init.js']);
   });
 
-  it('leaves CDN, protocol-relative, root-relative and non-asset URLs alone', () => {
+  it('leaves CDN, protocol-relative and non-asset URLs alone', () => {
     const html = [
       '<script src="https://cdnjs.cloudflare.com/ajax/libs/x/1.0/x.min.js"></script>',
       '<link href="//fonts.googleapis.com/css2?family=Inter" rel="stylesheet">',
-      '<script src="/abs/app.js"></script>',
+      '<link rel="icon" href="/favicon.png">',
       '<link rel="canonical" href="https://booklister.org/">',
       '<link rel="icon" href="favicon.png">',
     ].join('');
     expect(applyAssetVersions(html, v).html).toBe(html);
+  });
+
+  // 404.html is served at any bad path, so it loads its assets from the
+  // site root rather than relative to itself.
+  it('stamps root-relative stylesheets and scripts', () => {
+    const html = '<link rel="stylesheet" href="/assets/css/styles.css?v=old"><script src="/assets/js/analytics.js"></script>';
+    expect(applyAssetVersions(html, v).html).toBe(
+      '<link rel="stylesheet" href="/assets/css/styles.css?v=abc123"><script src="/assets/js/analytics.js?v=abc123"></script>'
+    );
   });
 
   it('keeps other query parameters', () => {
@@ -93,6 +102,17 @@ describe('committed cache-busting tokens', () => {
     const { html: expected, missing } = await stampHtml(rel, html, root);
     expect(missing).toEqual([]);
     expect(html).toBe(expected);
+  });
+
+  it('resolves root-relative paths from the site root, not the page directory', async () => {
+    const styles = assetHash(readFileSync(resolve(root, 'assets/css/styles.css')));
+    const html = '<link rel="stylesheet" href="/assets/css/styles.css"><script type="module" src="/assets/js/firebase-init.js?v=x"></script>';
+    // A page in a subdirectory: a page-relative join would look in admin/assets/.
+    const out = await stampHtml('admin/nested.html', html, root);
+    expect(out.missing).toEqual([]);
+    expect(out.html).toBe(
+      `<link rel="stylesheet" href="/assets/css/styles.css?v=${styles}"><script type="module" src="/assets/js/firebase-init.js"></script>`
+    );
   });
 
   it('never versions a module another module imports by its bare name', () => {

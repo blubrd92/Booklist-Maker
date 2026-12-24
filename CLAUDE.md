@@ -100,6 +100,11 @@ terms.html                      Terms of service content page (covers public too
                                 branded library instances, the Magic button AI
                                 feature, and the standard set of boilerplate
                                 clauses; California governing law)
+404.html                        "Page not found" page, served automatically by
+                                GitHub Pages and Cloudflare Pages for any
+                                unknown URL. Every URL in it is root-relative
+                                (see Static Content Pages). Not a footer-nav
+                                page and not in sitemap.xml (noindex)
 CNAME                           Custom domain (booklister.org)
 sitemap.xml                     Static sitemap of the 7 user-facing pages,
                                 referenced from robots.txt and submitted to
@@ -165,7 +170,8 @@ assets/
                                 `www.booklister.org` only, so it is a no-op
                                 on branded library subdomains, `*.pages.dev`
                                 previews, and localhost. Loaded from the
-                                `<head>` of all 7 user-facing pages (NOT
+                                `<head>` of all 7 user-facing pages and
+                                404.html (NOT
                                 `admin/index.html`). Coupled to the
                                 "Analytics" section of `privacy.html` — see
                                 the cross-file dependency table.
@@ -279,8 +285,10 @@ tools/                          On-demand developer utilities. NOTHING here is
                                 needed for the site to work, and nothing runs on
                                 install, in CI, or at page load.
   sri/add-sri.mjs               Stamps Subresource Integrity hashes onto the
-                                cdnjs <script>/<link> tags across all 8 HTML
-                                files (`npm run sri`; `-- --check` verifies
+                                cdnjs <script>/<link> tags across every .html
+                                at the repo root plus admin/index.html (9
+                                today; it lists the root itself, so a new page
+                                is picked up automatically) (`npm run sri`; `-- --check` verifies
                                 without writing and exits 1 on drift). Node
                                 builtins only. Fetches each pinned URL, hashes
                                 it with SHA-384, and rewrites the tag; safe to
@@ -297,8 +305,12 @@ tools/                          On-demand developer utilities. NOTHING here is
                                 network fetch is untested, and it fails loudly.
   asset-version/stamp.mjs       Writes the `?v=<content hash>` cache-busting
                                 token onto every local <link>/<script> across
-                                all 8 HTML files (`npm run stamp`; `-- --check`
-                                verifies without writing). Node builtins only.
+                                all 9 HTML files in its `HTML_FILES` list
+                                (`npm run stamp`; `-- --check` verifies without
+                                writing). Node builtins only. Stamps both
+                                page-relative paths and root-relative ones
+                                (`/assets/...`, resolved from the repo root),
+                                the latter for 404.html.
                                 Never stamps firebase-init.js (see the
                                 cross-file dependency table). The pure rewrite
                                 (`applyAssetVersions`) and the committed-state
@@ -839,7 +851,9 @@ Six plain HTML pages live at the repo root alongside `index.html`:
   - **TODO (on or after December 17, 2026): delete the `<p class="content-update-note">` callout** below the h1. It announces the November 17, 2026 change: the Magic button works only on gated instances for signed-in accounts, each request carries a sign-in token, and the drafter keeps per-account and per-library counts for the current day (deleted the next day); it also added the previously undisclosed Apps Script execution log. The page promises material-change notices stay visible "for at least one month after the update". Delete the markup only; leave the `.content-article .content-update-note` rule in `styles.css` for the next one. (The September 25, 2026 callout it replaced had already passed its month.)
 - **`terms.html`** — terms of service. Covers four scopes: the free public tool, branded library instances (accounts, data ownership, suspension, 60-day discontinuation notice), the Magic button AI feature (custom-instance-only, at developer's discretion, disable-at-any-time for cost or any other reason), and standard boilerplate (no warranties, limitation of liability, indemnification, California governing law). Same voice as `privacy.html`. Bump the "Effective" and "Last updated" dates at the top whenever the text changes. **If a feature change makes any clause inaccurate (e.g. cloud booklist storage gets added, AI provider changes, governing law moves), update both `terms.html` and the matching section of `privacy.html` in the same commit.**
 
-**Analytics**: All six content pages, plus `index.html`, load `assets/js/analytics.js` from the `<head>` (cookieless Cloudflare Web Analytics, self-gated to the public production host). A new content page should carry the same line. `admin/index.html` deliberately does not.
+- **`404.html`** — the "page not found" page ("This page isn't on the shelf"). GitHub Pages serves a root `404.html` for any missing path, and Cloudflare Pages does the same once one exists (without it, Pages treated the project as a single-page app and answered unknown paths with `index.html` and a 200). It is served **at the bad URL itself**, `/foo/bar/baz` included, so **every URL on it is root-relative** (`/assets/css/styles.css?v=...`, `/about.html`, `/`); a page-relative path there would point into a directory that does not exist. Keep it that way when copying markup in from another page. Its logo and "Head back to the tool" link go to `/`, which on a branded subdomain is that library's tool, so its copy does not assume booklister.org. It carries `<meta name="robots" content="noindex">` and deliberately no canonical, Open Graph or Twitter tags (it has no address of its own, and a shared bad link should not unfurl as if it led somewhere). It is **not** one of the footer-nav pages: no page links to it, its own footer and `.content-menu` mark no page `aria-current`, and it is not in `sitemap.xml`. Its footer and content-menu links are root-relative copies of the same list, so they still need updating when a content page is added. It loads `analytics.js` like the other public pages: a 404 view is a page view on booklister.org, which is the scope `privacy.html`'s Analytics section describes (the policy names the host, not a list of pages), and it shows which broken links people arrive from.
+
+**Analytics**: All six content pages, plus `index.html` and `404.html`, load `assets/js/analytics.js` from the `<head>` (cookieless Cloudflare Web Analytics, self-gated to the public production host). A new content page should carry the same line. `admin/index.html` deliberately does not.
 
 **No Font Awesome stylesheet on content pages**: the six content pages do NOT load the Font Awesome CSS. They used to, purely to render the one book-open glyph in the header logo, which meant every visit pulled ~100KB of render-blocking CSS plus a webfont for a single decorative icon (it showed up as the worst LCP on the *smallest* page). The logo mark is now that **same Font Awesome 6.4.0 book-open path, inlined** as `<svg class="logo-icon">`, styled by `.app-header .logo .logo-icon` in `styles.css`. `index.html` and `admin/index.html` still load the Font Awesome stylesheet and still use `<i class="fa-solid ...">`, because they genuinely use many icons.
 
@@ -857,7 +871,7 @@ Six plain HTML pages live at the repo root alongside `index.html`:
 
 **Typography accent**: Content page `<h1>` uses EB Garamond serif to match the existing header-credit font, giving content pages a slightly literary feel while the tool body stays Inter.
 
-**Meta tags**: Each content page and `index.html` include `<link rel="canonical">`, Open Graph, and Twitter card tags. Canonical URLs all point at `https://booklister.org/...`.
+**Meta tags**: Each content page (except `404.html`, see above) and `index.html` include `<link rel="canonical">`, Open Graph, and Twitter card tags. Canonical URLs all point at `https://booklister.org/...`.
 
 All 7 pages share ONE social share image, `assets/img/og-image.jpg` (1200x630), declared via `og:image` + the `og:image:type` / `:width` / `:height` / `:alt` companions and `twitter:image`. Because a share image is present, `twitter:card` is `summary_large_image` on every page, not `summary` — if you ever remove the image, flip that back or the unfurl reserves space for a picture that never arrives. Titles and descriptions stay per-page; only the image is shared. The image is absolute-URL referenced (crawlers do not resolve relative paths reliably), so a new page needs the full `https://booklister.org/assets/img/og-image.jpg`, not `assets/img/og-image.jpg`.
 
@@ -1067,8 +1081,8 @@ When editing one file, check these related files:
 | Memberships doc schema | `admin/admin.js` (handleAddMembership, loadMemberships), `firestore.rules` `validMembershipFields()`, any new fields need to be added to the key whitelist. |
 | Admin console auth state | `admin/admin.js` `resolveUserRole()` is the single source of truth for "super-admin | library-admin | none". If you add new roles, start there. |
 | `assets/js/analytics.js` (what the beacon loads, or its host gate) | `privacy.html` — the "Analytics", "Cookies and tracking", and "Do Not Track" sections plus the CCPA paragraph describe this file's exact behavior to users, and both dates at the top need bumping. Also `privacy.html`'s branded-instance paragraph, which asserts the beacon doesn't run there. See "Constraints worth protecting" #6. |
-| Adding a new user-facing HTML page at the repo root | `sitemap.xml`, the `.site-footer-nav` block AND the phone `.content-menu` link list on **every** other page (copy the whole `.content-menu` block into the new page's header), and the `<script src="assets/js/analytics.js">` line in the new page's `<head>` (all 7 current pages carry it; `admin/index.html` deliberately does not). Copy the header's inline `<svg class="logo-icon">` from an existing content page rather than adding the Font Awesome stylesheet back. If the page does end up with a cdnjs tag, run `npm run sri` so it gets an integrity hash like every other page's |
-| Any local CSS or JS file an HTML page loads (`assets/css/*.css`, `assets/js/*.js`, `admin/admin.css`, `admin/admin.js`) | Run `npm run stamp` in the same commit. Every local `<link>` / `<script>` on all 8 pages carries a `?v=` token that is a hash of that file's contents (`tools/asset-version/stamp.mjs`), so browsers fetch a fresh copy after a deploy instead of pairing new markup with a stale cached asset; that is how a new disclosure's hint once rendered at plain paragraph size until a hard refresh. `tests/asset-version.test.js` recomputes every token and **fails when one no longer matches its file**, so a forgotten stamp shows up in `npm run test` (there is no CI, so only if the tests are run). A new local tag on any page is caught the same way. **`firebase-init.js` stays unversioned** (the tool's `UNVERSIONED` list): `auth.js` and `library-config.js` import it as `'./firebase-init.js'`, and a tag URL that differed would make the browser load it as a second module and initialize Firebase twice. A new page goes in the tool's `HTML_FILES` list |
+| Adding a new user-facing HTML page at the repo root | `sitemap.xml`, the `.site-footer-nav` block AND the phone `.content-menu` link list on **every** other page (copy the whole `.content-menu` block into the new page's header), and the `<script src="assets/js/analytics.js">` line in the new page's `<head>` (the 7 current pages and `404.html` carry it; `admin/index.html` deliberately does not). `404.html` is not a footer-nav page, but its own root-relative footer and `.content-menu` lists need the new link too. Copy the header's inline `<svg class="logo-icon">` from an existing content page rather than adding the Font Awesome stylesheet back. If the page does end up with a cdnjs tag, run `npm run sri` so it gets an integrity hash like every other page's |
+| Any local CSS or JS file an HTML page loads (`assets/css/*.css`, `assets/js/*.js`, `admin/admin.css`, `admin/admin.js`) | Run `npm run stamp` in the same commit. Every local `<link>` / `<script>` on all 9 pages carries a `?v=` token that is a hash of that file's contents (`tools/asset-version/stamp.mjs`), so browsers fetch a fresh copy after a deploy instead of pairing new markup with a stale cached asset; that is how a new disclosure's hint once rendered at plain paragraph size until a hard refresh. `tests/asset-version.test.js` recomputes every token and **fails when one no longer matches its file**, so a forgotten stamp shows up in `npm run test` (there is no CI, so only if the tests are run). A new local tag on any page is caught the same way. **`firebase-init.js` stays unversioned** (the tool's `UNVERSIONED` list): `auth.js` and `library-config.js` import it as `'./firebase-init.js'`, and a tag URL that differed would make the browser load it as a second module and initialize Firebase twice. A new page goes in the tool's `HTML_FILES` list |
 | An inline `<script>` in `index.html`, or a new script source | `index.html` carries a `<meta http-equiv="Content-Security-Policy">` that restricts **only `script-src`**: `'self'`, cdnjs, the Cloudflare beacon, `www.gstatic.com` and `apis.google.com` (Firebase, branded instances; Firebase Auth itself loads `apis.google.com/js/api.js` on Safari and mobile), plus one `'sha256-...'` per inline script. **`npm run stamp` rewrites those hashes**, and `tests/asset-version.test.js` fails until it is run, because a stale hash makes the browser silently skip the script (on index.html that is the admin redirect and the branded-host check). A script from a new host needs adding to the policy by hand. Inline event handler attributes are blocked outright; wire handlers in JS. Images, fonts, styles and connections are deliberately left unrestricted. The content pages and `admin/` carry no CSP |
 | A CDN version in any HTML file (Sortable, jsPDF, html2canvas, QRCode, Font Awesome) | Run `npm run sri` in the same commit. The `integrity` hash pins the exact bytes, so a bumped version with a stale hash means the browser blocks the resource and the tool breaks. `npm run sri -- --check` tells you whether the committed hashes are current |
 | `extension/manifest.json` `version` | `extension/STORE_LISTING.md` "Release notes" section. Every version bump needs a matching new entry there; the stores ask for "what's new" text on each upload and STORE_LISTING.md is where that copy lives. Bumping without updating leaves you scrambling at submission time. |
