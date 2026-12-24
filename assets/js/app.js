@@ -2819,6 +2819,7 @@ const BooklistApp = (function() {
           const stateChanged = wasBlank !== book.isBlank || wasStarred !== book.includeInCollage;
 
           coverImg.src = compressed;
+          syncEmptySlotFlag(coverUploader.closest('.list-item'), book);
           debouncedSave();
 
           // If we un-blanked or starred, re-render so the star button and
