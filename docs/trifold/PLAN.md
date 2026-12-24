@@ -390,7 +390,18 @@ app code changes here.
   5. Pin a null `brandingTrifold` through draft reload and undo, and add a
      DECISIONS row for the phone word wrap (`overflow-wrap`), which also
      reaches the bifold.
-- **Accept**: added to `chunks/CP-B.1.mjs` or a small `CP-B.3.mjs`.
+  6. main's December 24 fixes, merged here: `data-is-blank` now means "nothing
+     to print" (`BookUtils.isEmptySlot`), and `exportPdf` takes unfilled
+     prompts out of html2canvas's copy. Check that both hold on the tri-fold
+     (all five panels, wrap on and off), that the fit check measures what
+     prints, and that nothing still says a typed title is missing. Describe
+     both in CLAUDE.md (PDF Export; Collage extras for `reorderDrawnCovers`).
+  7. `chunks/2.3.mjs`'s "dropped at the corner" check fails now and then on
+     the bifold (seen on the code before CP-B.1 too). Find out whether the
+     drop or the check is at fault and make it reliable without loosening
+     what it proves.
+- **Accept**: added to `chunks/CP-B.1.mjs` or a small `CP-B.3.mjs`; 2.3.mjs
+  passes ten times in a row, three at a time.
 
 ## Stage 5: first real print
 

@@ -508,12 +508,14 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   changes the bifold.
 
 ## Owner suggestions from the December review (already on main; do not fix unasked)
-- Dragging one of the additional covers deletes the ones not drawn in the grid
-  (8 became 5 with 15 starred titles at 20 covers).
-- Untouched prompts such as "[Enter a brief description here...]" print in the
-  PDF.
-- Title Case leaves the word after `¿` or `¡` lowercase; "Alexie, Sherman; art
-  by Ellen Forney" flips wrongly.
+- (Fixed on main December 24, 2026: a title typed into an empty slot missing
+  from the PDF, additional covers lost on a drag, unfilled prompts printing,
+  Title Case after `¿` and `¡`.)
+- After dragging an additional cover, the × on a cover removes the wrong one
+  until the grid is redrawn: the button keeps its old position.
+- A slot with only an author or a description counts as free, so the next
+  Quick Add overwrites it.
+- "Alexie, Sherman; art by Ellen Forney" flips wrongly.
 - Escape does not cancel a drag; deleting a title by keyboard drops focus; a
   search result keeps its checkmark after its add is undone.
 - (found in CP-B.1, worth fixing first) **A title typed by hand into a blank
