@@ -2838,6 +2838,8 @@ describe('BookUtils.formatFitWarningShort', () => {
   it('is shorter than the full sentence, so it fits where the sentence is cut', () => {
     const names = ['inside left', 'inside middle', 'inside right'];
     expect(BookUtils.formatFitWarningShort(names).length).toBeLessThan(BookUtils.formatFitWarning(names).length);
+  });
+});
 
 describe('BookUtils.toTitleCase with Spanish opening marks', () => {
   const tc = (s) => globalThis.BookUtils.toTitleCase(s);
