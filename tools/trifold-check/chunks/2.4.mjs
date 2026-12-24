@@ -12,11 +12,6 @@
  *     the format switch is reachable in the Preview view, and the
  *     tap-to-edit sheet moves titles across tri-fold panel boundaries
  *     with the right "N of M"
- *
- * The tri-fold's front cover uploader is still the bifold's 480 px box in
- * a 354 px panel (6.1 sizes it to 306 x 768), so at 390 px it reaches
- * past the screen's right edge; the fit checks leave it out and pin that
- * it is the only thing that does (decision A9).
  */
 
 import {
@@ -33,7 +28,6 @@ const check = (ok, what, why = '') => {
 const TRIFOLD = '/index.html?trifold=1';
 const LIST_SLOTS = 20;
 const PHONE = { width: 390, height: 844 };
-const UPLOADER = 'front-cover-uploader';
 
 const names = n => Array.from({ length: n }, (_, i) => `T${i + 1}`);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -163,19 +157,16 @@ try {
     await settle(page, 400);
 
     const fits = async label => {
-      const fit = await measurePreviewFit(page, { skip: [UPLOADER] });
+      const fit = await measurePreviewFit(page);
       check(fit.zoom < 0.4 && fit.pages.every(p => p.left >= 0 && p.right <= fit.clientWidth),
         `${label}: both pages fit the 390 px screen (zoom ${fit.zoom.toFixed(3)})`, JSON.stringify(fit.pages));
-      check(fit.overflow.length === 0, `${label}: nothing but the front cover uploader reaches past the screen's edge`,
+      check(fit.overflow.length === 0, `${label}: nothing reaches past the screen's edge`,
         fit.overflow.slice(0, 4).join(', '));
       return fit;
     };
 
     const fit = await fits('tri-fold');
-    const all = await measurePreviewFit(page);
-    check(all.overflow.length > 0 && all.overflow.every(o => o.startsWith(UPLOADER) || o.includes('placeholder-text')),
-      `tri-fold: the front cover uploader still overhangs until 6.1 (scroll width ${all.scrollWidth} of ${fit.clientWidth})`,
-      all.overflow.join(', '));
+    check(fit.scrollWidth === fit.clientWidth, 'tri-fold: no horizontal scroll at all', `scroll width ${fit.scrollWidth} of ${fit.clientWidth}`);
 
     // Editing is by the sheet in every tri-fold panel.
     const editable = await page.evaluate(() => Array.from(document.querySelectorAll(

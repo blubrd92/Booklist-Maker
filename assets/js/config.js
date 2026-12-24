@@ -33,11 +33,6 @@
     MIN_COVERS_FOR_COLLAGE: 12,
     MAX_COVERS_FOR_COLLAGE: 20,
     COLLAGE_COVER_COUNTS: [12, 16, 20],
-    // Collage canvas geometry in inches (rendered at PDF_DPI, so
-    // 5x8in = 3000x4800px). Shared by createCollageCanvas and the
-    // Looks gallery preview renders so both use identical geometry.
-    COLLAGE_WIDTH_IN: 5,
-    COLLAGE_HEIGHT_IN: 8,
 
     // Tri-fold format (docs/trifold/). Off on booklister.org until the
     // owner launches it; BookUtils.isTrifoldAvailable also accepts
@@ -56,7 +51,7 @@
     // come from docs/trifold/SPEC.md. The bifold entry must equal what
     // the code uses today; tests/config.test.js ties it to the older
     // constants above and below (TOTAL_SLOTS, MAX_BOOKS_*,
-    // COVER_THUMB_*, FRONT_COVER_*, BRANDING_*, COLLAGE_*), which stay
+    // COVER_THUMB_*, FRONT_COVER_*, BRANDING_*), which stay
     // until the code reading them moves to this table.
     //
     // - label: what the format switch calls the format, for messages.

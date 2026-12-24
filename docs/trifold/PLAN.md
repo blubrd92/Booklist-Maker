@@ -41,7 +41,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-B.3 | Leftovers from CP-B.1's checks | done | Reset and the tour wait for an export too; phone menu shows disabled items; branded drafts and files agree on whose logo shows; the fit check ignores prompts that don't print (found while checking main's fixes); 2.3's corner check no longer flakes (the check was at fault). First check passed. A4, A15, A19 amended, A24 new. |
 | 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | waiting | Page: https://claude.ai/artifact/RrqTDTitxtMZtUQZqdiKWC (PDFs sent in chat December 24, 2026). Settles A18. The build carries on (O17). |
-| 6.1 | Collage canvas per format | todo | |
+| 6.1 | Collage canvas per format | done | Tri-fold covers draw at 1913 x 4800 in a 306 x 768 box. A format switch redraws an app-made cover (one undo restores both), never an uploaded one; the newest action wins and a PDF waits. Two fix rounds. A25, A26; closes A9. Layouts still use the bifold counts until 6.2. |
 | 6.2 | Tri-fold cover counts | todo | |
 | 6.3 | Tri-fold cover header sizes | todo | |
 | 6.4 | Honeycomb and Jigsaw | todo | |

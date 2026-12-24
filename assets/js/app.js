@@ -100,6 +100,11 @@ const BooklistApp = (function() {
   // read through captureShownBranding() before using these.
   const _brandingLogos = { bifold: null, trifold: null };
   let _brandingShowsFallback = false;
+  // Settles when the front cover is in the shown format's shape again; null
+  // when no rebuild for that is under way ("Front cover per format" section).
+  let _formatCoverRebuild = null;
+  // matchCoverToFormat was asked for during an export, which skips it.
+  let _coverMatchSkipped = false;
   let _collageRegenPromise = null; // Resolves when the in-flight generateCoverCollage() settles (null when idle). Lets undo/redo await a render that's still catching up to the latest setting — see flushCollageRegen.
   // Pre-edit snapshot used by style inputs (color pickers, font selects, size
   // inputs, etc.) where the DOM value is mutated by the browser BEFORE the
@@ -3386,13 +3391,19 @@ const BooklistApp = (function() {
   // Cover Collage Generation (Extracted Functions)
   // ---------------------------------------------------------------------------
   
+  /** Size a canvas for the shown format's front cover (CONFIG.FORMATS collageCanvas). */
+  function sizeCollageCanvas(canvas) {
+    const size = CONFIG.FORMATS[getFormat()].collageCanvas;
+    canvas.width = size.widthPx;
+    canvas.height = size.heightPx;
+  }
+
   /**
    * Creates a canvas configured for high-DPI cover generation
    */
   function createCollageCanvas() {
     const canvas = document.createElement('canvas');
-    canvas.width = CONFIG.COLLAGE_WIDTH_IN * CONFIG.PDF_DPI;
-    canvas.height = CONFIG.COLLAGE_HEIGHT_IN * CONFIG.PDF_DPI;
+    sizeCollageCanvas(canvas);
     
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
@@ -3829,7 +3840,6 @@ const BooklistApp = (function() {
     // Use all gathered covers
     const coversToDraw = allCovers;
     
-    const { canvas, ctx } = createCollageCanvas();
     const styles = getCoverTitleStyles();
     
     // Layout options object for all layouts
@@ -3848,7 +3858,14 @@ const BooklistApp = (function() {
     // Wait for fonts, then load images and draw. The chain is captured and
     // returned so callers (flushCollageRegen, undo/redo) can await the
     // render completing; _collageRegenPromise mirrors it as the live handle.
-    const regenChain = waitForFonts().then(() => loadCanvasFonts(styles)).then(afterNextPaint).then(() => {
+    // The canvas is made at once but inside the chain, so a device that
+    // can't provide one gets the message below and its button back.
+    let canvas = null;
+    let ctx = null;
+    const regenChain = new Promise(resolve => {
+      ({ canvas, ctx } = createCollageCanvas());
+      resolve();
+    }).then(() => waitForFonts()).then(() => loadCanvasFonts(styles)).then(afterNextPaint).then(() => {
       return Promise.allSettled(coversToDraw.map(c => {
         if (c.domImg) return Promise.resolve(c.domImg);
         return loadImageWithFallback(c.large, c.medium);
@@ -3931,8 +3948,10 @@ const BooklistApp = (function() {
       // Free the 3000x4800 canvas's ~58 MB backing store now rather than
       // whenever the garbage collector gets to it; back-to-back rebuilds
       // otherwise stack these up, which is what hits iOS canvas limits.
-      canvas.width = 0;
-      canvas.height = 0;
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       // Release the in-flight handle once this render settles, unless a
       // newer generation has already replaced it (then that one owns the
       // handle). Lets flushCollageRegen/undo tell when the collage caught up.
@@ -5791,9 +5810,9 @@ const BooklistApp = (function() {
    * functions run at full collage size on `scratch` with the sample
    * covers and the look's styling, and the result is downscaled to a
    * portrait card thumbnail — what the card shows IS the tool's output
-   * for this look. `scratch` is a full 3000x4800 work canvas owned by
-   * the modal build that requested the render (its ~57 MB backing
-   * store must not outlive the build).
+   * for this look. `scratch` is a full-size work canvas
+   * (sizeCollageCanvas) owned by the modal build that requested the
+   * render (its ~57 MB backing store must not outlive the build).
    */
   function renderLookCoverCanvas(look, rawText, images, scratch) {
     const ctx = scratch.getContext('2d');
@@ -6018,8 +6037,7 @@ const BooklistApp = (function() {
       // released with this closure when the fill completes or is
       // cancelled — its backing store must not outlive the build.
       const scratch = document.createElement('canvas');
-      scratch.width = CONFIG.COLLAGE_WIDTH_IN * CONFIG.PDF_DPI;
-      scratch.height = CONFIG.COLLAGE_HEIGHT_IN * CONFIG.PDF_DPI;
+      sizeCollageCanvas(scratch);
       const fill = (i) => {
         if (buildId !== _looksBuildSeq || i >= pending.length) return;
         const item = pending[i];
@@ -6212,9 +6230,22 @@ const BooklistApp = (function() {
   }
   
   /**
+   * The empty front cover box's text, with the shown format's upload
+   * sizes. index.html ships the bifold's 12-cover version of it;
+   * applyFrontCoverLayout keeps the size line right across a switch.
+   * @param {string} howMany - the last line: what Create Cover needs
+   */
+  function frontCoverPlaceholderHtml(howMany) {
+    return 'Click to upload a custom cover<br/><span class="cover-size-hint">'
+      + BookUtils.formatUploadHint(CONFIG.FORMATS[getFormat()].frontCoverUploadHint)
+      + '</span><br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(' + howMany + ')';
+  }
+
+  /**
    * Clears the front cover when switching to extended mode
    */
   function clearFrontCoverForExtendedMode(count) {
+    dropFormatCoverRebuild();
     const total = (typeof count === 'number' && count > CONFIG.MIN_COVERS_FOR_COLLAGE)
       ? count
       : getCollageCoverCount();
@@ -6228,7 +6259,7 @@ const BooklistApp = (function() {
     }
 
     if (placeholderText) {
-      placeholderText.innerHTML = 'Click to upload a custom cover<br/>(1500 × 2400 px works, 3000 × 4800 px ideal)<br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(Add covers 13-' + total + ' using the Additional Covers section)';
+      placeholderText.innerHTML = frontCoverPlaceholderHtml('Add covers 13-' + total + ' using the Additional Covers section');
     }
 
     elements.frontCoverUploader?.classList.remove('has-image');
@@ -6240,7 +6271,7 @@ const BooklistApp = (function() {
   function restoreFrontCoverPlaceholderText() {
     const placeholderText = elements.frontCoverUploader?.querySelector('.placeholder-text');
     if (placeholderText) {
-      placeholderText.innerHTML = 'Click to upload a custom cover<br/>(1500 × 2400 px works, 3000 × 4800 px ideal)<br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(Star 12 titles to include in the collage)';
+      placeholderText.innerHTML = frontCoverPlaceholderHtml('Star 12 titles to include in the collage');
     }
   }
 
@@ -6253,7 +6284,7 @@ const BooklistApp = (function() {
       : getCollageCoverCount();
     const placeholderText = elements.frontCoverUploader?.querySelector('.placeholder-text');
     if (placeholderText) {
-      placeholderText.innerHTML = 'Click to upload a custom cover<br/>(1500 × 2400 px works, 3000 × 4800 px ideal)<br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(Add covers 13-' + total + ' using the Additional Covers section)';
+      placeholderText.innerHTML = frontCoverPlaceholderHtml('Add covers 13-' + total + ' using the Additional Covers section');
     }
   }
   
@@ -8118,6 +8149,14 @@ const BooklistApp = (function() {
     const suggestedName = `${safeBase}.pdf`;
     
     showNotification('Generating PDF, please wait...', 'info', false);
+
+    // A cover still being remade for a format switch lands before anything
+    // is captured, never between the pages. The locks above keep another
+    // from starting. Nothing to wait for otherwise. A redraw that throws
+    // must not end the export here, before the try that lifts the locks.
+    if (_formatCoverRebuild) {
+      await formatCoverSettled().catch(err => console.error('[Booklister] Cover redraw failed:', err));
+    }
     
     // Hide elements for print
     const elementsToRestore = [];
@@ -8163,6 +8202,11 @@ const BooklistApp = (function() {
       // started. Resolves silently on broken/missing images so they
       // don't block the export.
       await waitForImagesDecoded('#print-page-1 img, #print-page-2 img');
+      // An app-made cover still in the other format's shape (its redraw
+      // failed, or had too few covers) prints as it is; say so at the end.
+      const coverNote = _trifoldAvailable
+        ? BookUtils.formatCoverExportNotice({ format: getFormat(), madeFor: getMadeCoverFormat() }) : '';
+      const notes = [coverNote, tightPanels].filter(Boolean).map(note => ' ' + note).join('');
       
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({
@@ -8207,10 +8251,10 @@ const BooklistApp = (function() {
       pdf.save(suggestedName);
       showNotification(
         'PDF download started. Print at Default or Actual Size scaling for best quality.'
-          + (tightPanels ? ' ' + tightPanels : ''),
+          + notes,
         'success',
         true,
-        tightPanels ? CONFIG.NOTIFICATION_DURATION_LONG_MS : 5000
+        notes ? CONFIG.NOTIFICATION_DURATION_LONG_MS : 5000
       );
 
       // Folio: excited about PDF. The 'satisfied' reaction overlays
@@ -8251,6 +8295,9 @@ const BooklistApp = (function() {
       elements.previewArea.style.zoom = savedZoom;
       elementsToRestore.forEach(item => item.el.style.display = item.display || '');
       setLoading(elements.exportPdfButton, false);
+      // Leaving a tour during the export skips this check; catch up. Only
+      // then: retrying a redraw that failed would replace the message above.
+      if (_coverMatchSkipped) matchCoverToFormat();
     }
   }
   
@@ -8411,7 +8458,8 @@ const BooklistApp = (function() {
    * hidden, the bifold's centre .page-divider shows only where a fold is
    * at the page centre, and every other fold gets a .fold-line (editor
    * only; print mode hides it like the divider). Then sizes the back
-   * panel's QR block and logo box (applyBackPanelLayout).
+   * panel's QR block and logo box (applyBackPanelLayout), the title blocks
+   * and the front cover box.
    */
   function applyPageLayout(format) {
     const layout = BookUtils.getPageLayout(format);
@@ -8443,6 +8491,150 @@ const BooklistApp = (function() {
     });
     applyBackPanelLayout(format);
     applyTitleBlockLayout(format);
+    applyFrontCoverLayout(format);
+  }
+
+  /**
+   * Size the front cover box for a format (CONFIG.FORMATS frontCoverBox:
+   * bifold 480 x 768, as styles.css has it; tri-fold 306 x 768) and name
+   * its upload sizes in the empty box. An image in the box is fitted whole
+   * and centered, whatever its shape.
+   */
+  function applyFrontCoverLayout(format) {
+    const spec = CONFIG.FORMATS[format];
+    const box = elements.frontCoverUploader;
+    if (!box) return;
+    box.style.width = `${spec.frontCoverBox.widthPx}px`;
+    box.style.height = `${spec.frontCoverBox.heightPx}px`;
+    const size = BookUtils.formatUploadHint(spec.frontCoverUploadHint);
+    box.querySelectorAll('.cover-size-hint').forEach(el => { el.textContent = size; });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Front cover per format (docs/trifold/DECISIONS.md A25)
+  // ---------------------------------------------------------------------------
+  // A cover the app made (dataset.isAutoGenerated) follows the format: the
+  // switch redraws it in the new format's shape from the titles that format
+  // shows. An uploaded cover is never touched. The redraw pushes no undo
+  // step of its own: the switch's snapshot holds the old format with its old
+  // cover, and Undo waits for a redraw that is still running
+  // (flushCollageRegen), so one step brings back both. It lands with an
+  // autosave, like every rebuild.
+
+  /** Whether the front cover box holds a cover the app made. */
+  function hasAutoGeneratedCover() {
+    const box = elements.frontCoverUploader;
+    return !!box && box.classList.contains('has-image')
+      && box.querySelector('img')?.dataset.isAutoGenerated === 'true';
+  }
+
+  /** The format an app-made cover in the box was drawn for; null for none, an upload, or another size. */
+  function getMadeCoverFormat() {
+    if (!hasAutoGeneratedCover()) return null;
+    const img = elements.frontCoverUploader.querySelector('img');
+    return BookUtils.getCollageFormat(img.naturalWidth, img.naturalHeight);
+  }
+
+  /**
+   * Hold `work` as the rebuild under way until the cover has settled, or a
+   * newer one replaces it. A setting changed meanwhile starts the drawing
+   * over, which ends `work` early with nothing landed; the rebuild is then
+   * that newer drawing, so this holds on until none is running or queued.
+   */
+  function trackFormatCoverRebuild(work) {
+    const settled = work.catch(() => {}).then(async () => {
+      while (_formatCoverRebuild === settled && collageRegenPending()) {
+        await (_collageRegenPromise || afterNextPaint());
+      }
+      if (_formatCoverRebuild === settled) _formatCoverRebuild = null;
+    });
+    _formatCoverRebuild = settled;
+    return settled;
+  }
+
+  /**
+   * Discard a rebuild under way because something newer owns the box: an
+   * upload, the delete button, a loaded or restored state, the tour.
+   * Without this it would land a second later on top of an uploaded cover.
+   * No effect when there is none.
+   */
+  function dropFormatCoverRebuild() {
+    if (!_formatCoverRebuild) return;
+    _formatCoverRebuild = null;
+    debouncedCoverRegen.cancel();
+    discardCollageInFlight();
+  }
+
+  /** Keep a collage being drawn from landing, and count it as not being drawn. */
+  function discardCollageInFlight() {
+    _collageGenId++;
+    _collageRegenPromise = null;
+  }
+
+  /**
+   * Wait until the cover is in the format's shape, including a rebuild
+   * that a style change in the meantime has started over (run at once if
+   * it is still queued).
+   */
+  async function formatCoverSettled() {
+    while (_formatCoverRebuild || collageRegenPending()) {
+      await (collageRegenPending() ? flushCollageRegen() : _formatCoverRebuild);
+    }
+  }
+
+  /** Redraw the cover for the shown format; false where it has too few covers. */
+  function rebuildCoverForFormat() {
+    if (!BookUtils.hasEnoughCoversForCollage(getFormatBooks(), extraCollageCovers, getCollageCoverCount())) return false;
+    trackFormatCoverRebuild(generateCoverCollage());
+    return true;
+  }
+
+  /**
+   * The switch's half: redraw a cover the app made, or one it is drawing
+   * right now for the format just left. Where the new format has too few
+   * covers the old cover stays, as after any refused rebuild. It may well
+   * be the new format's own (switched away while the other was short, and
+   * back), so what it was drawn for is read off its size.
+   * @returns {string} a notice about a cover that is in another shape or
+   *   was not made, or ''
+   */
+  function switchCoverFormat() {
+    const drawing = _collageRegenPromise !== null;
+    if (!drawing && !hasAutoGeneratedCover()) return '';
+    // A queued rebuild would only repeat this one, or its refusal.
+    debouncedCoverRegen.cancel();
+    if (rebuildCoverForFormat()) return '';
+    if (drawing) discardCollageInFlight(); // in the old format's shape
+    const kept = hasAutoGeneratedCover();
+    const madeFor = getMadeCoverFormat();
+    if (madeFor === getFormat()) return '';
+    const count = getCollageCoverCount();
+    return BookUtils.formatCoverShortNotice({
+      format: getFormat(), kept, madeFor, needed: count,
+      have: BookUtils.countTotalCovers(getFormatBooks(), extraCollageCovers, count),
+    });
+  }
+
+  /**
+   * After a state is applied (undo, redo, Load, the draft): redraw an
+   * app-made cover that is in another format's shape. States can hold one:
+   * a draft or an undo step caught between a switch and its rebuild, or a
+   * tri-fold list from before the tri-fold had covers of its own. Told by
+   * the image's size, so an old bifold cover of some other size is left
+   * alone. Does nothing where the tri-fold is unavailable.
+   */
+  function matchCoverToFormat() {
+    _coverMatchSkipped = isExportingPdf;
+    if (!_trifoldAvailable || isExportingPdf || !hasAutoGeneratedCover()) return;
+    const img = elements.frontCoverUploader.querySelector('img');
+    const decoded = typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve();
+    const settled = trackFormatCoverRebuild(decoded.then(() => {
+      if (_formatCoverRebuild !== settled || _tourActive || !hasAutoGeneratedCover()) return null;
+      if (collageRegenPending()) return _collageRegenPromise; // already being redrawn
+      const madeFor = getMadeCoverFormat();
+      if (!madeFor || madeFor === getFormat()) return null;
+      return rebuildCoverForFormat() ? _collageRegenPromise : null;
+    }));
   }
 
   /**
@@ -8837,29 +9029,32 @@ const BooklistApp = (function() {
     });
   }
 
-  let _hiddenTitlesNotice = ''; // the last one shown, to take down when stale
+  let _switchNotice = ''; // the last one shown, to take down when stale
 
   /**
-   * Say so when the switch just hid titles, and take that notice down
-   * when the next switch shows them again. From the switch only: undo,
-   * Load and the draft restore go through applyState.
+   * Say so when the switch just hid titles or had to keep the other
+   * format's cover (coverNotice, '' when it did not), and take that notice
+   * down when the next switch has nothing to say. From the switch only:
+   * undo, Load and the draft restore go through applyState.
    */
-  function noticeHiddenTitles(before, shownBefore) {
+  function noticeAfterSwitch(before, shownBefore, coverNotice) {
     const hidden = BookUtils.countHiddenTitles(myBooklist, MAX_BOOKS);
     const seen = hidden - BookUtils.countHiddenTitles(myBooklist, shownBefore);
-    if (seen > 0) {
-      _hiddenTitlesNotice = BookUtils.formatHiddenTitlesNotice({
-        format: getFormat(), from: before, room: MAX_BOOKS, hidden, seen,
-      });
-      showNotification(_hiddenTitlesNotice, 'info', true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
-    } else if (_hiddenTitlesNotice && elements.notificationArea?.textContent === _hiddenTitlesNotice) {
+    const titlesNotice = seen > 0 ? BookUtils.formatHiddenTitlesNotice({
+      format: getFormat(), from: before, room: MAX_BOOKS, hidden, seen,
+    }) : '';
+    const notice = [titlesNotice, coverNotice].filter(Boolean).join(' ');
+    if (notice) {
+      _switchNotice = notice;
+      showNotification(notice, 'info', true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
+    } else if (_switchNotice && elements.notificationArea?.textContent === _switchNotice) {
       hideNotification();
     }
   }
 
   /** The switch: change format and re-render. */
   function setFormat(value) {
-    if (_tourActive || !_trifoldAvailable) return;
+    if (_tourActive || isExportingPdf || !_trifoldAvailable) return;
     const before = getFormat();
     const shownBefore = MAX_BOOKS;
     setFormatState(value);
@@ -8871,8 +9066,9 @@ const BooklistApp = (function() {
     renderExtraCoversGrid();
     updateExtraCoversCount();
     syncResultButtonsToFormat();
+    const coverNotice = switchCoverFormat();
     debouncedSave();
-    noticeHiddenTitles(before, shownBefore);
+    noticeAfterSwitch(before, shownBefore, coverNotice);
   }
 
   /**
@@ -9197,6 +9393,8 @@ const BooklistApp = (function() {
       if (!silent) showNotification('Invalid or unsupported booklist file.', 'error');
       return;
     }
+
+    dropFormatCoverRebuild(); // it was for the cover this state replaces
     
     // Restore list name (with backwards compatibility for older files)
     const listName = loaded.meta?.listName || loaded.meta?.fileNameHint || '';
@@ -9488,6 +9686,8 @@ const BooklistApp = (function() {
       // Small delay to ensure DOM is ready
       setTimeout(() => generateCoverCollage(), 150);
     }
+
+    matchCoverToFormat();
 
     if (!silent) showNotification('Booklist loaded.', 'success');
   }
@@ -9854,6 +10054,7 @@ const BooklistApp = (function() {
       const reader = new FileReader();
       reader.onload = (event) => {
         compressImage(event.target.result, { maxDimension: 4800 }).then(compressed => {
+          dropFormatCoverRebuild();
           frontCoverImgElement.src = compressed;
           frontCoverImgElement.dataset.isPlaceholder = "false";
           frontCoverImgElement.dataset.isAutoGenerated = "false";
@@ -10785,6 +10986,7 @@ const BooklistApp = (function() {
         e.preventDefault();
         e.stopPropagation();
         pushUndo('upload-front-cover');
+        dropFormatCoverRebuild();
         const imgElement = elements.frontCoverUploader.querySelector('img');
         imgElement.src = CONFIG.TRANSPARENT_GIF;
         imgElement.dataset.isPlaceholder = 'true';
@@ -11654,7 +11856,7 @@ const BooklistApp = (function() {
     debouncedSave.cancel();
     debouncedCoverRegen.cancel();
     debouncedPreviewRegen.cancel();
-    _collageGenId++; // Invalidate any in-flight collage generation
+    discardCollageInFlight();
 
     const state = JSON.parse(jsonString);
     return _restoreImages(state).then(resolved => {
@@ -11898,6 +12100,7 @@ const BooklistApp = (function() {
     // 4. Activate tour guard (suppresses pushUndo + autosave)
     _tourActive = true;
     _isRestoring = true; // Also suppress side-effects during the blank reset
+    dropFormatCoverRebuild(); // exitTourMode's applyState starts it again
 
     // 5. Reset to blank. The tour always runs in the bifold; the user's
     // format (and wrap settings) are in the backup and come back with it
@@ -11993,7 +12196,7 @@ const BooklistApp = (function() {
 
     // Invalidate any in-flight collage generation and cancel debounced ops
     // so tour callbacks don't fire after state is restored
-    _collageGenId++;
+    discardCollageInFlight();
     debouncedSave.cancel();
     debouncedCoverRegen.cancel();
 

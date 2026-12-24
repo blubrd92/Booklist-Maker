@@ -22,11 +22,11 @@
  * both pages. checklist.pdf (one Letter page) and checklist.md hold the
  * same text. kit.json records what was measured just before each export.
  *
- * The tri-fold front cover is not built yet (stage 6; today's uploader
- * overhangs the narrow panel, A9), so lists 1 and 2 carry a stand-in cover
- * drawn here, shown in a box sized by a kit-only style to SPEC.md section
- * 7's 306 x 768 px (A22). Titles, covers, descriptions and the library
- * are invented.
+ * Every front cover is the app's own Create Cover, Classic with 12 covers.
+ * The kit the owner was given at Checkpoint C was made before the tri-fold
+ * had covers of its own and carried a drawn stand-in on lists 1 and 2
+ * (A22); everything else in it is the same. Titles, covers, descriptions
+ * and the library are invented.
  *
  * chunks/5.1.mjs imports buildPrintKit and checks what it returns.
  */
@@ -37,7 +37,7 @@ import { pathToFileURL } from 'node:url';
 import {
   LONG_DESCRIPTION, SAMPLE_TITLES, TOOL_DIR, appByline, capturePdf, createCover, fitState,
   launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, readFitWarning, readLogo, readTitlePanels,
-  saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl,
+  saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl, waitForCoverSize,
 } from './lib.mjs';
 
 export const KIT_DIR = join(TOOL_DIR, 'out', 'print-kit');
@@ -138,54 +138,12 @@ function drawLogo({ width, height, name }) {
   return c.toDataURL('image/png');
 }
 
-/**
- * The stand-in tri-fold front cover, 1913 x 4800 (SPEC.md 7: the front
- * panel's 306 x 768 content box at 600 DPI): a 3 x 5 grid of the starred
- * titles' covers under a header bar, and a line saying what it is.
- */
-async function drawStandInCover({ covers, header }) {
-  const W = 1913, H = 4800;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  x.fillStyle = '#f4efe6'; x.fillRect(0, 0, W, H);
-  const imgs = await Promise.all(covers.map(src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = src; })));
-  const barTop = 1640, barH = 900;
-  const cols = 3, gap = 60, cellW = (W - gap * (cols + 1)) / cols;
-  const rowsAbove = 2, rowsBelow = 3;
-  const cellHAbove = (barTop - gap * (rowsAbove + 1)) / rowsAbove;
-  const belowTop = barTop + barH;
-  const cellHBelow = (H - belowTop - 160 - gap * (rowsBelow + 1)) / rowsBelow;
-  const place = (img, cx, cy, cw, ch) => {
-    const s = Math.min(cw / img.width, ch / img.height);
-    const w = img.width * s, h = img.height * s;
-    x.drawImage(img, cx + (cw - w) / 2, cy + (ch - h) / 2, w, h);
-  };
-  let k = 0;
-  for (let r = 0; r < rowsAbove; r++) for (let col = 0; col < cols; col++, k++) {
-    place(imgs[k % imgs.length], gap + col * (cellW + gap), gap + r * (cellHAbove + gap), cellW, cellHAbove);
-  }
-  for (let r = 0; r < rowsBelow; r++) for (let col = 0; col < cols; col++, k++) {
-    place(imgs[k % imgs.length], gap + col * (cellW + gap), belowTop + gap + r * (cellHBelow + gap), cellW, cellHBelow);
-  }
-  x.fillStyle = '#1c2430'; x.fillRect(0, barTop, W, barH);
-  x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  const [l1, l2] = header.split('\n');
-  const fit = (text, size, weight) => {
-    for (; size > 40; size -= 10) { x.font = `${weight} ${size}px sans-serif`; if (x.measureText(text).width <= W * 0.86) break; }
-  };
-  fit(l1, 300, 'bold'); x.fillText(l1, W / 2, barTop + barH * 0.38);
-  fit(l2, 190, 'normal'); x.fillText(l2, W / 2, barTop + barH * 0.74);
-  x.fillStyle = '#6b6257'; x.font = 'italic 70px sans-serif';
-  x.fillText('Stand-in front cover: tri-fold covers come in stage 6', W / 2, H - 90);
-  return c.toDataURL('image/jpeg', 0.92);
-}
-
 /* ------------------------------------------------------------------------ */
 /* Building the lists                                                       */
 /* ------------------------------------------------------------------------ */
 
-/** The kit-only style that sizes the front cover box to SPEC.md 7 (A22). */
-const STAND_IN_STYLE = '#preview-area[data-format="trifold"] #front-cover-uploader { width: 306px !important; height: 768px !important; }';
+/** Lists 1 to 3's cover: Create Cover in the Classic layout, no shelves. */
+const KIT_COVER = { layout: 'classic', shelves: false };
 
 async function uploadLogo(page, { width, height }) {
   const before = await page.evaluate(() => document.querySelector('#branding-uploader img').getAttribute('src'));
@@ -195,17 +153,6 @@ async function uploadLogo(page, { width, height }) {
     const up = document.querySelector('#branding-uploader');
     const img = up.querySelector('img');
     return img.getAttribute('src') !== prev && img.src.startsWith('data:') && !up.classList.contains('is-fallback') && img.complete;
-  }, before, { timeout: 30000 });
-}
-
-async function uploadStandInCover(page, covers) {
-  const before = await page.evaluate(() => document.querySelector('#front-cover-uploader img').getAttribute('src'));
-  const cover = await page.evaluate(drawStandInCover, { covers, header: COVER_HEADER });
-  await uploadDataUrl(page, '#front-cover-uploader input[type="file"]', cover, 'stand-in-cover.jpg');
-  // Wait for this upload's image itself, not just any loaded image.
-  await page.waitForFunction(prev => {
-    const img = document.querySelector('#front-cover-uploader img');
-    return img.getAttribute('src') !== prev && img.src.startsWith('data:') && img.complete && img.naturalWidth === 1913;
   }, before, { timeout: 30000 });
 }
 
@@ -305,6 +252,7 @@ async function readFacts(page) {
           height: r2(p.height) - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) },
         img: { left: r2(ir.left - pr.left), top: r2(ir.top - pr.top), width: r2(ir.width), height: r2(ir.height),
           naturalW: img.naturalWidth, naturalH: img.naturalHeight },
+        generated: img.dataset.isAutoGenerated === 'true',
       },
     };
     area.classList.remove('print-mode');
@@ -378,8 +326,8 @@ export function checklistSections(items) {
       `**${FILES.list1}.pdf**: ${l1.facts.titles.length} titles, QR code and logo. The everyday list.`,
       `**${FILES.list2}.pdf**: 20 titles with book, square and wide covers, every description at the Magic button's ceiling (293 characters) and "By Name - CALL" author lines. The worst case: the tool's fit warning (${flaggedText}).`,
       `**${FILES.list3}.pdf**: list 1 as a bifold, for comparison (its first ${l3.facts.titles.length} titles, the same QR code at ${qrSize(l3.facts)} instead of ${qrSize(l1.facts)}, the bifold logo, a Classic collage).`,
-      'Lists 1 and 2 carry a **stand-in front cover**: the real tri-fold covers come in stage 6.',
-      'The PDFs were made on a machine without Georgia or Calibri. Titles print in Liberation Serif, which is narrower than Georgia, so with real Georgia a title may take one more line and list 2 may be fuller than it looks here. Other text prints in Carlito, which has the same widths as Calibri. Before deciding on sizes, also open the `trifold` preview on your own computer, Load the matching `.booklist` from the kit and Generate PDF there (its front cover still overhangs until stage 6).',
+      'The front covers are the tool\'s own **Create Cover** (Classic, 12 covers). Tri-fold covers are still being designed: check where they sit, not how they look.',
+      'The PDFs were made on a machine without Georgia or Calibri. Titles print in Liberation Serif, which is narrower than Georgia, so with real Georgia a title may take one more line and list 2 may be fuller than it looks here. Other text prints in Carlito, which has the same widths as Calibri. Before deciding on sizes, also open the `trifold` preview on your own computer, Load the matching `.booklist` from the kit and Generate PDF there.',
     ],
     print: [
       'Letter paper, **landscape, double-sided, flip on short edge**, **Actual Size** (or Default) scaling, never Fit to Page: exactly how the bifold is printed. Use the paper and printer you use for bifolds.',
@@ -456,40 +404,35 @@ export async function buildPrintKit({ outDir = KIT_DIR, port = 8775, log = () =>
     const shortNames = SAMPLE_TITLES.map(([t]) => t.replace(/^(The|A) /, '').split(':')[0]);
     const covers1 = await page.evaluate(drawCovers, { aspects: LIST1_ASPECTS, names: shortNames });
     const covers2 = await page.evaluate(drawCovers, { aspects: Array.from({ length: 20 }, (_, i) => LIST2_ASPECTS[i % 3]), names: shortNames });
-    const standIn = await page.addStyleTag({ content: STAND_IN_STYLE });
 
     // List 1, tri-fold.
     await loadBooklist(page, list1State(base, covers1), 'kit-1.booklist');
     await page.fill('#list-name-input', LIST_NAME);
     await setFieldValue(page, '#cover-title-input', COVER_HEADER);
-    // The header edit armed the 350 ms cover rebuild, which replaces any
-    // cover in the box when it fires (NOTES.md 5.1). Let it lapse while
-    // the box is still empty, before the stand-in goes in.
+    // The header edit armed the 350 ms cover rebuild. Let it lapse while
+    // the box is still empty, so createCover waits for its own cover.
     await settle(page, 1000);
     await generateQr(page);
     await uploadLogo(page, { width: 1900, height: 900 });
-    await uploadStandInCover(page, covers1.slice(0, 15));
+    await createCover(page, KIT_COVER);
     const list1 = await exportItem(page, outDir, FILES.list1, log);
 
-    // List 3: the same list as a bifold, with its own logo and a real collage.
-    await standIn.evaluate(el => el.remove());
+    // List 3: the same list as a bifold, with its own logo. The switch
+    // redraws the cover in the bifold's shape by itself (A25).
     await page.evaluate(() => document.querySelector('input[name="booklist-format"][value="bifold"]').click());
-    await settle(page, 600);
+    await waitForCoverSize(page, 3000, 4800);
     await uploadLogo(page, { width: 3000, height: 900 });
-    await createCover(page, { layout: 'classic', shelves: false });
     const list3 = await exportItem(page, outDir, FILES.list3, log);
 
     // List 2, tri-fold, the longest descriptions. The Load clears list 3's
-    // collage (the file has no front cover and does not ask for a rebuild),
-    // so the stand-in goes into an empty box.
-    await page.addStyleTag({ content: STAND_IN_STYLE });
+    // collage (the file has no front cover and does not ask for a rebuild).
     await loadBooklist(page, list2State(base, covers2), 'kit-2.booklist');
     await page.fill('#list-name-input', `${LIST_NAME} (longest descriptions)`);
     await setFieldValue(page, '#cover-title-input', COVER_HEADER);
     // The header edit armed the 350 ms cover rebuild; let it lapse while
     // the box is empty (it rebuilds only a box holding an image).
     await settle(page, 1500);
-    await uploadStandInCover(page, covers2.slice(0, 15));
+    await createCover(page, KIT_COVER);
     const list2 = await exportItem(page, outDir, FILES.list2, log);
 
     const items = [list1, list2, list3];
@@ -521,8 +464,8 @@ export async function buildPrintKit({ outDir = KIT_DIR, port = 8775, log = () =>
  * What would make the kit wrong to hand over, as sentences (none when it
  * is fine): page errors while building, a QR code on lists 1 and 3 that
  * is not a generated code for QR_URL (a failed generation leaves the
- * placeholder, same size), or a front cover that is not the one meant
- * (the stand-in on lists 1 and 2, a 3000 x 4800 collage on 3).
+ * placeholder, same size), or a front cover that is not a collage in the
+ * list's format (1913 x 4800 on lists 1 and 2, 3000 x 4800 on 3).
  * chunks/5.1.mjs checks much more; this is the CLI's floor.
  */
 export function kitProblems(kit) {
@@ -534,9 +477,9 @@ export function kitProblems(kit) {
       out.push(`${it.name}: the QR code is not a generated code for ${QR_URL} (${JSON.stringify(q)})`);
     }
   }
-  for (const [it, w, h, what] of [[l1, 1913, 4800, 'the stand-in'], [l2, 1913, 4800, 'the stand-in'], [l3, 3000, 4800, 'a Classic collage']]) {
+  for (const [it, w, h, what] of [[l1, 1913, 4800, 'a tri-fold collage'], [l2, 1913, 4800, 'a tri-fold collage'], [l3, 3000, 4800, 'a bifold collage']]) {
     const img = it.facts.frontCover.img;
-    if (!it.facts.frontCover.hasImage || img.naturalW !== w || img.naturalH !== h) {
+    if (!it.facts.frontCover.hasImage || !it.facts.frontCover.generated || img.naturalW !== w || img.naturalH !== h) {
       out.push(`${it.name}: front cover is ${img.naturalW} x ${img.naturalH}, not ${what} (${w} x ${h})`);
     }
   }

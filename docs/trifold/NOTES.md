@@ -26,12 +26,11 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - `CONFIG.FORMATS.bifold|trifold` drives the pages, title placement and
   limits, title blocks and back panel, almost always through `BookUtils`
   (`getPageLayout`, `getTitlePanels`, `getMaxBooks`, `getTitleBlockLayout`,
-  `getBackPanelLayout`...). Not read by the app yet: `collageCanvas`,
-  `coverCounts`, `defaultCoverCount`, `extraCoversGrid`, `frontCoverBox` and
-  `frontCoverUploadHint`, which wait for stage 6, and
+  `getBackPanelLayout`...). Not read by the app yet: `coverCounts`,
+  `defaultCoverCount` and `extraCoversGrid`, which wait for 6.2, and
   `titleLastPaddingBottomPx`, which styles.css holds. The old constants
-  (`TOTAL_SLOTS` 15, `MAX_BOOKS_*`, `COVER_THUMB_*`, `COLLAGE_*_IN`...) are
-  still there for the code and tests that use them. Panel ids in the table
+  (`TOTAL_SLOTS` 15, `MAX_BOOKS_*`, `COVER_THUMB_*`...; `COLLAGE_*_IN` went
+  in 6.1) are still there for the code and tests that use them. Panel ids in the table
   have no `#`. `maxBooks[n]` is the limit with n back elements.
 - Size a collage canvas from `collageCanvas.widthPx`, not inches x DPI (1912.5
   trap; decision A1).
@@ -394,10 +393,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   facts, so a changed CONFIG.FORMATS value needs only a rebuild.
 - check.mjs now clears only the top-level PNGs in `out/`, so
   `check:bifold` no longer deletes `out/print-kit/` or chunk folders.
-- The tri-fold front cover in the kit is a stand-in in a box a kit-only
-  style sizes to 306 x 768 (A22). Once 6.1 sizes the uploader, drop
-  `STAND_IN_STYLE` and the stand-in, use Create Cover, and change 5.1.mjs's
-  stand-in checks to the real cover.
+- (6.1) The kit's stand-in front cover is gone: every cover is Create
+  Cover. The kit the owner has (Checkpoint C) still carries it (A22).
 - `debouncedCoverRegen` regenerates whenever the front cover box holds an
   image when its 350 ms timer fires, whoever put it there. A cover
   uploaded within 350 ms of a cover header edit is replaced by a collage.
@@ -466,6 +463,37 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   timing. Give it a `via` round the other blocks when the check is about the
   destination (2.3.mjs's corner check).
 
+## 6.1
+
+- `sizeCollageCanvas(canvas)` sizes both collage canvases (the cover and the
+  Looks scratch) from `collageCanvas`; `applyFrontCoverLayout(format)` (end
+  of `applyPageLayout`) sizes the box and its size line. The empty box's
+  text comes from `frontCoverPlaceholderHtml(lastLine)`; 6.2 changes only
+  the last lines ("Star 12 titles...").
+- The switch's redraw (A25) is app.js's "Front cover per format" section.
+  `_formatCoverRebuild` is the promise the export waits for. Anything new
+  that puts something else in the front cover box must call
+  `dropFormatCoverRebuild()` first, or the redraw lands on top of it.
+  The promise holds until nothing is being drawn or queued, so it also
+  covers a redraw that a setting changed meanwhile started over.
+  `matchCoverToFormat()` (end of `applyState`) redraws an app-made cover
+  whose pixel size is another format's.
+- To cancel a collage being drawn, call `discardCollageInFlight()`, never
+  `_collageGenId++` alone: the promise left behind makes the next switch
+  think a cover is being drawn (it once drew over an upload after a tour).
+- 6.1.mjs runs its sections side by side (`section()` queues them, `AT_ONCE`
+  at a time), about a minute instead of three and a half.
+- **For 6.2**: `rebuildCoverForFormat` and the "too few covers" notice use
+  `getCollageCoverCount()`. When the switch also changes the count, set the
+  new count before `switchCoverFormat` runs in `setFormat`, and without
+  `setCollageCoverCount`'s user path, which clears the cover and stars
+  titles.
+- Every layout runs at 1913 x 4800 without errors with the bifold's 12
+  covers; Classic leaves wide gaps between rows (6.2, stage 7).
+- lib.mjs: `readFrontCover(page, { printMode })` and
+  `waitForCoverSize(page, w, h)`. 6.1.mjs's `holdableCovers` init script
+  holds a cover back at its last step, to act in the middle of a redraw.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
@@ -494,14 +522,6 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   1600; removed). Below a 900 px window the line wraps into the hint's
   two lines, so every name shows down to 769 (A19).
 
-## For 6.1
-
-- (from 2.4) At 390 px the tri-fold Preview scrolls sideways by 41 px
-  because `#front-cover-uploader` is still 480 px wide (A9). Once it is
-  306 x 768, change 2.4.mjs's "front cover uploader still overhangs" check
-  to "no sideways scroll" (scroll width equals client width), as its bifold
-  check already says.
-
 ## For 6.2
 
 - (from 2.1) Decide what a tri-fold `applyState` does with more stars than
@@ -526,6 +546,18 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   badges 15). A switch from an 18-title tri-fold now lands there routinely.
   Counting only the first `MAX_BOOKS` would fix both; not done because it
   changes the bifold.
+
+- (6.1) **A cover uploaded while the app is redrawing its own is replaced
+  when that redraw lands** (on main too, reproduced): an upload within about
+  100 ms of a star or a setting change, or up to 450 ms after typing in the
+  cover header. A redraw a format switch started no longer does this; every
+  other one does, in both formats. The fix is one line in the upload
+  handler; not done because it changes the bifold.
+- (6.1) **A cover request that never answers leaves Generate PDF waiting
+  with no file for 90 seconds or more** (on main too, reproduced), with
+  only "Generating PDF, please wait..." on screen. A shorter limit, or a
+  message naming the cover, would fix it; not done because it changes the
+  bifold's export.
 
 ## Owner suggestions from the December review (already on main; do not fix unasked)
 - (Fixed on main December 24, 2026: a title typed into an empty slot missing

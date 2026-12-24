@@ -186,9 +186,9 @@ describe('CONFIG value constraints', () => {
     expect(globalThis.CONFIG.ZOOM_PANEL_REFLOW_MAX_PX).toBeGreaterThan(768);
   });
 
-  it('collage canvas geometry constants are positive inches', () => {
-    expect(globalThis.CONFIG.COLLAGE_WIDTH_IN).toBeGreaterThan(0);
-    expect(globalThis.CONFIG.COLLAGE_HEIGHT_IN).toBeGreaterThan(0);
+  it("each format's collage canvas has its own size (a cover's size tells its format)", () => {
+    const sizes = Object.values(globalThis.CONFIG.FORMATS).map(f => `${f.collageCanvas.widthPx}x${f.collageCanvas.heightPx}`);
+    expect(new Set(sizes).size).toBe(sizes.length);
   });
 });
 
@@ -674,10 +674,8 @@ describe('CONFIG.FORMATS', () => {
     });
 
     it('the collage matches the existing constants', () => {
-      expect(B().collageCanvas).toEqual({
-        widthPx: C().COLLAGE_WIDTH_IN * C().PDF_DPI,
-        heightPx: C().COLLAGE_HEIGHT_IN * C().PDF_DPI,
-      });
+      // 5 x 8 in at 600 DPI, the canvas the bifold has always drawn on.
+      expect(B().collageCanvas).toEqual({ widthPx: 5 * C().PDF_DPI, heightPx: 8 * C().PDF_DPI });
       expect(B().coverCounts).toEqual(C().COLLAGE_COVER_COUNTS);
       expect(B().defaultCoverCount).toBe(C().MIN_COVERS_FOR_COLLAGE);
       expect(B().extraCoversGrid).toBe(true);

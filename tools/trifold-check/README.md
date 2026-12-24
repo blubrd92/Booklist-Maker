@@ -53,7 +53,8 @@ node tools/trifold-check/print-kit.mjs              # out/print-kit/
 node tools/trifold-check/print-kit.mjs --out=<dir>  # somewhere else
 ```
 
-The tri-fold front cover in the kit is a stand-in until stage 6
+The front covers are the app's own Create Cover. The kit published at
+Checkpoint C had a drawn stand-in on its tri-fold lists
 (docs/trifold/DECISIONS.md A22). `chunks/5.1.mjs` builds its own copy and
 checks it.
 

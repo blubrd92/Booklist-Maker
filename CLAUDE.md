@@ -534,7 +534,7 @@ Uploaded images are compressed on capture to reduce `.booklist` file size:
 - **Front cover uploads**: max 4800px, JPEG 0.92
 - **Branding uploads**: max 3000px, JPEG 0.92
 - **Extra cover uploads**: max 1600px, JPEG 0.92
-- **Auto-generated collage**: rendered at 3000x4800 (600 DPI), stored as JPEG 0.92 (was PNG)
+- **Auto-generated collage**: rendered at 3000x4800 (600 DPI; 1913x4800 in the tri-fold, `CONFIG.FORMATS` `collageCanvas`), stored as JPEG 0.92 (was PNG)
 - All thresholds are at or above the maximum rendered size at 600 DPI — no loss in print quality
 
 ### External Dependencies (CDN)

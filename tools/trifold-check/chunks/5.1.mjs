@@ -15,8 +15,8 @@
  *     code at 120 px (generated for the kit's QR target: the uploader's
  *     has-generated-qr and the code's title, not the same-size
  *     placeholder) and the tri-fold's own 306 x 144 logo (not the
- *     fallback), no panel too full, the stand-in cover (1913 x 4800)
- *     filling the front panel's 306 x 768 content box
+ *     fallback), no panel too full, a generated 1913 x 4800
+ *     collage filling the front panel's 306 x 768 content box
  *   - list 2: a tri-fold of 20 titles, 4 per panel, every description at
  *     the Magic button's ceiling (293 characters), book, square and wide
  *     covers, no QR code or logo; the fit warning marks the three inside
@@ -55,7 +55,7 @@ const OUT = join(TOOL_DIR, 'out', '5.1-kit');
 const kit = await buildPrintKit({ outDir: OUT, port: 8776 });
 const [l1, l2, l3] = kit.items;
 check(kit.errors.length === 0, 'no page errors while building the kit', kit.errors.join(' | '));
-check(kitProblems(kit).length === 0, "the CLI's hand-over checks pass (no page errors, generated QR codes, the intended front covers)", J(kitProblems(kit)));
+check(kitProblems(kit).length === 0, "the CLI's hand-over checks pass (no page errors, generated QR codes, a collage in each format's shape)", J(kitProblems(kit)));
 {
   // Plant each fault in a copy of the facts: the hand-over check must report it.
   const plant = (i, edit) => {
@@ -67,7 +67,7 @@ check(kitProblems(kit).length === 0, "the CLI's hand-over checks pass (no page e
   const wrongCover = f => { f.frontCover.img.naturalW = 3000; };
   for (const [i, edit, what] of [[0, placeholderQr, 'a placeholder QR code on list 1'], [2, placeholderQr, 'a placeholder QR code on list 3'],
     [0, f => { f.qrState.encodes = 'https://example.org/'; }, 'a QR code for another URL on list 1'],
-    [1, wrongCover, 'a collage instead of the stand-in on list 2'], [2, f => { f.frontCover.hasImage = false; }, 'no front cover on list 3']]) {
+    [1, wrongCover, "a bifold collage on list 2"], [2, f => { f.frontCover.hasImage = false; }, 'no front cover on list 3']]) {
     const got = plant(i, edit);
     check(got.length === 1 && got[0].startsWith(kit.items[i].name), `the hand-over checks report ${what}`, J(got));
   }
@@ -123,11 +123,11 @@ await browser.close();
   const d = f.descriptions;
   check(d.length === 18 && Math.min(...d) >= 150 && Math.max(...d) <= LONG_DESCRIPTION.length, 'list 1: descriptions 150 to 293 characters', J(d));
   const fc = f.frontCover;
-  check(fc.hasImage && fc.img.naturalW === 1913 && fc.img.naturalH === 4800, 'list 1: stand-in front cover, 1913 x 4800', J(fc.img));
+  check(fc.hasImage && fc.generated && fc.img.naturalW === 1913 && fc.img.naturalH === 4800, 'list 1: a generated front cover, 1913 x 4800', J(fc.img));
   check(near(fc.content.width, 306) && near(fc.content.height, 768), "list 1: front panel's content box 306 x 768", J(fc.content));
   check(near(fc.img.left, fc.content.left) && near(fc.img.width, fc.content.width) && fc.img.top >= fc.content.top - 0.5
     && fc.img.top + fc.img.height <= fc.content.top + fc.content.height + 0.5 && fc.img.height >= 767,
-  'list 1: the stand-in fills the front content box and stays inside it', J(fc));
+  'list 1: the cover fills the front content box and stays inside it', J(fc));
   const saved = l1.booklist;
   check(saved.ui.qrCodeUrl === QR_URL, `list 1 .booklist: saves ${QR_URL} as the QR code's URL`, saved.ui.qrCodeUrl);
   check(saved.ui.format === 'trifold' && saved.books.filter(b => !b.isBlank).length === 18 && !!saved.images.brandingTrifold,
@@ -150,7 +150,7 @@ await browser.close();
     `list 2: the fit warning marks the three inside panels (${flagged.map(id => `${id.replace('-panel', '')} ${f.fit.overPx[id]} px`).join(', ')})`, J(f.fit));
   const over = f.fit.overPx;
   check(Number(over['inside-left-panel']) > Number(over['inside-middle-panel']), 'list 2: the inside left is the most over (A18 case (c))', J(over));
-  check(f.frontCover.img.naturalW === 1913 && near(f.frontCover.img.width, 306), 'list 2: stand-in front cover in the 306 px box', J(f.frontCover.img));
+  check(f.frontCover.generated && f.frontCover.img.naturalW === 1913 && near(f.frontCover.img.width, 306), 'list 2: a generated front cover in the 306 px box', J(f.frontCover.img));
   check(l2.booklist.ui.format === 'trifold' && l2.booklist.books.filter(b => !b.isBlank).length === 20, 'list 2 .booklist: tri-fold, 20 titles');
 }
 
@@ -194,7 +194,7 @@ await browser.close();
     'fall 3 5/8 in (92 mm) and 7 5/16 in (186 mm)', 'inside, 3 11/16 in (94 mm) and 7 3/8 in (187 mm)',
     '(1/4 in to the text on each side)', 'a 1.25 in code', "list 3's 1.5 in code", 'QR code at 1.5 in instead of 1.25 in',
     'the 3.19 x 1.5 in logo box', 'title 13 pt, author 12 pt, description 11 pt',
-    'older one', QR_URL, '.booklist', 'stand-in front cover', `inside left by ${Number(l2.facts.fit.overPx['inside-left-panel']).toFixed(1)} px`,
+    'older one', QR_URL, '.booklist', '**Create Cover** (Classic, 12 covers)', `inside left by ${Number(l2.facts.fit.overPx['inside-left-panel']).toFixed(1)} px`,
   ];
   const missing = wants.filter(w => !md.includes(w));
   check(missing.length === 0, 'checklist names the files, print settings, fold, fold positions, QR and logo sizes, type sizes, QR target and the fit warning', J(missing));

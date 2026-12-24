@@ -2778,6 +2778,38 @@ describe('BookUtils hidden-title messages', () => {
     expect(f({ hidden: 7, seen: 5 })).toContain('The other 7 are hidden, not deleted. Switch back to Tri-fold to see 5 of them.');
   });
 
+  it('formatCoverShortNotice names both formats and the covers short', () => {
+    expect(BookUtils.formatCoverShortNotice({ format: 'bifold', kept: true, madeFor: 'trifold', needed: 12, have: 10 }))
+      .toBe("The front cover is still the tri-fold's: the bifold has 10 of the 12 covers a new one needs. Star or add more covers to redraw it.");
+    expect(BookUtils.formatCoverShortNotice({ format: 'trifold', kept: true, madeFor: 'bifold', needed: 16, have: 9 }))
+      .toContain("still the bifold's: the tri-fold has 9 of the 16 covers");
+  });
+
+  it('formatCoverShortNotice names no format for a cover of an unknown size, and says when none was made', () => {
+    expect(BookUtils.formatCoverShortNotice({ format: 'trifold', kept: true, madeFor: null, needed: 12, have: 11 }))
+      .toBe('The front cover was not redrawn: the tri-fold has 11 of the 12 covers a new one needs. Star or add more covers to redraw it.');
+    expect(BookUtils.formatCoverShortNotice({ format: 'bifold', kept: false, madeFor: null, needed: 12, have: 10 }))
+      .toBe('No new front cover was made: the bifold has 10 of the 12 covers a new one needs. Star or add more covers, then press Create Cover.');
+  });
+
+  it('formatCoverExportNotice speaks only when the cover is in the other format\'s shape', () => {
+    const f = BookUtils.formatCoverExportNotice;
+    expect(f({ format: 'trifold', madeFor: 'bifold' }))
+      .toBe('The front cover could not be redrawn for the tri-fold, so check it before you print.');
+    expect(f({ format: 'bifold', madeFor: 'trifold' })).toContain('redrawn for the bifold,');
+    expect(f({ format: 'trifold', madeFor: 'trifold' })).toBe('');
+    expect(f({ format: 'trifold', madeFor: null })).toBe('');
+  });
+
+  it('getCollageFormat tells a generated cover by its size, and nothing else', () => {
+    expect(BookUtils.getCollageFormat(3000, 4800)).toBe('bifold');
+    expect(BookUtils.getCollageFormat(1913, 4800)).toBe('trifold');
+    expect(BookUtils.getCollageFormat(1912, 4800)).toBe(null);
+    expect(BookUtils.getCollageFormat(4800, 3000)).toBe(null);
+    expect(BookUtils.getCollageFormat(1500, 2400)).toBe(null);
+    expect(BookUtils.getCollageFormat(0, 0)).toBe(null);
+  });
+
   it('formatNoEmptySlots says titles are hidden, or nothing when none are', () => {
     const f = BookUtils.formatNoEmptySlots;
     expect(f({ hidden: 0, seen: 0, other: 'trifold' })).toBe('');

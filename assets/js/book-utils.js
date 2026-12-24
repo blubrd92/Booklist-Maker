@@ -1403,6 +1403,61 @@
     },
 
     /**
+     * The notice after a switch that could not draw the front cover,
+     * because the format now shown has too few covers: "The front cover is
+     * still the tri-fold's: the bifold has 10 of the 12 covers a new one
+     * needs. Star or add more covers to redraw it." A kept cover whose size
+     * is no format's (one from an older version) is not said to be anyone's.
+     * @param {Object} opts
+     * @param {string} opts.format - the format now shown (CONFIG.FORMATS key)
+     * @param {boolean} opts.kept - a generated cover stayed in the box; false
+     *   when one was still being drawn and there is none to keep
+     * @param {?string} opts.madeFor - the format the kept cover was drawn
+     *   for (getCollageFormat), or null
+     * @param {number} opts.needed - covers the cover count asks for
+     * @param {number} opts.have - covers the shown format has for it
+     * @returns {string}
+     */
+    formatCoverShortNotice: function(opts) {
+      const name = function(f) { return CONFIG.FORMATS[f].label.toLowerCase(); };
+      const what = !opts.kept ? 'No new front cover was made'
+        : opts.madeFor ? 'The front cover is still the ' + name(opts.madeFor) + '\'s'
+          : 'The front cover was not redrawn';
+      return what + ': the ' + name(opts.format) + ' has ' + opts.have + ' of the ' + opts.needed
+        + ' covers a new one needs. Star or add more covers'
+        + (opts.kept ? ' to redraw it.' : ', then press Create Cover.');
+    },
+
+    /**
+     * What a finished export adds when the app-made front cover it printed
+     * is still in the other format's shape; '' otherwise.
+     * @param {Object} opts
+     * @param {string} opts.format - the format printed
+     * @param {?string} opts.madeFor - the format the cover was drawn for
+     *   (getCollageFormat), or null
+     * @returns {string}
+     */
+    formatCoverExportNotice: function(opts) {
+      if (!opts.madeFor || opts.madeFor === opts.format) return '';
+      return 'The front cover could not be redrawn for the ' + CONFIG.FORMATS[opts.format].label.toLowerCase()
+        + ', so check it before you print.';
+    },
+
+    /**
+     * Which format a generated front cover was drawn for, by its size in
+     * pixels (each format's collageCanvas has its own).
+     * @param {number} width
+     * @param {number} height
+     * @returns {?string} a CONFIG.FORMATS key, or null for any other size
+     */
+    getCollageFormat: function(width, height) {
+      return Object.keys(CONFIG.FORMATS).find(function(f) {
+        const canvas = CONFIG.FORMATS[f].collageCanvas;
+        return canvas.widthPx === width && canvas.heightPx === height;
+      }) || null;
+    },
+
+    /**
      * The "no empty slots" message where filled titles are hidden, '' when
      * none are. "No empty title slots. 5 of your titles are hidden in
      * this format. Switch to Tri-fold to see them, or remove a title
