@@ -1743,6 +1743,9 @@ body.is-dragging-title * {
   user-select: none;
   cursor: grabbing !important;
 }
+/* A disabled button swallows the mouse release, so letting go over a
+   greyed-out star left the title stuck to the pointer. */
+body.is-dragging-title .star-button:disabled { pointer-events: none; }
 
 /* --- DRAG CONTROLS --- */
 .list-item-controls {
