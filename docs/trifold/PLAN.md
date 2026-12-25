@@ -44,7 +44,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-C | **Checkpoint C**: owner prints, folds, scans | waiting | Page: https://claude.ai/artifact/RrqTDTitxtMZtUQZqdiKWC (PDFs sent in chat December 24, 2026). Settles A18. The build carries on (O17). |
 | 6.1 | Collage canvas per format | done | Tri-fold covers draw at 1913 x 4800 in a 306 x 768 box. A format switch redraws an app-made cover (one undo restores both), never an uploaded one; the newest action wins and a PDF waits. Two fix rounds. A25, A26; closes A9. Layouts still use the bifold counts until 6.2. |
 | 6.2 | Tri-fold cover counts | done | 15 (default) and 18, saved beside the bifold's count (ui.collageCoverCountTrifold). Stars and added covers are shared and no longer trimmed by undo, reload or Load; the switch and the grid say when stars crowd out added covers; an uploaded front cover survives a count change on the tri-fold. Classic's 3 x 5 and 3 x 6 grids came along. Two fix rounds; the runner read the last one. A27, A28; closes A6's star note. For the owner at D: should a switch star titles up to 15? |
-| 6.3 | Tri-fold cover header sizes | todo | |
+| 6.3 | Tri-fold cover header sizes | done | Lines 22 / 17 / 14 pt, shared 20 pt. The tri-fold follows the bifold's sizes in proportion until one is typed there (styles.coverTitle.trifoldSizesPt); the bifold comes back byte for byte. Passed first time; the runner fixed a typed 0 staying in the box. A29. For the owner at D: 24 / 18 / 14 is the bolder set. |
 | 6.4 | Honeycomb and Jigsaw | todo | |
 | 7.1 | Classic and Bookshelf | todo | |
 | 7.2 | Masonry | todo | |
@@ -464,8 +464,8 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
   `layoutJigsaw`, `cutJigsawSeams` and their tests; `drawLayoutHoneycomb`,
   `drawLayoutJigsaw`.
 - **Do**: both layouts at the tri-fold canvas, 15 and 18 covers; the other
-  four layouts are unavailable in tri-fold with a short explanation (the way
-  Stretch is disabled with a hint for Masonry).
+  four layouts stay available: they draw already, stage 7 tunes them right
+  after, and nothing reaches booklister.org before E (runner, December 25).
 - **Accept**: new unit tests at 1913 x 4800 for both rules (every title whole
   at least once; repeats never touch) at every bar position and Cover Size up
   to 100. At 105 and 110 the whole-title rule bends on purpose (measured here:
@@ -475,6 +475,10 @@ a narrower flap, which is one number in `CONFIG.FORMATS`).
   unchanged.
 
 ## Stage 7: the other four layouts
+
+6.4 and stage 7 are built side by side: 6.4 and 7.1 in the main checkout, 7.2
+and 7.3 in a second, 7.4 in a third. Decision rows are reserved so they do not
+clash: A30 (6.4), A31 (7.1), A32 (7.2), A33 (7.3), A34 (7.4).
 
 One chunk per layout (7.1 Classic with its Shelves option, 7.2 Masonry, 7.3
 Staggered, 7.4 Tilted, which is last because its patterns are hand-tuned per

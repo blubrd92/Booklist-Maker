@@ -512,6 +512,27 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - lib.mjs: `coverHues(n)` and `readTitlesOnCover(page, hues)` (which titles
   are on the generated cover; moved out of 6.1.mjs).
 
+## 6.3
+
+- The header's size boxes show the format on screen (A29). Never read the
+  bifold's sizes from them, or write one directly: go through
+  `captureHeaderSizes()`, `getBifoldHeaderSizeValues()` and
+  `renderHeaderSizes(format, bifoldValues)` (app.js). For drawing,
+  `getCoverTitleStyles()` already gives the shown format's. The arithmetic is
+  `BookUtils.getHeaderSizes` / `pickOwnHeaderSizes`; the starting sizes are
+  `CONFIG.FORMATS[f].headerSizesPt`.
+- `styles.coverTitle.simple` and `.lines` in a saved state are the bifold's
+  sizes, whichever format shows. A fixture that wants a size on the tri-fold
+  sets `styles.coverTitle.trifoldSizesPt` (`{ simple, lines }`, null = follow).
+- For 6.4 and 7.x: at the starting sizes the bar takes 6 to 18 % of the page
+  styled per line (the default) and up to 25 % with one shared style in a
+  wide font (the bifold's sizes gave up to 34 and 66 %). A user can still
+  type anything.
+- As on the bifold, text in the bar may run to its very edges: BG Pad X
+  starts at 0, so a line wraps only when it is wider than the page.
+- lib.mjs: `HEADER_BAR_PROBE` (openApp initScript) + `readHeaderBar(page)`:
+  the drawn bar's lines, sizes, share of the page and side margin.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED

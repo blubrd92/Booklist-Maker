@@ -97,6 +97,13 @@ const BooklistApp = (function() {
   // written back as read even where the tri-fold does not show. The count
   // buttons only mirror it: read getCollageCoverCount().
   let _coverCounts = BookUtils.readCoverCounts(null);
+  // The cover header's four sizes (shared, lines 1 to 3; A29). The size
+  // boxes show the format on screen and are the truth for it. While that
+  // is the tri-fold, the bifold's are kept here as their boxes held them.
+  // The tri-fold's own are null where they follow the bifold's.
+  // Go through captureHeaderSizes() / renderHeaderSizes().
+  let _bifoldHeaderSizes = null;
+  let _trifoldHeaderSizes = BookUtils.readOwnHeaderSizes(null);
   // Each format's own logo (SPEC.md section 6): a data URL or path, null
   // where it has none. The back panel's one uploader shows the current
   // format's (renderBrandingLogo); a tri-fold with none shows the bifold's
@@ -3424,11 +3431,49 @@ const BooklistApp = (function() {
     return { canvas, ctx };
   }
   
+  /** The header's four size boxes: shared styling, then lines 1 to 3. */
+  function headerSizeInputs() {
+    return [elements.coverFontSize, ...elements.coverLines.map(line => line.size)];
+  }
+
+  /**
+   * Read the size boxes into the format they belong to. On the tri-fold
+   * only sizes typed there are its own (BookUtils.pickOwnHeaderSizes).
+   * `_bifoldHeaderSizes` is null while the boxes show the bifold's.
+   */
+  function captureHeaderSizes() {
+    if (!_bifoldHeaderSizes) return;
+    _trifoldHeaderSizes = BookUtils.pickOwnHeaderSizes('trifold', _bifoldHeaderSizes.map(parseFloat),
+      _trifoldHeaderSizes, headerSizeInputs().map(input => parseFloat(input?.value)));
+  }
+
+  /** The bifold's four sizes as its boxes hold them, whichever format shows. */
+  function getBifoldHeaderSizeValues() {
+    return _bifoldHeaderSizes || headerSizeInputs().map(input => input?.value ?? '');
+  }
+
+  /** Show the format's header sizes in the boxes, given the bifold's as its boxes hold them. */
+  function renderHeaderSizes(format, bifoldValues) {
+    const trifold = format === 'trifold';
+    const shown = trifold
+      ? BookUtils.getHeaderSizes(format, bifoldValues.map(parseFloat), _trifoldHeaderSizes)
+      : bifoldValues;
+    headerSizeInputs().forEach((input, i) => { if (input) input.value = shown[i]; });
+    _bifoldHeaderSizes = trifold ? bifoldValues : null;
+    const hint = document.getElementById('cover-header-size-hint');
+    if (hint) hint.hidden = !trifold;
+  }
+
   /**
    * Extracts style settings from the cover title style group
    */
   function getCoverTitleStyles() {
     const pxPerPt = CONFIG.PDF_DPI / 72;
+    // An emptied box on the tri-fold draws at the size it goes back to.
+    captureHeaderSizes();
+    const trifoldSizes = _bifoldHeaderSizes
+      ? BookUtils.getHeaderSizes('trifold', _bifoldHeaderSizes.map(parseFloat), _trifoldHeaderSizes)
+      : null;
     const isAdvancedMode = elements.coverAdvancedToggle?.checked || false;
     const bgColor = document.getElementById('cover-title-bg-color')?.value || '#000000';
     const bgGradient = document.getElementById('cover-title-gradient-toggle')?.checked || false;
@@ -3451,7 +3496,7 @@ const BooklistApp = (function() {
       // Simple mode: single text with shared styling
       const text = (elements.coverTitleInput?.value || '').trim();
       const font = elements.coverFontSelect?.value || "'Oswald', sans-serif";
-      const sizePt = parseInt(elements.coverFontSize?.value || '40', 10);
+      const sizePt = parseInt(trifoldSizes ? trifoldSizes[0] : elements.coverFontSize?.value || '40', 10);
       const isBold = elements.coverBoldToggle?.classList.contains('active') || false;
       const isItalic = elements.coverItalicToggle?.classList.contains('active') || false;
       const color = elements.coverTextColor?.value || '#FFFFFF';
@@ -3474,9 +3519,10 @@ const BooklistApp = (function() {
       // reuse Line 3's controls (including its spacing value).
       const lineTexts = BookUtils.splitCoverLines(elements.coverTitleInput?.value || '');
       const lines = lineTexts.map((text, index) => {
-        const controls = elements.coverLines[Math.min(index, elements.coverLines.length - 1)];
+        const group = Math.min(index, elements.coverLines.length - 1);
+        const controls = elements.coverLines[group];
         const font = controls.font?.value || "'Oswald', sans-serif";
-        const sizePt = parseInt(controls.size?.value || '24', 10);
+        const sizePt = parseInt(trifoldSizes ? trifoldSizes[group + 1] : controls.size?.value || '24', 10);
         const isBold = controls.bold?.classList.contains('active') || false;
         const isItalic = controls.italic?.classList.contains('active') || false;
         const color = controls.color?.value || '#FFFFFF';
@@ -5731,6 +5777,9 @@ const BooklistApp = (function() {
   function buildLookTitleStyles(look, rawText) {
     const pxPerPt = CONFIG.PDF_DPI / 72;
     const ct = look.coverTitle;
+    // As applyLook stamps them: short of three lines, the last one repeats.
+    const sizes = BookUtils.getHeaderSizes(getFormat(), [ct.simple.sizePt,
+      ...[0, 1, 2].map(i => ct.lines[Math.min(i, ct.lines.length - 1)].sizePt)], []);
     const layout = {
       bgColor: ct.bgColor,
       bgGradient: !!ct.bgGradient,
@@ -5755,7 +5804,7 @@ const BooklistApp = (function() {
         text: String(rawText || '').trim(),
         font: s.font,
         fontStyle: BookUtils.buildCanvasFontStyle(s.bold, s.italic),
-        fontSizePx: s.sizePt * pxPerPt,
+        fontSizePx: sizes[0] * pxPerPt,
         color: s.color,
       };
     }
@@ -5768,7 +5817,7 @@ const BooklistApp = (function() {
           text,
           font: entry.font,
           fontStyle: BookUtils.buildCanvasFontStyle(entry.bold, entry.italic),
-          sizePx: entry.sizePt * pxPerPt,
+          sizePx: sizes[Math.min(i, 2) + 1] * pxPerPt,
           color: entry.color,
           spacingPx: (i > 0 ? entry.spacingPt : 0) * pxPerPt,
         };
@@ -5916,6 +5965,7 @@ const BooklistApp = (function() {
       bgGradientDirection: look.coverTitle.bgGradientDirection || 'to-bottom',
       simple: { ...look.coverTitle.simple },
       lines: [0, 1, 2].map(i => ({ ...lookLines[Math.min(i, lookLines.length - 1)] })),
+      trifoldSizesPt: null, // the look's own sizes, in the tri-fold's proportion
     };
 
     applyState(st, { silent: true });
@@ -8385,7 +8435,11 @@ const BooklistApp = (function() {
       };
     });
     
-    // Cover title styles - shared settings
+    // Cover title styles - shared settings. The sizes in `simple` and
+    // `lines` are the bifold's, as in every version; the tri-fold's own
+    // sit beside them in trifoldSizesPt (null: follows the bifold's).
+    captureHeaderSizes();
+    const headerSizes = getBifoldHeaderSizeValues();
     styles.coverTitle = {
       outerMarginPt: parseFloat(document.getElementById('cover-title-outer-margin')?.value ?? '10'),
       padXPt: parseFloat(document.getElementById('cover-title-pad-x')?.value ?? '0'),
@@ -8398,7 +8452,7 @@ const BooklistApp = (function() {
       // Simple mode styling
       simple: {
         font: elements.coverFontSelect?.value ?? "'Oswald', sans-serif",
-        sizePt: parseFloat(elements.coverFontSize?.value ?? '40'),
+        sizePt: parseFloat(headerSizes[0]),
         color: elements.coverTextColor?.value ?? '#FFFFFF',
         bold: !!elements.coverBoldToggle?.classList.contains('active'),
         italic: !!elements.coverItalicToggle?.classList.contains('active'),
@@ -8406,12 +8460,13 @@ const BooklistApp = (function() {
       // Advanced mode per-line styling with individual spacing
       lines: elements.coverLines.map((line, index) => ({
         font: line.font?.value ?? "'Oswald', sans-serif",
-        sizePt: parseFloat(line.size?.value ?? '24'),
+        sizePt: parseFloat(headerSizes[index + 1]),
         color: line.color?.value ?? '#FFFFFF',
         bold: !!line.bold?.classList.contains('active'),
         italic: !!line.italic?.classList.contains('active'),
         spacingPt: (index > 0 && line.spacing) ? parseFloat(line.spacing.value ?? '10') : 0,
       })),
+      trifoldSizesPt: { simple: _trifoldHeaderSizes[0], lines: _trifoldHeaderSizes.slice(1) },
     };
     
     return styles;
@@ -8445,10 +8500,14 @@ const BooklistApp = (function() {
    */
   function setFormatState(value) {
     // Bank the logo on screen against the format it belongs to before
-    // the format changes, then show the new format's.
+    // the format changes, then show the new format's. The header's size
+    // boxes likewise.
     captureShownBranding();
+    captureHeaderSizes();
+    const bifoldHeaderSizes = getBifoldHeaderSizeValues();
     _savedFormat = BookUtils.resolveFormat(value, _trifoldAvailable).saved;
     const shown = getFormat();
+    renderHeaderSizes(shown, bifoldHeaderSizes);
     if (elements.previewArea) elements.previewArea.dataset.format = shown;
     applyPageLayout(shown);
     applyDescriptionWrap();
@@ -9330,18 +9389,18 @@ const BooklistApp = (function() {
     // Simple mode styling
     const simple = ct.simple || {};
     if (elements.coverFontSelect) elements.coverFontSelect.value = simple.font ?? elements.coverFontSelect.value;
-    if (elements.coverFontSize) elements.coverFontSize.value = simple.sizePt ?? 40;
     if (elements.coverTextColor) elements.coverTextColor.value = simple.color ?? '#FFFFFF';
     if (elements.coverBoldToggle) elements.coverBoldToggle.classList.toggle('active', simple.bold !== false);
     if (elements.coverItalicToggle) elements.coverItalicToggle.classList.toggle('active', !!simple.italic);
     
     // Advanced mode per-line styling with individual spacing
     const savedLines = ct.lines || [];
-    const defaultSizes = [35, 25, 20];
+    const savedLineSizes = CONFIG.FORMATS.bifold.headerSizesPt.lines.map((size, i) => savedLines[i]?.sizePt ?? size);
+    _trifoldHeaderSizes = BookUtils.readOwnHeaderSizes(ct.trifoldSizesPt);
+    renderHeaderSizes(getFormat(), [simple.sizePt ?? CONFIG.FORMATS.bifold.headerSizesPt.simple, ...savedLineSizes].map(String));
     elements.coverLines.forEach((line, i) => {
       const saved = savedLines[i] || {};
       if (line.font) line.font.value = saved.font ?? "'Oswald', sans-serif";
-      if (line.size) line.size.value = saved.sizePt ?? defaultSizes[i];
       if (line.color) line.color.value = saved.color ?? '#FFFFFF';
       if (line.bold) line.bold.classList.toggle('active', i === 0 ? saved.bold !== false : !!saved.bold);
       if (line.italic) line.italic.classList.toggle('active', !!saved.italic);
@@ -10671,6 +10730,16 @@ const BooklistApp = (function() {
     // class on the bold/italic buttons, which is why those toggles silently
     // stopped working. The main loop handles all of these elements correctly
     // (with the pre-edit pattern for undo and debouncedSave() on every edit).
+
+    // A header size emptied on the tri-fold, or set to 0 or less, follows
+    // the bifold's again: show the size it goes back to.
+    headerSizeInputs().forEach(input => {
+      input?.addEventListener('change', () => {
+        if (!_bifoldHeaderSizes || parseFloat(input.value) > 0) return;
+        captureHeaderSizes();
+        renderHeaderSizes(getFormat(), _bifoldHeaderSizes);
+      });
+    });
 
     // Per-line style controls
     elements.coverLines.forEach((line, lineIdx) => {

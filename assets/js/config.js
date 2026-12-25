@@ -42,6 +42,9 @@
     // localStorage key for the preview chip's Tri-fold toggle ('1' / '0').
     // Read and written on *.pages.dev only (app.js, preview-helper.js).
     PREVIEW_TRIFOLD_STORAGE_KEY: 'booklister.previewTrifold',
+    // Smallest header size worked out from the bifold's, in points (the
+    // size boxes' own min). One the user types is kept as typed.
+    HEADER_SIZE_MIN_PT: 8,
     // The format a list has when nothing says otherwise (ui.format).
     DEFAULT_FORMAT: 'bifold',
 
@@ -89,6 +92,11 @@
     //   uploaded front cover in its box (DECISIONS.md A28). The bifold
     //   empties or replaces it, as it always has.
     // - classicGrids: Classic's [columns, rows] for each cover count.
+    // - headerSizesPt: the front cover header's starting sizes: shared
+    //   styling, then lines 1 to 3 of per-line styling. Every other
+    //   format's follow the bifold's in the proportion these two entries
+    //   set until one is typed there (BookUtils.getHeaderSizes). The
+    //   tri-fold's were measured at its 1913 px (DECISIONS.md A29).
     // - wrapDescriptionDefault: whether descriptions flow under the cover
     //   box by default (each format remembers its own setting).
     FORMATS: {
@@ -125,6 +133,7 @@
         extraCoversGrid: true,
         keepsUploadOnCountChange: false,
         classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
+        headerSizesPt: { simple: 40, lines: [35, 25, 20] },
         wrapDescriptionDefault: false,
       },
       trifold: {
@@ -166,6 +175,7 @@
         extraCoversGrid: false,
         keepsUploadOnCountChange: true,
         classicGrids: { 15: [3, 5], 18: [3, 6] },
+        headerSizesPt: { simple: 20, lines: [22, 17, 14] },
         wrapDescriptionDefault: true,
       },
     },

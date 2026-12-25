@@ -168,6 +168,68 @@
     },
 
     /**
+     * The front cover header's sizes in a format, in points: shared
+     * styling, then lines 1 to 3. The bifold's are the ones given. Another
+     * format shows the sizes typed there (`own`), and for the rest the
+     * bifold's in the proportion of the two formats' starting sizes
+     * (CONFIG.FORMATS headerSizesPt), so a header made larger on the
+     * bifold stays larger on the tri-fold's narrow cover too.
+     * @param {string} format
+     * @param {Array<number>} bifoldSizes - four sizes; one that is no
+     *   size (an emptied box) counts as the bifold's starting size
+     * @param {Array<?number>} own - four sizes typed in `format`, null
+     *   where none was
+     * @returns {Array<number>} a new array
+     */
+    getHeaderSizes: function(format, bifoldSizes, own) {
+      const flat = function(f) { return [CONFIG.FORMATS[f].headerSizesPt.simple].concat(CONFIG.FORMATS[f].headerSizesPt.lines); };
+      const starts = flat('bifold');
+      const target = flat(format);
+      return starts.map(function(start, i) {
+        const base = bifoldSizes[i] > 0 ? bifoldSizes[i] : start;
+        if (format === 'bifold') return base;
+        if (own[i] > 0) return own[i];
+        // Never lifted above the bifold's own size by the floor.
+        return Math.max(Math.min(CONFIG.HEADER_SIZE_MIN_PT, base), Math.round(base * target[i] / start));
+      });
+    },
+
+    /**
+     * Which header sizes are a format's own after its size boxes were
+     * edited: a size that differs from what the box would show by itself.
+     * An emptied box, or the following size typed back, follows the
+     * bifold again; a size already typed there stays typed even while it
+     * happens to equal the following one.
+     * @param {string} format
+     * @param {Array<number>} bifoldSizes - as for getHeaderSizes
+     * @param {Array<?number>} own - the format's own sizes so far
+     * @param {Array<number>} shown - what the four boxes hold now
+     * @returns {Array<?number>} a new array
+     */
+    pickOwnHeaderSizes: function(format, bifoldSizes, own, shown) {
+      const following = BookUtils.getHeaderSizes(format, bifoldSizes, []);
+      return shown.map(function(size, i) {
+        if (!(size > 0)) return null;
+        return size !== following[i] || own[i] === size ? size : null;
+      });
+    },
+
+    /**
+     * The tri-fold's own header sizes as saved in
+     * styles.coverTitle.trifoldSizesPt ({ simple, lines }, null where the
+     * size follows the bifold's). Files without it follow throughout.
+     * @param {*} value
+     * @returns {Array<?number>} four entries: shared, then lines 1 to 3
+     */
+    readOwnHeaderSizes: function(value) {
+      const src = (value && typeof value === 'object') ? value : {};
+      const lines = Array.isArray(src.lines) ? src.lines : [];
+      return [src.simple, lines[0], lines[1], lines[2]].map(function(v) {
+        return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+      });
+    },
+
+    /**
      * How many of the shown titles keep their star when a state is
      * applied. Both formats share the stars, and the tri-fold's 15 or 18
      * is more than a 12-cover bifold draws, so a state from a version that

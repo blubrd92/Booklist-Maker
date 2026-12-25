@@ -526,6 +526,49 @@ describe('Cover counts per format', () => {
     expect(BookUtils.readCoverCounts({ extendedCollageMode: true, collageCoverCount: 16 }).bifold).toBe(16);
   });
 
+  describe('cover header sizes per format', () => {
+    const START = [40, 35, 25, 20];
+    const NONE = [null, null, null, null];
+    const sizes = (bifold, own = NONE, format = 'trifold') => BookUtils.getHeaderSizes(format, bifold, own);
+
+    it('the bifold shows its own sizes, the tri-fold its starting sizes', () => {
+      expect(sizes([60, 12, 25.5, 20], [1, 2, 3, 4], 'bifold')).toEqual([60, 12, 25.5, 20]);
+      expect(sizes(START)).toEqual([20, 22, 17, 14]);
+    });
+
+    it('a size changed on the bifold is followed in proportion', () => {
+      expect(sizes([60, 50, 30, 18])).toEqual([30, 31, 20, 13]);
+    });
+
+    it('a followed size stops at the boxes\' 8 pt, or at the bifold\'s own if that is smaller', () => {
+      expect(sizes([14, 12, 9, 6])).toEqual([8, 8, 8, 6]);
+    });
+
+    it('an emptied bifold box counts as its starting size', () => {
+      expect(sizes([NaN, 0, null, undefined])).toEqual([20, 22, 17, 14]);
+    });
+
+    it('a size typed on the tri-fold is its own, whatever the bifold does', () => {
+      expect(sizes([60, 50, 30, 18], [null, 28, null, null])).toEqual([30, 28, 20, 13]);
+    });
+
+    it('pickOwnHeaderSizes keeps only what was typed there', () => {
+      const pick = (own, shown) => BookUtils.pickOwnHeaderSizes('trifold', START, own, shown);
+      expect(pick(NONE, [20, 22, 17, 14])).toEqual(NONE);
+      expect(pick(NONE, [20, 28, 17, 4])).toEqual([null, 28, null, 4]);
+      expect(pick([null, 28, null, null], [20, NaN, 17, 14])).toEqual(NONE); // emptied
+      expect(pick([null, 28, null, null], [20, 22, 17, 14])).toEqual(NONE); // typed back
+      expect(pick([null, 22, null, null], [20, 22, 17, 14])).toEqual([null, 22, null, null]); // already its own
+    });
+
+    it('readOwnHeaderSizes takes sizes only, and a file without any follows', () => {
+      expect(BookUtils.readOwnHeaderSizes(undefined)).toEqual(NONE);
+      expect(BookUtils.readOwnHeaderSizes({ simple: 24, lines: [null, 30] })).toEqual([24, null, 30, null]);
+      expect(BookUtils.readOwnHeaderSizes({ simple: '24', lines: [0, -3, NaN] })).toEqual(NONE);
+      expect(BookUtils.readOwnHeaderSizes({ simple: null, lines: 'x' })).toEqual(NONE);
+    });
+  });
+
   it('getRestoredStarLimit caps states from before the tri-fold count and no others', () => {
     expect(BookUtils.getRestoredStarLimit(undefined)).toBe(12);
     expect(BookUtils.getRestoredStarLimit({ collageCoverCount: 12 })).toBe(12);

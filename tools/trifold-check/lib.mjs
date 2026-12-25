@@ -34,8 +34,11 @@ const MIME = {
   '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain',
 };
 
-/** Serve the repo root on 127.0.0.1. Resolves to { server, origin }. */
-export function serveRepo(port = 8732) {
+/**
+ * Serve the repo root on 127.0.0.1. Resolves to { server, origin }.
+ * CHECK_PORT moves check:bifold off 8732, so two checkouts can run it at once.
+ */
+export function serveRepo(port = Number(process.env.CHECK_PORT) || 8732) {
   const server = createServer((req, res) => {
     let rel = decodeURIComponent(req.url.split('?')[0]);
     if (rel.endsWith('/')) rel += 'index.html';
@@ -732,6 +735,49 @@ export async function createCover(page, { layout, shelves }) {
   }, before, { timeout: 60000 });
   await settle(page, 400);
 }
+
+/**
+ * An `initScript` for openApp that notes every text line and filled box
+ * drawn on a cover-sized canvas, so readHeaderBar can tell how the title
+ * bar came out. Changes nothing that is drawn.
+ */
+export function HEADER_BAR_PROBE() {
+  const ops = window.__coverOps = [];
+  const P = window.CanvasRenderingContext2D.prototype;
+  const { fillText, fillRect } = P;
+  const isCover = ctx => ctx.canvas.height === 4800;
+  P.fillRect = function(x, y, w, h) {
+    if (isCover(this)) ops.push({ rect: true, y, h, w, canvasW: this.canvas.width });
+    return fillRect.apply(this, arguments);
+  };
+  P.fillText = function(text) {
+    if (isCover(this)) ops.push({ text, font: this.font, w: this.measureText(text).width });
+    return fillText.apply(this, arguments);
+  };
+}
+
+/**
+ * The title bar of the last cover drawn (needs HEADER_BAR_PROBE): its lines
+ * as wrapped, each with its size in points, its height as a share of the
+ * page, and the narrowest space beside a line in points.
+ */
+export const readHeaderBar = page => page.evaluate(() => {
+  const ops = window.__coverOps;
+  let last = ops.length - 1;
+  while (last >= 0 && !ops[last].text) last--;
+  let first = last;
+  while (first > 0 && ops[first - 1].text) first--;
+  const bar = ops[first - 1];
+  const lines = ops.slice(first, last + 1);
+  const PT = 600 / 72;
+  return {
+    lines: lines.map(l => l.text),
+    sizes: lines.map(l => Math.round(parseFloat(l.font.match(/([\d.]+)px/)[1]) / PT * 10) / 10),
+    share: bar.h / 4800,
+    sideMarginPt: Math.min(...lines.map(l => (bar.w - l.w) / 2)) / PT,
+    canvasW: bar.canvasW,
+  };
+});
 
 /** Wait for a front cover of this size to be in place and nothing being drawn (a format switch redraws it by itself). */
 export async function waitForCoverSize(page, width, height) {

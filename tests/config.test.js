@@ -670,6 +670,14 @@ describe('CONFIG.FORMATS', () => {
   describe('bifold matches what the code uses today', () => {
     const B = () => FORMATS().bifold;
 
+    it('header starting sizes are the size boxes\' values in index.html', () => {
+      const html = readFileSync(resolve('index.html'), 'utf-8');
+      const value = (id) => Number(html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*value="(\\d+)"'))[1]);
+      const min = Number(html.match(/id="cover-font-size"[^>]*min="(\d+)"/)[1]);
+      expect(B().headerSizesPt).toEqual({ simple: value('cover-font-size'), lines: [1, 2, 3].map((n) => value(`line-${n}-size`)) });
+      expect(C().HEADER_SIZE_MIN_PT).toBe(min);
+    });
+
     it('slots and limits match the existing constants', () => {
       expect(B().titlesPerPanel).toBe(C().SLOTS_PER_INSIDE_PANEL);
       expect(B().maxBooks).toEqual([C().MAX_BOOKS_FULL, C().MAX_BOOKS_ONE_ELEMENT, C().MAX_BOOKS_BOTH_ELEMENTS]);
@@ -747,6 +755,10 @@ describe('CONFIG.FORMATS', () => {
         ['inside-middle-panel', 354, 'titles'],
         ['inside-right-panel', 348, 'titles'],
       ]);
+    });
+
+    it('header starts at 20 pt shared, 22 / 17 / 14 per line (measured, decision A29)', () => {
+      expect(T().headerSizesPt).toEqual({ simple: 20, lines: [22, 17, 14] });
     });
 
     it('panel names: flap, back, front cover; inside left, inside middle, inside right', () => {
