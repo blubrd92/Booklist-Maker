@@ -1761,42 +1761,29 @@ export async function openHelperPopup(browser, origin, { bibs, font = 'Inter' })
 
 /* Runs in the page: browser.* for the popup and the content script, joined
    by a BroadcastChannel the way the browser joins them. Everything that
-   crosses it is kept in window.__sent. window.close() ends its ports, as a
-   popup closing does, and sets window.__closed. */
+   crosses it is kept in window.__sent. A page that goes away fails the
+   questions it has not answered. window.close() only sets window.__closed. */
 function HELPER_BRIDGE(side) {
   const wire = new window.BroadcastChannel('helper');
-  const handlers = {}, listeners = { message: [], connect: [] }, ports = {}, waiting = {};
+  const handlers = {}, listeners = [], waiting = {};
   let next = 0;
   const event = list => ({ addListener: fn => list.push(fn) });
   const post = m => { window.__sent.push(m); wire.postMessage({ from: side, ...m }); };
-  const makePort = (id, name) => {
-    const port = ports[id] = { name, message: [], closed: [], open: true };
-    port.api = {
-      name, onMessage: event(port.message), onDisconnect: event(port.closed),
-      postMessage: msg => { if (!port.open) throw new Error('disconnected port'); post({ kind: 'port', id, msg }); },
-      disconnect: () => { if (port.open) { port.open = false; post({ kind: 'end', id }); } },
-    };
-    return port;
-  };
-  handlers.ask = m => listeners.message.forEach(fn => fn(m.msg, {}, reply => post({ kind: 'answer', id: m.id, msg: reply })));
-  handlers.answer = m => { waiting[m.id]?.(m.msg); delete waiting[m.id]; };
-  handlers.connect = m => listeners.connect.forEach(fn => fn(makePort(m.id, m.name).api));
-  handlers.port = m => { if (ports[m.id]?.open) ports[m.id].message.forEach(fn => fn(m.msg)); };
-  handlers.end = m => { const p = ports[m.id]; if (p?.open) { p.open = false; p.closed.forEach(fn => fn()); } };
+  handlers.ask = m => listeners.forEach(fn => fn(m.msg, {}, reply => post({ kind: 'answer', id: m.id, msg: reply })));
+  handlers.answer = m => { waiting[m.id]?.done(m.msg); delete waiting[m.id]; };
+  handlers.gone = () => Object.values(waiting).forEach(w => w.fail(new Error('message channel closed')));
   wire.onmessage = ({ data }) => { if (data.from !== side) handlers[data.kind](data); };
-  const endPorts = () => Object.values(ports).forEach(p => p.api.disconnect());
   window.__sent = [];
-  window.close = () => { window.__closed = true; endPorts(); };
-  window.addEventListener('pagehide', endPorts);
+  window.close = () => { window.__closed = true; };
+  window.addEventListener('pagehide', () => post({ kind: 'gone' }));
   const get = async d => d, set = async () => {};
   window.browser = {
     tabs: {
       query: async () => [{ id: 1, url: 'https://example.bibliocommons.com/v2/list/display/1/2' }],
-      sendMessage: (_tab, msg) => new Promise(done => { const id = `${side}${next++}`; waiting[id] = done; post({ kind: 'ask', id, msg }); }),
-      connect: (_tab, { name }) => { const id = `${side}${next++}`; const port = makePort(id, name); post({ kind: 'connect', id, name }); return port.api; },
+      sendMessage: (_tab, msg) => new Promise((done, fail) => { const id = `${side}${next++}`; waiting[id] = { done, fail }; post({ kind: 'ask', id, msg }); }),
     },
     runtime: {
-      onMessage: event(listeners.message), onConnect: event(listeners.connect),
+      onMessage: event(listeners),
       // The background script's one job here: covers as data URLs.
       sendMessage: async msg => { (window.__covers ??= []).push(msg.url); return { ok: true, dataUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }; },
     },

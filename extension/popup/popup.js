@@ -55,10 +55,6 @@ let activeTabId = null;
 let pageOrderBooks = []; // curator's order, as extracted from the page
 let books = []; // [{bibId, title, subTitle, author, callNumber, coverUrl}, ...]
 let selected = new Set(); // bibIds
-// A long list's titles keep arriving while the popup is open. They come in
-// unchecked, but a preset the user pressed goes on applying: 'all' checks
-// each arrival, { n, sort } is First N in the order it was pressed in.
-let preset = null;
 const rowOf = new Map(); // book -> its row in the list
 
 // ── Tab switching ──
@@ -89,9 +85,6 @@ function renderBookRow(book, { selectable }) {
     cb.addEventListener('change', () => {
       if (cb.checked) selected.add(book.bibId);
       else selected.delete(book.bibId);
-      // Changed by hand: First N stands as it is now. (After All, new
-      // arrivals are still checked: "all of them, except these".)
-      if (preset !== 'all') preset = null;
       updateCount();
     });
     row.appendChild(cb);
@@ -159,11 +152,6 @@ function renderList() {
   });
 }
 
-function pickFirst({ n, sort }) {
-  const order = window.BooklisterHelperSort.sortBooks(pageOrderBooks, sort);
-  selected = new Set(order.slice(0, n).map((b) => b.bibId));
-}
-
 function updateCount() {
   // Not selected.size: a title that is on the list twice has two rows.
   const n = books.filter((b) => selected.has(b.bibId)).length;
@@ -174,8 +162,9 @@ function updateCount() {
     : `Capture ${n} ${n === 1 ? 'title' : 'titles'}`;
 }
 
+// All and First N work on the titles loaded so far, once, when pressed:
+// titles loaded later come in unchecked.
 selectAllBtn.addEventListener('click', () => {
-  preset = 'all';
   selected = new Set(books.map((b) => b.bibId));
   renderList();
   updateCount();
@@ -187,14 +176,12 @@ for (const btn of firstNBtns) {
   btn.addEventListener('click', () => {
     const n = parseInt(btn.dataset.n, 10);
     if (!n) return;
-    preset = { n, sort: sortSelect.value };
-    pickFirst(preset);
+    selected = new Set(books.slice(0, n).map((b) => b.bibId));
     renderList();
     updateCount();
   });
 }
 selectNoneBtn.addEventListener('click', () => {
-  preset = null;
   selected = new Set();
   renderList();
   updateCount();
@@ -211,21 +198,32 @@ sortSelect.addEventListener('change', () => {
 });
 
 // ── Lists longer than the 20 titles the page starts with ──
-// The content script presses the page's own button for the rest while this
-// popup holds a port open to it, and reports every step (loadRest in
-// content.js). Closing the popup, or capturing, ends it.
-function showLoadState({ state, loaded, total }) {
-  const progress = total > loaded ? `${loaded} of ${total}` : String(loaded);
-  loadStatusEl.textContent = {
-    loading: `Loading ${progress}…`,
-    paused: `Showing ${progress}`,
-    failed: `Stopped at ${progress}`,
-    // The page's button went and never came back: Try again could not help.
-    stuck: `Stopped at ${progress}. Reload page.`,
-    done: total > loaded ? `Showing ${progress}` : '',
-  }[state];
-  loadMoreBtn.textContent = state === 'failed' ? 'Try again' : 'Load more';
-  loadMoreBtn.classList.toggle('hidden', state !== 'paused' && state !== 'failed');
+// Nothing is loaded until the user asks. One press of "Load next 20" is one
+// press of the page's own button, which the content script does (loadNext in
+// content.js), answering with the list as it then is.
+let lastReply = null; // { state, loaded, total, batch, ... } as the page last told us
+let loadingMore = false;
+
+function showLoadState() {
+  const { state, loaded, total, batch } = lastReply;
+  const left = total - loaded;
+  const progress = left > 0 ? `${loaded} of ${total}` : String(loaded);
+  // Not while trying again: it would also leave a second failure unannounced.
+  if (state === 'failed' && !loadingMore) loadStatusEl.textContent = `Stopped at ${progress}`;
+  // The page's button went and never came back: Try again could not help.
+  else if (state === 'stuck') loadStatusEl.textContent = `Stopped at ${progress}. Reload page.`;
+  else loadStatusEl.textContent = left > 0 || state === 'more' || loadingMore ? `Showing ${progress}` : '';
+
+  if (loadingMore) loadMoreBtn.textContent = 'Loading…';
+  else if (state === 'failed') loadMoreBtn.textContent = 'Try again';
+  else if (left > 0) loadMoreBtn.textContent = left < batch ? `Load last ${left}` : `Load next ${batch}`;
+  else loadMoreBtn.textContent = 'Load more';
+  // Not `disabled`, which would take the keyboard's focus off it.
+  loadMoreBtn.setAttribute('aria-disabled', String(loadingMore));
+  const gone = state !== 'more' && state !== 'failed';
+  // The Sort box, because Enter pressed once more does no harm there.
+  if (gone && document.activeElement === loadMoreBtn) sortSelect.focus();
+  loadMoreBtn.classList.toggle('hidden', gone);
 }
 
 function addTitles(bibs) {
@@ -244,27 +242,26 @@ function addTitles(bibs) {
   if (added.length === 0) return;
   pageOrderBooks = pageOrderBooks.concat(added);
   books = window.BooklisterHelperSort.sortBooks(pageOrderBooks, sortSelect.value);
-  if (preset === 'all') added.forEach((b) => selected.add(b.bibId));
-  else if (preset) pickFirst(preset);
   renderList();
   updateCount();
 }
 
-let lastReport = null; // { loaded, total, ... } as the page last told us
-function loadRest() {
-  showLoadState({ ...lastReport, state: 'loading' });
-  const port = browser.tabs.connect(activeTabId, { name: 'load-list' });
-  port.onMessage.addListener((report) => {
-    lastReport = report;
-    addTitles(report.bibs);
-    showLoadState(report);
-    if (report.state !== 'loading') port.disconnect();
-    if (report.state === 'done' && books.length === 0) showNoTitles();
-  });
-  // Only fires when the other side goes: the tab was reloaded or left.
-  port.onDisconnect.addListener(() => showLoadState({ ...lastReport, state: 'failed' }));
-}
-loadMoreBtn.addEventListener('click', loadRest);
+loadMoreBtn.addEventListener('click', async () => {
+  if (loadingMore) return;
+  loadingMore = true;
+  showLoadState();
+  let reply = null;
+  try {
+    reply = await browser.tabs.sendMessage(activeTabId, { type: 'load-next-titles', shown: lastReply.loaded });
+  } catch {
+    // The tab was reloaded or left.
+  }
+  loadingMore = false;
+  if (reply) addTitles(reply.bibs);
+  lastReply = reply || { ...lastReply, state: 'failed' };
+  showLoadState();
+  if (books.length === 0 && lastReply.state === 'done') showNoTitles();
+});
 
 captureListBtn.addEventListener('click', () => {
   if (selected.size === 0 || activeTabId === null) return;
@@ -301,9 +298,8 @@ async function initListMode() {
     return;
   }
   const bibs = resp && resp.ok && Array.isArray(resp.bibs) ? resp.bibs : [];
-  // The button can be missing while the page is busy loading.
-  const more = !!resp && (resp.more || resp.loaded < resp.total);
-  if (bibs.length === 0 && !more) {
+  // A first page of nothing but web links can still have titles after it.
+  if (bibs.length === 0 && resp?.state !== 'more') {
     showNoTitles();
     return;
   }
@@ -318,8 +314,8 @@ async function initListMode() {
   renderList();
   updateCount();
   showCaptureSubview('list');
-  lastReport = resp;
-  if (more) loadRest();
+  lastReply = resp;
+  showLoadState();
 }
 
 // ── Capture pane: record mode ──

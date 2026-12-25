@@ -68,10 +68,10 @@ One short note per row, for the next session. A chunk's commit is found with
 | 9.4 | Drafts in two lengths | done | Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
 | 10.1 | Quick Add can draft every title it adds | done | A box in Multiple titles, off every time; 3 at a time, with progress and Stop at the foot of the preview. Not yet run against the real script (NOTES 10.1 says what to watch). A48, A49, A54, A55. |
 | 10.2 | The tour in either format | done | One Format step; the tri-fold's sample list has 18 titles, 15 starred. The five new titles' cover IDs were looked up on Open Library (English editions; the pictures themselves not seen from here). A56. |
-| 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
+| 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. (It loaded by itself until CP-G.1.) In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | waiting | Page: https://claude.ai/artifact/BFXTetp8zBp1X4qJBQnZBK (extension packages and the drafter script sent in chat December 25, 2026). Every row left waits for the owner. |
-| CP-G.1 | Extension: load the next 20 when asked | todo | Owner: "I don't want to give the user that many all at once. can we make it so that it says load next 20 or something?" Replaces the loading that starts by itself (A50 to A52). (O24) |
+| CP-G.1 | Extension: load the next 20 when asked | done | The popup opens with the first 20 and "Load next 20" brings one batch per press, unchecked. Owner: "I don't want to give the user that many all at once." O24, A60 to A62. |
 | CP-G.2 | One draft per press, sized for the format on screen | todo | Owner: "if the user uses the drafter on bifold they get the length max we had before and if they use it on trifold they get the shorter one"; a switch changes no description ("maybe that's up to them"). Replaces 9.4's pair and its swap (O25). |
 
 ## Rules for every chunk
@@ -745,7 +745,8 @@ seconds between requests and disallows `/v2/availability/`.
   cards; the embedded JSON keeps the first 20 (`list.pagination` is `{count,
   limit, pages, page}`). The request behind the button is not in the file, so
   it is **pressed, not imitated**. Page 2 turned out not to be needed.
-- The popup offers every title, in list order, loading the rest itself, with
+- (Now only when asked, 20 at a time: O24, CP-G.1.)
+  The popup offers every title, in list order, loading the rest itself, with
   progress and what to do if a load fails. Sort, All, None and the First N
   buttons work on the whole list. Keep the gateway calls gentle
   (`mapWithConcurrency`). No new permissions.

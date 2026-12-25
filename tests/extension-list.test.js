@@ -1,5 +1,5 @@
 // Tests for how the extension reads a BiblioCommons list page and loads the
-// rest of a long one. They run the real content script (extension/content.js)
+// next titles of a long one. They run the real content script (extension/content.js)
 // against a stubbed browser API, and ask it what the popup asks.
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -9,13 +9,9 @@ const read = (path) => readFileSync(resolve(__dirname, path), 'utf8');
 const savedPage = read('fixtures/bibliocommons-long-list.html');
 
 let onMessage;
-let onConnect;
 beforeAll(() => {
   globalThis.browser = {
-    runtime: {
-      onMessage: { addListener: (fn) => { onMessage = fn; } },
-      onConnect: { addListener: (fn) => { onConnect = fn; } },
-    },
+    runtime: { onMessage: { addListener: (fn) => { onMessage = fn; } } },
     storage: { local: { get: async (d) => d, remove: async () => {} }, sync: { get: async (d) => d } },
   };
   (0, eval)(read('../extension/content.js'));
@@ -38,7 +34,7 @@ describe('extension: titles on a saved list page', () => {
 
   it('reads the embedded 20 first, then the cards after them', () => {
     const { bibs, ...page } = readPage();
-    expect(page).toEqual({ ok: true, firstPage: 20, loaded: 24, total: 100, more: true });
+    expect(page).toEqual({ ok: true, firstPage: 20, loaded: 24, total: 100, batch: 20, state: 'more' });
     expect(bibs.slice(0, 2).map((b) => b.title)).toEqual(['My Brilliant Friend', 'The Warmth of Other Suns']);
     expect(bibs.slice(20)).toEqual([
       {
@@ -92,14 +88,15 @@ describe('extension: titles on a saved list page', () => {
     document.querySelector('.pagination').remove();
     [...document.querySelectorAll('li.item')].slice(20).forEach((card) => card.remove());
     editState((list) => { list.pagination = { count: 20, limit: 20, pages: 1, page: 1 }; });
-    const { bibs, total, more } = readPage();
-    expect([bibs.length, total, more]).toEqual([20, 0, false]);
+    const { bibs, total, state } = readPage();
+    expect([bibs.length, total, state]).toEqual([20, 0, 'done']);
   });
 });
 
-describe('extension: loading the rest of a long list', () => {
+describe('extension: loading the next titles of a long list', () => {
   let presses;
   let answer; // what the page does when its button is pressed
+  const button = () => document.querySelector('button');
   const addCards = (n) => {
     const list = document.querySelector('.items');
     for (let i = 0; i < n; i++) {
@@ -111,98 +108,142 @@ describe('extension: loading the rest of a long list', () => {
     document.body.innerHTML = '<script type="application/json" data-iso-key="_0"></script><ol class="items"></ol><button data-key="load-more"></button>';
     addCards(shown);
     stateNode().textContent = JSON.stringify({ list: { items: [], bibsByMetadataId: {}, pagination: { count: total, limit: 20, pages: Math.ceil(total / 20), page: 1 } } });
-    presses = [];
+    presses = 0;
     answer = () => setTimeout(() => {
       const left = total - document.querySelectorAll('li.item').length;
       addCards(Math.min(20, left));
-      if (left <= 20) document.querySelector('button').remove();
+      if (left <= 20) button().remove();
     }, 500);
-    document.querySelector('button').addEventListener('click', () => { presses.push(Date.now()); answer(); });
+    button().addEventListener('click', () => { presses++; answer(); });
   };
-  const connect = () => {
-    const reports = [];
-    let close;
-    onConnect({
-      name: 'load-list',
-      postMessage: (msg) => reports.push(msg),
-      onDisconnect: { addListener: (fn) => { close = fn; } },
-      disconnect: () => {},
-    });
-    return { reports, close: () => close() };
+  const brief = ({ state, loaded, total }) => `${state} ${loaded}/${total}`;
+  // What the popup's button asks. `now()` is 'waiting' until the reply is in.
+  const askForNext = (shown = readPage().loaded) => {
+    let reply = null;
+    onMessage({ type: 'load-next-titles', shown }, null, (r) => { reply = r; });
+    return { now: () => (reply ? brief(reply) : 'waiting'), bibs: () => reply.bibs };
   };
-  const last = (port) => { const { state, loaded, total } = port.reports.at(-1); return `${state} ${loaded}/${total}`; };
+  const wait = (ms) => vi.advanceTimersByTimeAsync(ms);
 
   // Each test starts well after the last one's presses, which the script remembers.
   let clock = Date.now();
   beforeEach(() => vi.useFakeTimers({ now: (clock += 3600000) }));
   afterEach(() => vi.useRealTimers());
 
-  it('presses until every title is there, one press at a time with a pause', async () => {
-    listOf(90);
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(20000);
-    expect(last(port)).toBe('done 90/90');
-    expect(port.reports.at(-1).bibs.map((b) => b.title)).toEqual(Array.from({ length: 90 }, (_, i) => `T${i}`));
-    expect(presses).toHaveLength(4);
-    // Half a second for the page's answer, then a second's rest.
-    for (let i = 1; i < presses.length; i++) expect(presses[i] - presses[i - 1]).toBeGreaterThanOrEqual(1500);
+  it('presses once for each request, and never by itself', async () => {
+    listOf(50);
+    expect(brief(readPage())).toBe('more 20/50');
+    await wait(20000);
+    expect(presses).toBe(0);
+    const first = askForNext();
+    await wait(1400);
+    expect(first.now()).toBe('waiting'); // its covers get a second
+    await wait(300);
+    expect(first.now()).toBe('more 40/50');
+    await wait(20000);
+    expect(presses).toBe(1);
+    const second = askForNext();
+    await wait(2000);
+    expect([second.now(), presses]).toEqual(['done 50/50', 2]);
+    expect(second.bibs().map((b) => b.title)).toEqual(Array.from({ length: 50 }, (_, i) => `T${i}`));
+    expect(brief(readPage())).toBe('done 50/50');
   });
 
   it('carries on from what the user already loaded', async () => {
     listOf(100, 60);
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(20000);
-    expect([last(port), presses.length]).toEqual(['done 100/100', 2]);
-  });
-
-  it('stops after 10 presses until asked again', async () => {
-    listOf(500);
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(60000);
-    expect([last(port), presses.length]).toEqual(['paused 220/500', 10]);
-    const again = connect();
-    await vi.advanceTimersByTimeAsync(60000);
-    expect([last(again), presses.length]).toEqual(['paused 420/500', 20]);
+    expect(brief(readPage())).toBe('more 60/100');
+    const next = askForNext();
+    await wait(2000);
+    expect([next.now(), presses]).toEqual(['more 80/100', 1]);
   });
 
   it('gives up on a press after 15 seconds, and tries again when asked', async () => {
     listOf(60);
     const works = answer;
     answer = () => {};
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(14000);
-    expect(last(port)).toBe('loading 20/60');
-    await vi.advanceTimersByTimeAsync(2000);
-    expect([last(port), presses.length]).toEqual(['failed 20/60', 1]);
+    const first = askForNext();
+    await wait(14000);
+    expect(first.now()).toBe('waiting');
+    await wait(1200);
+    expect([first.now(), presses]).toEqual(['failed 20/60', 1]);
     answer = works;
-    const again = connect();
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(last(again)).toBe('done 60/60');
+    const again = askForNext();
+    await wait(2000);
+    expect([again.now(), presses]).toEqual(['more 40/60', 2]);
   });
 
-  it('stops when the popup closes, and does not press twice for one answer', async () => {
+  it('does not press twice for one answer when the popup is closed and opened again', async () => {
     listOf(100);
-    const first = connect();
-    await vi.advanceTimersByTimeAsync(100);
-    first.close();
-    const second = connect();
-    await vi.advanceTimersByTimeAsync(300);
-    expect(presses).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(300);
-    second.close();
-    await vi.advanceTimersByTimeAsync(20000);
-    expect([presses.length, document.querySelectorAll('li.item').length]).toEqual([1, 40]);
+    askForNext();
+    await wait(100);
+    expect(brief(readPage())).toBe('more 20/100');
+    const second = askForNext();
+    await wait(2000);
+    expect([second.now(), presses]).toEqual(['more 40/100', 1]);
   });
 
-  it('waits for a press the user made on the page just before', async () => {
+  it('waits for a press the user made on the page just before, its button gone meanwhile', async () => {
     listOf(60);
-    document.querySelector('button').click();
-    await vi.advanceTimersByTimeAsync(100);
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(300);
-    expect(presses).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(10000);
-    expect([last(port), presses.length]).toEqual(['done 60/60', 2]);
+    const works = answer;
+    const gone = button();
+    answer = () => { gone.remove(); setTimeout(() => { document.body.append(gone); works(); }, 2000); };
+    gone.click();
+    await wait(100);
+    expect(brief(readPage())).toBe('more 20/60');
+    const next = askForNext();
+    await wait(4000);
+    expect([next.now(), presses]).toEqual(['more 40/60', 1]);
+  });
+
+  it('hands over titles that came after the 15 seconds without pressing again', async () => {
+    listOf(100);
+    const works = answer;
+    answer = () => setTimeout(works, 16500);
+    const first = askForNext();
+    await wait(18000);
+    expect([first.now(), document.querySelectorAll('li.item').length]).toEqual(['failed 20/100', 40]);
+    const again = askForNext(20);
+    await wait(1500);
+    expect([again.now(), presses]).toEqual(['more 40/100', 1]);
+    // From there a press is a press.
+    answer = works;
+    const next = askForNext(40);
+    await wait(2000);
+    expect([next.now(), presses]).toEqual(['more 60/100', 2]);
+  });
+
+  it('still has more to offer while the titles are in but the button is not back', async () => {
+    listOf(100);
+    const back = button();
+    answer = () => { back.remove(); setTimeout(() => addCards(20), 1000); setTimeout(() => document.body.append(back), 3000); };
+    back.click();
+    await wait(1500);
+    expect(brief(readPage())).toBe('more 40/100');
+    const next = askForNext();
+    await wait(6000);
+    expect([next.now(), presses]).toEqual(['more 60/100', 2]);
+  });
+
+  it('presses once when asked twice while the button is missing', async () => {
+    listOf(60, 19); // no earlier test pressed at 19
+    const late = button();
+    late.remove();
+    expect(brief(readPage())).toBe('more 19/60');
+    const asked = [askForNext(), askForNext()];
+    await wait(1000);
+    document.body.append(late);
+    await wait(3000);
+    expect([...asked.map((a) => a.now()), presses]).toEqual(['more 39/60', 'more 39/60', 1]);
+  });
+
+  it('offers another try when a button that was never pressed does not come', async () => {
+    listOf(60, 18); // see above
+    button().remove();
+    const next = askForNext();
+    await wait(2000);
+    expect(next.now()).toBe('waiting');
+    await wait(2000);
+    expect(next.now()).toBe('failed 18/60');
   });
 
   it('does not take empty cards for an answer', async () => {
@@ -213,40 +254,25 @@ describe('extension: loading the rest of a long list', () => {
       setTimeout(() => {
         list.querySelectorAll('li:empty').forEach((card) => card.remove());
         addCards(20);
-        document.querySelector('button').remove();
+        button().remove();
       }, 5000);
     };
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(4000);
-    expect([last(port), presses.length]).toEqual(['loading 20/40', 1]);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect([last(port), port.reports.at(-1).bibs.length]).toEqual(['done 40/40', 40]);
+    const next = askForNext();
+    await wait(4900);
+    expect(next.now()).toBe('waiting');
+    await wait(1500);
+    expect([next.now(), next.bibs().length, presses]).toEqual(['done 40/40', 40, 1]);
   });
 
-  it('gives a missing button time after the last press of a go, too', async () => {
-    listOf(500);
-    const works = answer;
-    const button = document.querySelector('button');
-    answer = () => {
-      works();
-      if (presses.length === 10) { button.remove(); setTimeout(() => document.body.append(button), 3000); }
-    };
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(last(port)).toBe('paused 220/500');
-  });
-
-  it('says it is stuck when a press takes the button away and brings nothing', async () => {
+  it('says it is stuck only when a press takes the button away and brings nothing', async () => {
     listOf(60);
-    answer = () => document.querySelector('button').remove();
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(20000);
-    expect(last(port)).toBe('failed 20/60');
-    const again = connect();
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(last(again)).toBe('loading 20/60');
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(last(again)).toBe('stuck 20/60');
+    answer = () => button().remove();
+    const next = askForNext();
+    await wait(14000);
+    expect(next.now()).toBe('waiting');
+    await wait(1200);
+    expect(next.now()).toBe('stuck 20/60');
+    expect(brief(readPage())).toBe('stuck 20/60');
   });
 
   it('takes a last batch of items without titles for an answer', async () => {
@@ -254,24 +280,30 @@ describe('extension: loading the rest of a long list', () => {
     listOf(43, 40);
     answer = () => setTimeout(() => {
       document.querySelector('.items').insertAdjacentHTML('beforeend', '<li class="item">A web page</li>'.repeat(2));
-      document.querySelector('button').remove();
+      button().remove();
     }, 500);
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(25000);
-    expect([last(port), presses.length]).toEqual(['done 42/43', 1]);
+    const next = askForNext();
+    await wait(20000);
+    expect([next.now(), presses]).toEqual(['done 42/43', 1]);
   });
 
-  it('is patient when the button goes away during a load, and ends when it stays away', async () => {
+  it('waits for a button that comes back after its titles, and ends when it stays away', async () => {
     listOf(60);
-    const button = document.querySelector('button');
+    const back = button();
     answer = () => {
-      button.remove();
+      back.remove();
       setTimeout(() => addCards(20), 800);
-      if (presses.length === 1) setTimeout(() => document.body.append(button), 3000);
+      if (presses === 1) setTimeout(() => document.body.append(back), 3000);
     };
     editState((list) => { list.pagination.count = 61; });
-    const port = connect();
-    await vi.advanceTimersByTimeAsync(20000);
-    expect([last(port), presses.length]).toEqual(['done 60/61', 2]);
+    const first = askForNext();
+    await wait(3500);
+    expect(first.now()).toBe('more 40/61');
+    const second = askForNext();
+    await wait(4000);
+    expect(second.now()).toBe('waiting');
+    await wait(1500);
+    expect([second.now(), presses]).toEqual(['done 60/61', 2]);
+    expect(brief(readPage())).toBe('done 60/61');
   });
 });
