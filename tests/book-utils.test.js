@@ -570,6 +570,89 @@ describe('Cover counts per format', () => {
     });
   });
 
+  describe('list text styles per format', () => {
+    const OSWALD = "'Oswald', sans-serif", LATO = "'Lato', sans-serif";
+    const NONE = { title: {}, author: {}, desc: {} };
+    const start = () => structuredClone(CONFIG.FORMATS.bifold.listStyles);
+    /** The bifold's starting styles with some changed. */
+    const bifold = (changes = {}) => {
+      const styles = start();
+      Object.entries(changes).forEach(([key, change]) => Object.assign(styles[key], change));
+      return styles;
+    };
+    const styles = (base, own = NONE, format = 'trifold') => BookUtils.getListStyles(format, base, own);
+    const pick = (base, own, shown) => BookUtils.pickOwnListStyles('trifold', base, own, shown);
+
+    it('untouched, each format shows its own starting styles', () => {
+      expect(styles(start(), NONE, 'bifold')).toEqual(CONFIG.FORMATS.bifold.listStyles);
+      expect(styles(start())).toEqual(CONFIG.FORMATS.trifold.listStyles);
+    });
+
+    it('the bifold shows exactly what it is given, the tri-fold\'s never reach it', () => {
+      const base = bifold({ title: { font: '', sizePt: NaN, bold: true } });
+      expect(styles(base, { ...NONE, title: { sizePt: 20, font: LATO } }, 'bifold')).toEqual(base);
+    });
+
+    it('font, color, bold and italic changed on the bifold carry; its size does not', () => {
+      const shown = styles(bifold({ author: { font: LATO, sizePt: 15, color: '#aa0000', bold: false, italic: true } }));
+      expect(shown.author).toEqual({ font: LATO, sizePt: CONFIG.FORMATS.trifold.listStyles.author.sizePt, color: '#aa0000', bold: false, italic: true });
+      expect(shown.title).toEqual(CONFIG.FORMATS.trifold.listStyles.title);
+    });
+
+    it('what was set on the tri-fold wins over what carries', () => {
+      const own = { ...NONE, title: { font: OSWALD, sizePt: 12 } };
+      expect(styles(bifold({ title: { font: LATO, color: '#aa0000' } }), own).title).toMatchObject({ font: OSWALD, sizePt: 12, color: '#aa0000' });
+    });
+
+    it('a font the box could not show (an emptied select) does not carry', () => {
+      expect(styles(bifold({ title: { font: '' } })).title.font).toBe(CONFIG.FORMATS.trifold.listStyles.title.font);
+    });
+
+    it('with starting styles of the tri-fold\'s own, only a change on the bifold replaces them', () => {
+      const target = CONFIG.FORMATS.trifold;
+      const kept = target.listStyles;
+      target.listStyles = { ...start(), author: { font: OSWALD, sizePt: 11, color: '#000000', bold: false, italic: false } };
+      try {
+        expect(styles(start()).author).toEqual({ font: OSWALD, sizePt: 11, color: '#000000', bold: false, italic: false });
+        expect(styles(bifold({ author: { font: LATO, sizePt: 14 } })).author).toMatchObject({ font: LATO, sizePt: 11, bold: false });
+        // Bold is the bifold's start here and not the tri-fold's: turned on there, it is the tri-fold's own.
+        const shown = styles(start());
+        shown.author.bold = true;
+        expect(pick(start(), NONE, shown)).toEqual({ ...NONE, author: { bold: true } });
+      } finally {
+        target.listStyles = kept;
+      }
+    });
+
+    it('pickOwnListStyles keeps only what was set there', () => {
+      const shown = (changes = {}) => {
+        const s = structuredClone(CONFIG.FORMATS.trifold.listStyles);
+        Object.assign(s.desc, changes);
+        return s;
+      };
+      const own = { ...NONE, desc: { sizePt: 10 } };
+      expect(pick(start(), NONE, shown())).toEqual(NONE);
+      expect(pick(start(), NONE, shown({ sizePt: 10, italic: true }))).toEqual({ ...NONE, desc: { sizePt: 10, italic: true } });
+      expect(pick(start(), own, shown({ sizePt: NaN }))).toEqual(NONE); // emptied
+      expect(pick(start(), own, shown())).toEqual(NONE); // set back
+    });
+
+    it('pickOwnListStyles keeps a value set there after the bifold comes to match it', () => {
+      const own = { ...NONE, title: { font: LATO } };
+      const base = bifold({ title: { font: LATO } });
+      expect(pick(base, own, styles(base, own))).toEqual(own);
+    });
+
+    it('readOwnListStyles takes only what the boxes can show, and a file without any follows', () => {
+      const read = BookUtils.readOwnListStyles;
+      [undefined, null, 'x', 7, [], { title: null, desc: 'x' }].forEach((v) => expect(read(v)).toEqual(NONE));
+      const own = { title: { font: LATO, sizePt: 12.5 }, author: { bold: false }, desc: { color: '#aa0000', italic: true } };
+      expect(read(own)).toEqual(own);
+      expect(read({ title: { font: "'Nope', serif", sizePt: '12', color: 'red', bold: 1, italic: null, extra: 2 }, desc: { sizePt: 0, color: '#AA00Bb' }, qr: { sizePt: 9 } }))
+        .toEqual({ ...NONE, desc: { color: '#aa00bb' } });
+    });
+  });
+
   it('getRestoredStarLimit caps states from before the tri-fold count and no others', () => {
     expect(BookUtils.getRestoredStarLimit(undefined)).toBe(12);
     expect(BookUtils.getRestoredStarLimit({ collageCoverCount: 12 })).toBe(12);

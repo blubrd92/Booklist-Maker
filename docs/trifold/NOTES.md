@@ -647,6 +647,25 @@ for the owner".
   when 9.3 changes that, update `SHEETS` or that check. run-chunks.mjs now
   runs `CP-F` scripts after stage 9 and `CP-G` after stage 11.
 
+## 9.2
+
+- **For 9.3**: change `CONFIG.FORMATS.trifold.listStyles` and nothing else in
+  the app; 9.2.mjs rehearses it with Oswald 13 / 11 and Source Sans 3 11.
+  Lists where nothing was set on the tri-fold take the new type, since a
+  followed value is not saved. 9.1.mjs then wants the new type as its first
+  sheet; 9.2.mjs and the print kit read the type from the app.
+- In a saved state `styles.title` / `author` / `desc` are the bifold's
+  whichever format shows. A fixture that wants a size on the tri-fold sets
+  `styles.trifoldListStyles.title = { sizePt: 14 }` (missing = follows).
+- In app.js go through `captureListStyles()`, `getBifoldListStyles()` and
+  `renderListStyles(format, bifoldStyles)`, then `applyStyles()`, which
+  records nothing because a font's hover preview runs through it.
+  `readListStyleBoxes(page)` in lib.mjs reads the boxes.
+- **The type study's `.booklist` files made before this open with the wrong
+  sizes** (sheet 3's author line at 12, not 11): they hold the type where the
+  bifold's now lives. The PDFs are right. Re-run `type-study.mjs` before
+  handing the files out; it now writes them the new way.
+
 ## 11.2
 
 - **The extension is at 1.2.0 in the repo and 1.1.0 in the stores.** It goes

@@ -753,6 +753,19 @@ export async function createCover(page, { layout, shelves }) {
   await settle(page, 400);
 }
 
+/** The Title, Author and Description boxes: { title, author, desc }, each { font, sizePt (null: emptied), color, bold, italic }. */
+export const readListStyleBoxes = page => page.evaluate(() => Object.fromEntries(['title', 'author', 'desc'].map(key => {
+  const box = document.querySelector(`[data-style-group="${key}"]`);
+  const on = kind => box.querySelector(`.${kind}-toggle`).classList.contains('active');
+  return [key, {
+    font: box.querySelector('.font-select').value,
+    sizePt: parseFloat(box.querySelector('.font-size-input').value) || null,
+    color: box.querySelector('.color-picker').value,
+    bold: on('bold'),
+    italic: on('italic'),
+  }];
+})));
+
 /**
  * An `initScript` for openApp that notes every text line and filled box
  * drawn on a cover-sized canvas, so readHeaderBar can tell how the title

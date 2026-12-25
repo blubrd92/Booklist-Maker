@@ -37,7 +37,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   LONG_DESCRIPTION, SAMPLE_TITLES, TOOL_DIR, appByline, capturePdf, createCover, fitState,
-  launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, readFitWarning, readLogo, readTitlePanels,
+  launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, readFitWarning, readListStyleBoxes, readLogo, readTitlePanels,
   saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl, waitForCoverSize,
 } from './lib.mjs';
 
@@ -221,6 +221,7 @@ async function readFacts(page) {
   const logo = await readLogo(page, { printMode: true });
   const fit = await readFitWarning(page);
   const qrState = await page.evaluate(readQrState);
+  const type = await readListStyleBoxes(page);
   const ui = await page.evaluate(() => {
     const area = document.getElementById('preview-area');
     area.classList.add('print-mode');
@@ -262,7 +263,7 @@ async function readFacts(page) {
     return out;
   });
   return {
-    ...ui, titles, perPanel, layout, qrState,
+    ...ui, titles, perPanel, layout, qrState, type,
     qrCode: back.qr && back.qr.codeImage ? { width: back.qr.codeImage.width, height: back.qr.codeImage.height } : null,
     logo: { fallback: logo.fallback, imgShown: logo.imgShown, naturalW: logo.img.naturalW, naturalH: logo.img.naturalH, box: { w: logo.box.w, h: logo.box.h } },
     fit: { flagged: fit.flagged, overPx: fit.overPx },
@@ -320,7 +321,7 @@ export function checklistSections(items) {
   const names = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'inside middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
   const flagged = l2.facts.fit.flagged.map(id => `${names[id] || id} by ${fmtPx(Number(l2.facts.fit.overPx[id]))} px`);
   const L = l1.facts.layout;
-  const st = l1.booklist.styles;
+  const st = l1.facts.type;
   const flaggedText = flagged.length ? `it marks ${flagged.length === 1 ? 'one panel' : `${flagged.length} panels`} too full: ${flagged.join(', ')}` : 'it marks no panel too full';
   return {
     title: 'Tri-fold print test (Checkpoint C)',

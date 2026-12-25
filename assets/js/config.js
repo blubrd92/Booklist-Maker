@@ -51,6 +51,9 @@
     // Smallest header size worked out from the bifold's, in points (the
     // size boxes' own min). One the user types is kept as typed.
     HEADER_SIZE_MIN_PT: 8,
+    // The list text styles that carry from the bifold to a format that
+    // has none of its own (BookUtils.getListStyles). Sizes do not.
+    LIST_STYLES_CARRIED: ['font', 'color', 'bold', 'italic'],
     // The format a list has when nothing says otherwise (ui.format).
     DEFAULT_FORMAT: 'bifold',
 
@@ -131,6 +134,12 @@
     //   format's follow the bifold's in the proportion these two entries
     //   set until one is typed there (BookUtils.getHeaderSizes). The
     //   tri-fold's were measured at its 1913 px (DECISIONS.md A29).
+    // - listStyles: the starting type of each title's text, keyed by the
+    //   Text & Styling tab's boxes (title, author, desc). The bifold's
+    //   must match index.html (config test). Another format shows its own
+    //   until something is changed there, except that a font, color, bold
+    //   or italic changed on the bifold carries over
+    //   (LIST_STYLES_CARRIED, BookUtils.getListStyles; DECISIONS.md A45).
     // - tiltedCoverShare: Tilted at 100% Cover Size draws covers whose
     //   whole set, one of each title with its gutters, takes this share of
     //   the page beside the title bar (BookUtils.planTilted; measured in
@@ -185,6 +194,11 @@
         masonry: null,
         staggered: null,
         headerSizesPt: { simple: 40, lines: [35, 25, 20] },
+        listStyles: {
+          title: { font: "'Georgia', serif", sizePt: 13, color: '#000000', bold: false, italic: false },
+          author: { font: "'Calibri', sans-serif", sizePt: 12, color: '#000000', bold: true, italic: false },
+          desc: { font: "'Calibri', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
+        },
         tiltedCoverShare: null,
         foldHint: '',
         wrapDescriptionDefault: false,
@@ -237,6 +251,11 @@
         masonry: { minColumns: 3, maxCost: 0.6, maxBarMove: 0.04 },
         staggered: { minRows: 4, maxCost: 0.6 },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
+        listStyles: {
+          title: { font: "'Georgia', serif", sizePt: 13, color: '#000000', bold: false, italic: false },
+          author: { font: "'Calibri', sans-serif", sizePt: 12, color: '#000000', bold: true, italic: false },
+          desc: { font: "'Calibri', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
+        },
         tiltedCoverShare: 0.6,
         foldHint: 'Fold the front cover in last, so it ends on top.',
         wrapDescriptionDefault: true,

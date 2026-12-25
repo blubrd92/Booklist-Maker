@@ -398,7 +398,7 @@ async function buildSheet(browser, origin, c, outDir, log) {
   });
   state.books = state.books.map((b, i) => (i < SHEET_TITLES ? { ...b, includeInCollage: true } : { ...base.books[i] }));
   Object.assign(state.ui, { qrCodeUrl: QR_URL, qrCodeText: QR_TEXT });
-  for (const key of ['title', 'author', 'desc']) Object.assign(state.styles[key], c[key]);
+  for (const key of ['title', 'author', 'desc']) state.styles.trifoldListStyles[key] = c[key];
   await loadBooklist(page, state, `${sheetFile(c)}.booklist`);
   await page.fill('#list-name-input', `Type sheet ${c.id}, ${c.name}`);
   await setFieldValue(page, '#cover-title-input', `Sheet ${c.id}\n${c.name}`);

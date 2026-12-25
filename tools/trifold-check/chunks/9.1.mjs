@@ -27,7 +27,7 @@
  */
 
 import { join } from 'node:path';
-import { SAMPLE_TITLES, TOOL_DIR, countPdfPages, launchBrowser, openApp, pdfMediaBoxes, saveBooklist, serveRepo } from '../lib.mjs';
+import { SAMPLE_TITLES, TOOL_DIR, countPdfPages, launchBrowser, openApp, pdfMediaBoxes, serveRepo } from '../lib.mjs';
 import { QR_URL } from '../print-kit.mjs';
 import { FLOOR, MAX_DRAFT, POOL_SIZE, REAL_SIZE, SHEETS, SHEET_TITLES, buildSheets, familyOf, measureCandidates, otherNamed } from '../type-study.mjs';
 import { DESCRIPTIONS, fitDescription } from '../type-study-text.mjs';
@@ -80,13 +80,13 @@ const { server, origin } = await serveRepo(8796);
 const browser = await launchBrowser();
 try {
   const { page, context } = await openApp(browser, origin, { path: '/index.html?trifold=1' });
-  const today = (await saveBooklist(page)).styles;
+  const today = await page.evaluate(() => window.CONFIG.FORMATS.trifold.listStyles);
   const offered = await page.evaluate(() => window.CONFIG.FONTS.map(f => f.value));
   await context.close();
   check(SHEETS.length <= 4, `at most four sheets (${SHEETS.length})`);
   const first = ['title', 'author', 'desc'].map(k => [SHEETS[0][k].font, SHEETS[0][k].sizePt, SHEETS[0][k].bold]);
   const live = ['title', 'author', 'desc'].map(k => [today[k].font, today[k].sizePt, today[k].bold]);
-  check(J(first) === J(live), "sheet 1 is the tool's own starting type", `${J(first)}, tool ${J(live)}`);
+  check(J(first) === J(live), "sheet 1 is the tri-fold's own starting type", `${J(first)}, tool ${J(live)}`);
   const faces = SHEETS.flatMap(s => [s.title.font, s.author.font, s.desc.font]);
   check(faces.every(f => offered.includes(f)), 'every face is one the tool offers', J(faces.filter(f => !offered.includes(f))));
   check(SHEETS.every(s => s.desc.sizePt >= 10), 'no description under 10 pt');

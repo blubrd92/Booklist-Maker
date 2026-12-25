@@ -727,6 +727,22 @@ describe('CONFIG.FORMATS', () => {
       expect(C().HEADER_SIZE_MIN_PT).toBe(min);
     });
 
+    it('list text styles are what index.html\'s Title, Author and Description boxes hold', () => {
+      const page = new DOMParser().parseFromString(readFileSync(resolve('index.html'), 'utf-8'), 'text/html');
+      const boxes = Object.fromEntries(['title', 'author', 'desc'].map((key) => {
+        const box = page.querySelector(`[data-style-group="${key}"]`);
+        const on = (kind) => box.querySelector(`.${kind}-toggle`).classList.contains('active');
+        return [key, {
+          font: box.querySelector('.font-select').dataset.default,
+          sizePt: Number(box.querySelector('.font-size-input').getAttribute('value')),
+          color: box.querySelector('.color-picker').getAttribute('value'),
+          bold: on('bold'),
+          italic: on('italic'),
+        }];
+      }));
+      expect(B().listStyles).toEqual(boxes);
+    });
+
     it('slots and limits match the existing constants', () => {
       expect(B().titlesPerPanel).toBe(C().SLOTS_PER_INSIDE_PANEL);
       expect(B().maxBooks).toEqual([C().MAX_BOOKS_FULL, C().MAX_BOOKS_ONE_ELEMENT, C().MAX_BOOKS_BOTH_ELEMENTS]);
@@ -812,6 +828,21 @@ describe('CONFIG.FORMATS', () => {
 
     it('header starts at 20 pt shared, 22 / 17 / 14 per line (measured, decision A29)', () => {
       expect(T().headerSizesPt).toEqual({ simple: 20, lines: [22, 17, 14] });
+    });
+
+    it('list text styles: every format names a font the tool offers, for the same boxes and fields (decision A45)', () => {
+      const fields = (styles) => Object.entries(styles).map(([key, style]) => [key, Object.keys(style)]);
+      const fonts = C().FONTS.map((f) => f.value);
+      Object.values(C().FORMATS).forEach(({ listStyles }) => {
+        expect(fields(listStyles)).toEqual(fields(B().listStyles));
+        Object.values(listStyles).forEach((style) => {
+          expect(fonts).toContain(style.font);
+          expect(style.sizePt).toBeGreaterThanOrEqual(8);
+          expect(style.color).toMatch(/^#[0-9a-f]{6}$/);
+          expect([typeof style.bold, typeof style.italic]).toEqual(['boolean', 'boolean']);
+        });
+      });
+      expect(C().LIST_STYLES_CARRIED).toEqual(['font', 'color', 'bold', 'italic']);
     });
 
     it('Tilted: the tri-fold sizes covers by share of the page, the bifold keeps its patterns (measured, decision A34)', () => {

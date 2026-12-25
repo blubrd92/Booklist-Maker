@@ -230,6 +230,95 @@
     },
 
     /**
+     * The type of each title's text in a format, for the Title, Author and
+     * Description boxes. The bifold's is the one given. Another format
+     * shows what was set there (`own`); then a font, color, bold or italic
+     * changed on the bifold (CONFIG.LIST_STYLES_CARRIED); then its own
+     * starting value (CONFIG.FORMATS listStyles). Sizes never carry: the
+     * columns are too different.
+     * @param {string} format
+     * @param {Object} bifold - { title, author, desc }, each { font,
+     *   sizePt, color, bold, italic }
+     * @param {Object} own - the same shape, holding only what was set in
+     *   `format`
+     * @returns {Object} the same shape, complete
+     */
+    getListStyles: function(format, bifold, own) {
+      const starts = CONFIG.FORMATS.bifold.listStyles;
+      const target = CONFIG.FORMATS[format].listStyles;
+      const styles = {};
+      Object.keys(starts).forEach(function(group) {
+        styles[group] = {};
+        Object.keys(starts[group]).forEach(function(field) {
+          const base = bifold[group][field];
+          const mine = own[group]?.[field];
+          const carries = CONFIG.LIST_STYLES_CARRIED.includes(field)
+            && base !== '' && base !== starts[group][field];
+          if (format === 'bifold') styles[group][field] = base;
+          else if (mine !== undefined) styles[group][field] = mine;
+          else styles[group][field] = carries ? base : target[group][field];
+        });
+      });
+      return styles;
+    },
+
+    /**
+     * Which list text styles are a format's own after its boxes were
+     * edited: those that differ from what the box would show by itself.
+     * An emptied size box, or a value set back, follows again; a value
+     * already set there stays set even while it happens to equal the
+     * following one.
+     * @param {string} format
+     * @param {Object} bifold - as for getListStyles
+     * @param {Object} own - the format's own styles so far
+     * @param {Object} shown - what the boxes hold now, complete
+     * @returns {Object} a new object, holding only the format's own
+     */
+    pickOwnListStyles: function(format, bifold, own, shown) {
+      const following = BookUtils.getListStyles(format, bifold, {});
+      const picked = {};
+      Object.keys(following).forEach(function(group) {
+        picked[group] = {};
+        Object.keys(following[group]).forEach(function(field) {
+          const value = shown[group][field];
+          if (field === 'sizePt' && !(value > 0)) return;
+          if (value !== following[group][field] || own[group]?.[field] === value) picked[group][field] = value;
+        });
+      });
+      return picked;
+    },
+
+    /**
+     * The tri-fold's own list text styles as saved in
+     * styles.trifoldListStyles ({ title, author, desc }, each holding only
+     * what was set there). Files without it follow throughout; a value the
+     * boxes could not show is dropped.
+     * @param {*} value
+     * @returns {Object} { title, author, desc }
+     */
+    readOwnListStyles: function(value) {
+      const isFlag = function(v) { return typeof v === 'boolean'; };
+      const valid = {
+        font: function(v) { return CONFIG.FONTS.some(function(font) { return font.value === v; }); },
+        sizePt: function(v) { return typeof v === 'number' && Number.isFinite(v) && v > 0; },
+        color: function(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v); },
+        bold: isFlag,
+        italic: isFlag,
+      };
+      const own = {};
+      Object.keys(CONFIG.FORMATS.bifold.listStyles).forEach(function(group) {
+        const src = value?.[group];
+        own[group] = {};
+        Object.keys(valid).forEach(function(field) {
+          const v = src?.[field];
+          // Color boxes hold lower case, and what they hold is compared.
+          if (valid[field](v)) own[group][field] = field === 'color' ? v.toLowerCase() : v;
+        });
+      });
+      return own;
+    },
+
+    /**
      * How many of the shown titles keep their star when a state is
      * applied. Both formats share the stars, and the tri-fold's 15 or 18
      * is more than a 12-cover bifold draws, so a state from a version that
