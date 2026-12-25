@@ -521,8 +521,10 @@ describe('CONFIG.FORMATS', () => {
     return Number(decl[1]);
   }
 
-  it('the flag is on or off (launching flips it) and the default format is the bifold', () => {
-    expect(typeof C().TRIFOLD_ENABLED).toBe('boolean');
+  // Launching the tri-fold changes the next line to true, on purpose, so the
+  // flag never flips by accident (docs/trifold/PLAN.md, Checkpoint E).
+  it('the flag ships off and the default format is the bifold', () => {
+    expect(C().TRIFOLD_ENABLED).toBe(false);
     expect(C().DEFAULT_FORMAT).toBe('bifold');
     expect(Object.keys(FORMATS()).sort()).toEqual(['bifold', 'trifold']);
   });

@@ -48,12 +48,13 @@ export function configWithFlag(text, launched) {
  * config.js is served with CONFIG.TRIFOLD_ENABLED off, whatever the file
  * says, because the chunk scripts check both what `?trifold=1` turns on and
  * that nothing shows without it: launching must not break them.
- * `launched: true` serves it on, `null` as committed (check:bifold). The
- * environment variable CHECK_LAUNCHED=1 (or 0) overrides all of them, to
- * rehearse a launch with any script.
+ * `launched: true` or `false` fixes it (8.1.mjs needs both), `null` serves
+ * it as committed (check:bifold). The environment variable CHECK_LAUNCHED=1
+ * (or 0) decides for every script that did not fix it, to rehearse a launch.
  */
-export function serveRepo(port = Number(process.env.CHECK_PORT) || 8732, { launched = false } = {}) {
-  const flag = process.env.CHECK_LAUNCHED ? process.env.CHECK_LAUNCHED === '1' : launched;
+export function serveRepo(port = Number(process.env.CHECK_PORT) || 8732, { launched } = {}) {
+  const rehearsal = process.env.CHECK_LAUNCHED;
+  const flag = typeof launched === 'boolean' ? launched : rehearsal ? rehearsal === '1' : launched === undefined ? false : null;
   const server = createServer((req, res) => {
     let rel = decodeURIComponent(req.url.split('?')[0]);
     if (rel.endsWith('/')) rel += 'index.html';

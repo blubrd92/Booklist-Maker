@@ -51,8 +51,8 @@ One short note per row, for the next session. A chunk's commit is found with
 | 7.3 | Staggered | done | Fewest rows that show every title whole; all 18 appear at every bar position. A33. |
 | 7.4 | Tilted | done | One dealing rule for any count; no title missing in 462 settings per count, covers 0.70 / 0.63 in wide. A34. |
 | CP-D | **Checkpoint D**: covers | waiting | Page: https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT. Three owner choices: starting header size, Classic rows at 18, starring titles on a switch. The build carries on (O17). |
-| 8.1 | Tour, phone, help text, CLAUDE.md | todo | |
-| CP-E | **Checkpoint E**: launch (owner turns the flag on) | todo | |
+| 8.1 | Tour, phone, help text, CLAUDE.md | done | Four tour sentences where the switch shows; a Classic cover with no header closes up; CLAUDE.md section "Formats: bifold and tri-fold". Launch rehearsal passed, one fix round. A35 to A37. |
+| CP-E | **Checkpoint E**: launch (owner turns the flag on) | waiting | Page: https://claude.ai/artifact/HtQXUPHES8c3tuhhpn1ppz. Nothing merges into `main` until the owner says launch. Two optional messages proposed on the page, not built: the tri-fold's room when a paste overflows, and how to fold. |
 
 ## Rules for every chunk
 
@@ -507,9 +507,13 @@ sizes from 6.3.
 ### Checkpoint E: launch
 The owner turns on `CONFIG.TRIFOLD_ENABLED`. Not an agent's call. The
 review page must also say:
-- **To pull the tri-fold after launch, set the flag back to false (and run
-  `npm run stamp`). Never revert the code**: today's version cuts a 20-title
-  list to 15 on its first edit and drops its tri-fold logo (tested both ways).
+- **To pull the tri-fold after launch, set the flag back to false, change the
+  config test line back to `toBe(false)` and run `npm run stamp`. Never revert
+  the code**: today's version cuts a 20-title list to 15 on its first edit and
+  drops its tri-fold logo (tested both ways). What people with tri-fold lists
+  then see: the bifold, with titles 16 to 20 hidden and no notice saying so
+  (Save keeps them), and a tri-fold cover the app made showing and printing
+  narrow in the bifold's box until they press Create Cover.
 - Add tri-fold logos to real libraries only after the new admin console is
   live, and refresh open admin tabs: today's console erases the field when a
   library is saved.
@@ -520,11 +524,16 @@ phone, preview chip):
    above it that says not to).
 2. `npm run stamp`. The flag is inside a file whose address carries its
    content hash; without this, browsers keep the old copy and the tests fail.
-3. `npm run lint && npm run test && npm run check:bifold && npm run
-   check:trifold`, all passing. No check or test needs editing.
-4. Merge `trifold` into `main` and push. Every host launches at once,
+3. In `tests/config.test.js` change the line under "Launching the tri-fold
+   changes the next line" to `toBe(true)`. No other test or check needs
+   editing.
+4. `npm run lint && npm run test && npm run check:bifold && npm run
+   check:trifold`, all passing.
+5. Merge `origin/main` into `trifold` first. Resolve any index.html conflict
+   by taking either side and running `npm run stamp`, then rerun step 4.
+6. Merge `trifold` into `main` and push. Every host launches at once,
    branded libraries included.
-5. The owner rewrites the sentences below. The pages are in the first person,
+7. The owner rewrites the sentences below. The pages are in the first person,
    so these are proposals; nothing breaks if they wait.
 
 **Sentences that stop being true at launch:**
@@ -538,6 +547,8 @@ phone, preview chip):
 | about.html, About Folio | "Booklister makes folios, so naming the mascot after the format felt right." | "Booklister started out making folios, so naming the mascot after the format felt right." |
 | extension.html, Multiple titles | "...since most published lists run longer than the 13-15 slots on a Booklister booklist." | "...since most published lists run longer than a Booklister booklist, which holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold." |
 | for-libraries.html, What a branded instance includes | "You would need to provide a logo image for your library with a min resolution of 3000 x 900 px so that it prints at high quality." | Add after it: "If you plan to make tri-folds, a second version at 1900 x 900 px fits their narrower panel better." |
+| extension/README.md, line 25 | "...but a Booklister booklist has 13-15 slots." | "...but a Booklister booklist holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold." |
+| README.md, Cover collage | "auto-generated front cover from 12, 16, or 20 starred books, in four layouts (Classic, Masonry, Staggered, Tilted) with a customizable title bar" | "auto-generated front cover from your starred titles (12, 16, or 20 covers on a bifold, 15 or 18 on a tri-fold), in six layouts (Classic, Honeycomb, Jigsaw, Masonry, Staggered, Tilted) with a customizable title bar" |
 | README.md, PDF export | "...folded into a bifold brochure (back cover + front cover on one side, two inside panels on the other)" | "...folded into a bifold or tri-fold brochure" |
 
 Still true as they are: the "Why I built it" paragraph (it says what the owner

@@ -116,7 +116,7 @@ async function run(browser, origin, format, mine) {
   await context.close();
 }
 
-const { server, origin } = await serveRepo(8762);
+const { server, origin } = await serveRepo(8763);
 const browser = await launchBrowser();
 try {
   await Promise.all(JOBS.map(([f, mine]) => run(browser, origin, f, mine).catch(err => check(false, `${f} ran to the end`, err.stack))));

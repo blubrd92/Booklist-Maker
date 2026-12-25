@@ -327,6 +327,7 @@
         },
         {
           target: '#generate-cover-button',
+          formatNote: function() { return 'A tri-fold cover needs ' + CONFIG.FORMATS.trifold.defaultCoverCount + ' starred titles.'; },
           text: "This button creates the collage. You'll find it in the Front Cover tab, right under the title text box. You need at least 12 starred books with covers. Let me set up the cover title and styling first, then we'll look at layouts.",
           state: 'excited',
           prepare: function() {

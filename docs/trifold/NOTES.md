@@ -655,6 +655,16 @@ The one list of ideas and leftovers waiting for the owner; nothing here is
 done, and nobody should do one unasked. What launching needs is not here: it
 is in PLAN.md, "Checkpoint E: launch".
 
+### Choices open since Checkpoint D
+Shown side by side on its page:
+https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT
+- **Starting header size**: 22 / 17 / 14 pt today; 24 / 18 / 14 is bolder
+  (A29).
+- **Classic at 18 covers**: an even 3 x 6 grid today; rows of 3-4-4-4-3 fill
+  the page more (A31).
+- **Stars on a switch**: switching to the tri-fold changes no star today, so a
+  bifold list with 12 is 3 short; the switch could star titles up to 15 (A27).
+
 ### Bifold behavior the chunks found and left alone
 
 - (2.1) After a title is deleted from the list, its search result's button
@@ -726,6 +736,16 @@ is in PLAN.md, "Checkpoint E: launch".
   search result keeps its checkmark after its add is undone.
 
 ### New ideas from the tri-fold
+- (8.1) **Pasting 18 titles into a bifold list says 5 didn't fit** and never
+  mentions that the tri-fold holds them; closing Quick Add then drops those
+  rows.
+- (8.1) **On phones the format switch is only in the Preview view**, while a
+  new visitor starts in Edit, so they may not find it before adding titles.
+- (8.1) **The switch makes the toolbar taller at some window widths**, so the
+  sheet starts lower: 30 px at 1280, 22 at 900 and 1024, 60 at 769 and 800.
+- (8.1) "Text too tight: flap" assumes people know which panel the flap is.
+- (8.1) **The phone preview clips the top of descriptions and the bottom of
+  author lines** (on the bifold and on main too). The PDF is clean.
 - (8.1) The Booklister Helper's "First 13 / 14 / 15" buttons stop short of a
   tri-fold's 18 to 20. Adding 18 and 20 is an extension release (new version,
   STORE_LISTING.md entry, `npm run build:store`).

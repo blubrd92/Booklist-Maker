@@ -32,7 +32,7 @@ const REVIEW = join(TOOL_DIR, 'out', 'review');
 mkdirSync(REVIEW, { recursive: true });
 const PLAIN = '/index.html';
 const W = 1913, H = 4800;
-const NOTES = [/Format switch .* up to 20 titles; it is off during the tour\./, /A tri-fold cover needs 15\./, /On a tri-fold the choices are 15 and 18,/];
+const NOTES = [/Format switch .* up to 20 titles; it is off during the tour\./, /A tri-fold cover needs 15\./, /A tri-fold cover needs 15 starred titles\./, /On a tri-fold the choices are 15 and 18,/];
 
 const on = await serveRepo(8781, { launched: true });
 const off = await serveRepo(8780, { launched: false });
@@ -160,7 +160,7 @@ for (const [where, viewport] of [['computer', { width: 1600, height: 1000 }], ['
     check(!out.length, `${where}: every step's panel is inside the window`, J(out.map(s => [s.counter, s.panel])));
     const lost = steps.filter(s => s.spot && (s.spot[2] <= 0 || s.spot[3] <= 0 || s.spot[0] >= s.win[0] || s.spot[1] >= s.win[1] || s.spot[2] - s.spot[0] < 8 || s.spot[3] - s.spot[1] < 8));
     check(!lost.length, `${where}: every spotlight is on screen`, J(lost.map(s => [s.counter, s.spot])));
-    check(NOTES.every(n => steps.filter(s => n.test(s.text)).length === 1), `${where}: the three tri-fold sentences each appear once`, J(steps.map(s => s.text).filter(t => /tri-fold/i.test(t))));
+    check(NOTES.every(n => steps.filter(s => n.test(s.text)).length === 1), `${where}: the four tri-fold sentences each appear once`, J(steps.map(s => s.text).filter(t => /tri-fold/i.test(t))));
     const here = steps.find(s => NOTES[0].test(s.text));
     check(here && here.switchBox && (here.panel[2] <= here.switchBox[0] || here.panel[0] >= here.switchBox[2] || here.panel[3] <= here.switchBox[1] || here.panel[1] >= here.switchBox[3]),
       `${where}: the step about the switch leaves it in view`, J(here && [here.panel, here.switchBox]));
