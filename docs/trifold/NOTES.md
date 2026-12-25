@@ -533,6 +533,27 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - lib.mjs: `HEADER_BAR_PROBE` (openApp initScript) + `readHeaderBar(page)`:
   the drawn bar's lines, sizes, share of the page and side margin.
 
+## 7.2 and 7.3
+
+- Masonry and Staggered go through `drawPlannedCollage` (app.js) when
+  `CONFIG.FORMATS[f].masonry` / `.staggered` is set; null (the bifold) is the
+  old code, untouched. The geometry is `BookUtils.planMasonry` and
+  `planStaggered`, both built on `spreadStrips` (where each column's or row's
+  run of whole titles starts) and `fillStrips` (the repeats), so a change to
+  either helper moves both layouts.
+- `planMasonry` returns `regions` (above and below the bar); its covers run
+  past them and must be drawn clipped, or one pokes out behind a thin bar.
+  Its `columns` option forces a count, for comparing.
+- The bar moves up to 4% from its place in Masonry (A32), so a check on
+  where the bar sits needs that much room.
+- 6.2's note about 16 of 18 titles in Staggered is settled by A33.
+- lib.mjs: `DRAWN_COVER_PROBE` (openApp initScript) + `readDrawnCover` /
+  `coverFaults` (every cover drawn, which titles are nowhere whole or sit
+  beside themselves), `starredState`, `drawCover`, `runSections`,
+  `COVER_HEADERS`, `BAR_PLACES`, `MIXED_ASPECTS`, `makeLegibleCovers` and
+  `contactSheet`. The probe reads plain 5-argument `drawImage` calls through
+  rectangular clips, so not Honeycomb's stamps or Tilted's rotation.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED

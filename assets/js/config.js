@@ -92,6 +92,14 @@
     //   uploaded front cover in its box (DECISIONS.md A28). The bifold
     //   empties or replaces it, as it always has.
     // - classicGrids: Classic's [columns, rows] for each cover count.
+    // - masonry / staggered: null = the bifold's fixed columns and rows.
+    //   Otherwise BookUtils.planMasonry / planStaggered choose per list:
+    //   the fewest columns or rows, from this many up, at which every
+    //   title shows whole. maxCost: above it (gaps nearly lined up, or
+    //   slivers at the page edge; 0 is ideal) one more is tried; higher
+    //   means larger covers and more slivers. maxBarMove: how far Masonry
+    //   may move the title bar from Classic, Center and Lower, as a share
+    //   of the page (DECISIONS.md A32, A33).
     // - headerSizesPt: the front cover header's starting sizes: shared
     //   styling, then lines 1 to 3 of per-line styling. Every other
     //   format's follow the bifold's in the proportion these two entries
@@ -133,6 +141,8 @@
         extraCoversGrid: true,
         keepsUploadOnCountChange: false,
         classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
+        masonry: null,
+        staggered: null,
         headerSizesPt: { simple: 40, lines: [35, 25, 20] },
         wrapDescriptionDefault: false,
       },
@@ -175,6 +185,8 @@
         extraCoversGrid: false,
         keepsUploadOnCountChange: true,
         classicGrids: { 15: [3, 5], 18: [3, 6] },
+        masonry: { minColumns: 3, maxCost: 0.6, maxBarMove: 0.04 },
+        staggered: { minRows: 4, maxCost: 0.6 },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
         wrapDescriptionDefault: true,
       },

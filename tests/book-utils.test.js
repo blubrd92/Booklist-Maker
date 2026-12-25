@@ -2184,6 +2184,154 @@ describe('BookUtils.cutJigsawSeams', () => {
   });
 });
 
+describe('BookUtils.planMasonry and planStaggered (narrow cover)', () => {
+  const W = 1913, H = 4800, GAP = 50, BAR_GAP = 400 / 6;
+  const POSITIONS = ['top', 'classic', 'center', 'lower', 'bottom'];
+  const SHAPES = {
+    even: Array(18).fill(2 / 3),
+    near: [0.66, 0.65, 0.67, 0.62, 0.66, 0.64, 0.7, 0.66, 0.67, 0.65, 0.63, 0.66, 0.68, 0.66, 0.65, 0.67, 0.66, 0.64],
+    mixed: [0.667, 0.75, 1, 0.66, 1.28, 0.6, 0.8, 0.667, 1, 0.66, 1.33, 0.7, 0.65, 1, 0.78, 0.66, 1.25, 0.62],
+    wide: [1.3, 1, 1.25, 1, 1.4, 0.9, 1, 1.33, 0.8, 1.2, 1, 1.3, 0.77, 1, 1.1, 1.3, 1, 0.9],
+  };
+  const planned = new Map(); // the tests below ask for the same plans
+  const plan = (kind, aspects, position, barHeight) => {
+    const key = [kind, position, barHeight, ...aspects].join();
+    if (!planned.has(key)) {
+      planned.set(key, BookUtils[kind]({
+        aspects, position, barHeight, width: W, height: H, gutter: GAP, titleGutter: BAR_GAP,
+        ...CONFIG.FORMATS.trifold[kind === 'planMasonry' ? 'masonry' : 'staggered'],
+      }));
+    }
+    return planned.get(key);
+  };
+  // What is left of each cover once it is cut to its region.
+  const seen = (p) => p.covers.map((c) => {
+    const r = p.regions ? p.regions[c.region] : { y: 0, h: H };
+    return { ...c, x0: Math.max(0, c.x), x1: Math.min(W, c.x + c.w), y0: Math.max(r.y, c.y), y1: Math.min(r.y + r.h, c.y + c.h) };
+  });
+  // No bar, the bars of one to four header lines (A29), and two far larger.
+  const BARS = [0, 290, 380, 530, 670, 820, 1200, 2400];
+  const combos = [];
+  ['planMasonry', 'planStaggered'].forEach((kind) => [15, 18].forEach((n) => Object.keys(SHAPES).forEach((s) => combos.push([kind, n, s]))));
+
+  it.each(combos)('%s, %i covers, %s: every title whole once, clear of the bar', (kind, n, shape) => {
+    POSITIONS.forEach((pos) => BARS.forEach((bar) => {
+      const p = plan(kind, SHAPES[shape].slice(0, n), pos, bar);
+      const whole = seen(p).filter((c) => c.whole);
+      expect(whole.map((c) => c.t).sort((a, b) => a - b), `${pos} ${bar}`).toEqual(Array.from({ length: n }, (_, i) => i));
+      whole.forEach((c) => {
+        expect(c.x1 - c.x0).toBeCloseTo(c.w, 0);
+        expect(c.y1 - c.y0).toBeCloseTo(c.h, 0);
+        if (bar) expect(c.y1 <= p.barY - BAR_GAP + 0.6 || c.y0 >= p.barY + bar + BAR_GAP - 0.6, `${pos} ${bar}`).toBe(true);
+      });
+    }));
+  });
+
+  it.each(combos)('%s, %i covers, %s: no cover overlaps another or touches its own title', (kind, n, shape) => {
+    POSITIONS.forEach((pos) => BARS.forEach((bar) => {
+      const covers = seen(plan(kind, SHAPES[shape].slice(0, n), pos, bar));
+      const close = [];
+      covers.forEach((a, i) => covers.slice(i + 1).forEach((b) => {
+        const gap = Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1);
+        if (gap < (a.t === b.t ? GAP * 1.2 : GAP) - 0.6) close.push([a.t, b.t, gap]);
+      }));
+      expect(close, `${pos} ${bar}`).toEqual([]);
+    }));
+  });
+
+  it.each(combos)('%s, %i covers, %s: every strip is filled to both ends, one gutter between covers', (kind, n, shape) => {
+    const along = kind === 'planMasonry' ? ['y', 'h', 'y0', 'y1'] : ['x', 'w', 'x0', 'x1'];
+    POSITIONS.forEach((pos) => {
+      const p = plan(kind, SHAPES[shape].slice(0, n), pos, 530);
+      const strips = new Map();
+      seen(p).forEach((c) => strips.set(c.strip, [...(strips.get(c.strip) || []), c]));
+      expect(strips.size).toBe(p.rows || p.columns * p.regions.length);
+      strips.forEach((covers) => {
+        covers.sort((a, b) => a[along[0]] - b[along[0]]);
+        const r = kind === 'planMasonry' ? p.regions[covers[0].region] : { y: 0, h: W };
+        expect(covers[0][along[2]]).toBeLessThanOrEqual(r.y + GAP + 0.6);
+        expect(covers[covers.length - 1][along[3]]).toBeGreaterThanOrEqual(r.y + r.h - GAP - 0.6);
+        covers.slice(1).forEach((c, i) => expect(c[along[0]] - covers[i][along[0]] - covers[i][along[1]]).toBeCloseTo(GAP, 3));
+      });
+    });
+  });
+
+  it('Masonry: four columns for books at 15 and 18, however tall the usual headers', () => {
+    [15, 18].forEach((n) => ['even', 'near'].forEach((s) => POSITIONS.forEach((pos) => BARS.slice(1, 6).forEach((bar) => {
+      expect(plan('planMasonry', SHAPES[s].slice(0, n), pos, bar).columns, `${n} ${s} ${pos} ${bar}`).toBe(4);
+    }))));
+  });
+
+  it('Masonry: the bar stays within 4% of the page of its place, exact at the top and bottom', () => {
+    const place = { top: 0, classic: 0.22, center: 0.5, lower: 0.75, bottom: 1 };
+    Object.keys(SHAPES).forEach((s) => POSITIONS.forEach((pos) => BARS.slice(1).forEach((bar) => {
+      const off = plan('planMasonry', SHAPES[s], pos, bar).barY - (H - bar) * place[pos];
+      expect(Math.abs(off)).toBeLessThanOrEqual(pos === 'top' || pos === 'bottom' ? 0 : CONFIG.FORMATS.trifold.masonry.maxBarMove * H + 0.001);
+    })));
+  });
+
+  it('Staggered: rows of one height, the bar after the bifold\'s share of them, 5 or 6 rows for books', () => {
+    [15, 18].forEach((n) => ['even', 'near'].forEach((s) => POSITIONS.forEach((pos) => {
+      const p = plan('planStaggered', SHAPES[s].slice(0, n), pos, 530);
+      expect(p.rows).toBeGreaterThanOrEqual(n === 15 ? 5 : 6);
+      expect(p.rows).toBeLessThanOrEqual(6);
+      const tops = [...new Set(p.covers.map((c) => Math.round(c.y)))].sort((a, b) => a - b);
+      expect(tops).toHaveLength(p.rows);
+      const above = tops.filter((y) => y < p.barY).length;
+      expect(above).toBe({ top: 0, classic: 1, center: Math.floor(p.rows / 2), lower: p.rows - 1, bottom: p.rows }[pos]);
+      expect(Math.max(...p.covers.map((c) => c.y + c.h))).toBeCloseTo(pos === 'bottom' ? H - 530 - BAR_GAP : H, 3);
+    })));
+  });
+
+  it('Staggered: gaps of neighbouring rows never line up for same-shape covers', () => {
+    [15, 18].forEach((n) => POSITIONS.forEach((pos) => BARS.slice(1, 6).forEach((bar) => {
+      const p = plan('planStaggered', SHAPES.even.slice(0, n), pos, bar);
+      const pitch = p.rowHeight * 2 / 3 + GAP;
+      const rows = Array.from({ length: p.rows }, (_, r) => p.covers.filter((c) => c.strip === r).map((c) => c.x));
+      rows.slice(1).forEach((row, r) => row.forEach((x) => {
+        const d = Math.min(...rows[r].map((y) => Math.abs(((x - y) % pitch + pitch) % pitch)).map((v) => Math.min(v, pitch - v)));
+        expect(d / pitch, `${n} ${pos} ${bar}`).toBeGreaterThan(0.2);
+      }));
+    })));
+  });
+
+  it('draws covers of extreme shapes, and still fills the page when a bar leaves no room for every title', () => {
+    const odd = [0.3, 3, 0.5, 2, 1, 0.66, 0.66, 1.5, 0.4, 0.66, 0.66, 1, 1, 2.5, 0.66];
+    ['planMasonry', 'planStaggered'].forEach((kind) => POSITIONS.forEach((pos) => {
+      expect(new Set(plan(kind, odd, pos, 530).covers.filter((c) => c.whole).map((c) => c.t)).size).toBe(15);
+      [4500, 4600].forEach((bar) => {
+        const p = plan(kind, SHAPES.even, pos, bar);
+        expect(p.covers.length, `${kind} ${pos} ${bar}`).toBeGreaterThan(0);
+        expect(p.barY >= 0 && p.barY + bar <= H, `${kind} ${pos} ${bar}: bar at ${p.barY}`).toBe(true);
+        if (pos === 'top') expect(p.barY).toBe(0);
+        if (pos === 'bottom') expect(p.barY).toBe(H - bar);
+        seen(p).forEach((c) => expect(c.y1 <= p.barY || c.y0 >= p.barY + bar).toBe(true));
+      });
+    }));
+  });
+
+  it('Staggered: a cover too wide for the page is centered in a row of its own, the rest still whole', () => {
+    const banner = [...SHAPES.near.slice(0, 7), 9, ...SHAPES.near.slice(8, 15)];
+    POSITIONS.forEach((pos) => {
+      const p = plan('planStaggered', banner, pos, 530);
+      const covers = seen(p);
+      const cut = covers.filter((c) => c.whole && c.x1 - c.x0 < c.w - 1);
+      expect(cut.map((c) => c.t)).toEqual([7]);
+      expect(cut[0].x + cut[0].w / 2).toBeCloseTo(W / 2, 3);
+      expect(new Set(covers.filter((c) => c.whole).map((c) => c.t)).size).toBe(15);
+      expect(p.barY >= 0 && p.barY + 530 <= H).toBe(true);
+      expect(p.covers.filter((c) => c.y < p.barY).length > 0).toBe(pos !== 'top');
+    });
+  });
+
+  it('a bar that leaves no room at all keeps the place the menu gives it', () => {
+    ['planMasonry', 'planStaggered'].forEach((kind) => {
+      expect(POSITIONS.map((pos) => Math.round(plan(kind, SHAPES.even, pos, 4750).barY)), kind).toEqual([0, 11, 25, 38, 50]);
+      POSITIONS.forEach((pos) => expect(plan(kind, SHAPES.even, pos, 5000).barY).toBe(0));
+    });
+  });
+});
+
 describe('sanitizeImageSrc', () => {
   const s = (v) => BookUtils.sanitizeImageSrc(v);
 
