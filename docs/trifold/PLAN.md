@@ -54,6 +54,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 8.1 | Tour, phone, help text, CLAUDE.md | done | Four tour sentences where the switch shows; a Classic cover with no header closes up; CLAUDE.md section "Formats: bifold and tri-fold". Launch rehearsal passed, one fix round. A35 to A37. |
 | CP-E | **Checkpoint E**: launch (owner turns the flag on) | waiting | Page: https://claude.ai/artifact/HtQXUPHES8c3tuhhpn1ppz. Nothing merges into `main` until the owner says launch. |
 | CP-E.1 | Two messages the owner asked for | done | A too-long paste says a tri-fold holds up to 20; a tri-fold's PDF message says how to fold it. A38. |
+| CP-E.2 | Quick Add keeps the rows that didn't fit | done | Closing the window no longer drops them, in both formats. A39. |
 
 ## Rules for every chunk
 

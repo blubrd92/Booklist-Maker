@@ -7105,6 +7105,12 @@ const BooklistApp = (function() {
   // fields which need handlePastePlainText).
   // ---------------------------------------------------------------------------
 
+  // True while the Multiple titles box holds rows an add left behind (no
+  // slot, or no Title/Author). Closing the window keeps them, because
+  // switching to the roomier format or freeing a slot means closing it.
+  // They go once they are added or deleted, or the list is replaced.
+  let _quickAddLeftover = false;
+
   function openQuickAddModal() {
     const modal = document.getElementById('quick-add-modal');
     const titleInput = document.getElementById('quick-add-title');
@@ -7129,15 +7135,22 @@ const BooklistApp = (function() {
     updateQuickAddSubmitEnabled();
 
     // Reset Multiple titles pane fields, toggle, and paste status.
-    if (multiText) multiText.value = '';
-    if (multiTitleCase) multiTitleCase.checked = true;
+    const leftover = _quickAddLeftover && multiText ? BookUtils.parseQuickAddTsv(multiText.value) : null;
+    if (leftover) {
+      multiText.select(); // so pasting another list replaces them
+    } else {
+      _quickAddLeftover = false;
+      if (multiText) multiText.value = '';
+      if (multiTitleCase) multiTitleCase.checked = true;
+    }
     if (multiError) {
       multiError.hidden = true;
       multiError.textContent = '';
     }
     const pasteStatus = document.getElementById('quick-add-paste-status');
     if (pasteStatus) {
-      pasteStatus.textContent = '';
+      const n = leftover ? leftover.rows.length : 0;
+      pasteStatus.textContent = n ? n + (n === 1 ? ' row' : ' rows') + ' from last time ' + (n === 1 ? 'is' : 'are') + ' still here.' : '';
       pasteStatus.classList.remove('is-success', 'is-error');
     }
 
@@ -7404,6 +7417,7 @@ const BooklistApp = (function() {
       if (myBooklist[i].isBlank && i < MAX_BOOKS) blanks.push(i);
     }
     if (blanks.length === 0) {
+      _quickAddLeftover = true;
       setError(noEmptySlotsMessage('No empty title slots. Remove a title first or turn off the QR / branding toggles.' + roomierNote));
       return;
     }
@@ -7466,6 +7480,7 @@ const BooklistApp = (function() {
 
     if (overflow === 0 && skipped === 0) {
       // Plain success: close modal, success notification.
+      _quickAddLeftover = false;
       closeQuickAddModal();
       showNotification(
         'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.' + headerNote,
@@ -7480,6 +7495,9 @@ const BooklistApp = (function() {
       // re-pasting, and can't accidentally re-add what already went in.
       const addedIdx = new Set(valid.slice(0, toAdd).map(function(v) { return v.idx; }));
       textarea.value = BookUtils.removeQuickAddRows(textarea.value, addedIdx, parsed.headerSkipped);
+      _quickAddLeftover = true;
+      const pasteStatus = document.getElementById('quick-add-paste-status');
+      if (pasteStatus) pasteStatus.textContent = ''; // its row count is out of date
       let msg = 'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.';
       const showRoomier = overflow > 0 && !!roomierNote;
       if (overflow > 0) msg += ' ' + overflow + ' didn’t fit (no more empty slots).' + roomierNote;
@@ -10033,6 +10051,7 @@ const BooklistApp = (function() {
 
     debouncedCoverRegen.cancel();
     applyState(st, { silent: true });
+    _quickAddLeftover = false;
     debouncedSave();
     showNotification('Content cleared, styles kept. Undo brings it back.', 'success');
     // Ears up at the empty shelf: a fresh start, not an alarm.
@@ -11126,6 +11145,7 @@ const BooklistApp = (function() {
         // nothing to replace it: refresh after the error toast lost
         // all of the user's work.
         clearUndoHistory();
+        _quickAddLeftover = false; // those rows belonged to the other list
         // Direct save (not debounced) so the IndexedDB draft reflects
         // the just-loaded file immediately. The previous code used
         // debouncedSave() which scheduled a write 400ms later — if the

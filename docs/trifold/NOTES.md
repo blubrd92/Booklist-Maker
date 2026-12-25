@@ -736,12 +736,6 @@ https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT
   search result keeps its checkmark after its add is undone.
 
 ### New ideas from the tri-fold
-- (CP-E.1) **Closing Quick Add drops the rows that didn't fit.** The message
-  now says a tri-fold holds up to 20, but to switch, the user has to close the
-  window, and opening it again empties the box. Pasting the whole list again
-  would add the first titles twice. Keeping leftover rows in the box until
-  they are added or deleted would close the gap (`openQuickAddModal` clears
-  it).
 - (8.1) **On phones the format switch is only in the Preview view**, while a
   new visitor starts in Edit, so they may not find it before adding titles.
 - (8.1) **The switch makes the toolbar taller at some window widths**, so the
