@@ -50,7 +50,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 7.2 | Masonry | done | Fewest columns that show every title whole: four for books, sometimes three. A32. |
 | 7.3 | Staggered | done | Fewest rows that show every title whole; all 18 appear at every bar position. A33. |
 | 7.4 | Tilted | done | One dealing rule for any count; no title missing in 462 settings per count, covers 0.70 / 0.63 in wide. A34. |
-| CP-D | **Checkpoint D**: covers | todo | |
+| CP-D | **Checkpoint D**: covers | waiting | Page: https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT. Three owner choices: starting header size, Classic rows at 18, starring titles on a switch. The build carries on (O17). |
 | 8.1 | Tour, phone, help text, CLAUDE.md | todo | |
 | CP-E | **Checkpoint E**: launch (owner turns the flag on) | todo | |
 
@@ -495,6 +495,10 @@ sizes from 6.3.
 ## Stage 8: finish
 
 ### 8.1 Tour, phone, help text, CLAUDE.md
+- **Also**: Classic with no header leaves a hole where the title bar would be
+  (0.48 in at Top and Bottom, 0.6 in between rows elsewhere, two to three
+  times the bifold's). Close it on the tri-fold; the bifold stays as it is.
+  Extend 7.1.mjs to every bar position without a header.
 - Tour runs in bifold (verified); phone layout pass over a tri-fold;
   any help text or hints that name page counts or panel names; one concise
   CLAUDE.md section on the tri-fold (pointing here for history) and updates
