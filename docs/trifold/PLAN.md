@@ -69,7 +69,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 10.2 | The tour in either format | done | One Format step; the tri-fold's sample list has 18 titles, 15 starred. The five new titles' cover IDs were looked up on Open Library (English editions; the pictures themselves not seen from here). A56. |
 | 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
-| CP-G | **Checkpoint G**: round two, for the owner to try | todo | |
+| CP-G | **Checkpoint G**: round two, for the owner to try | waiting | Page: https://claude.ai/artifact/BFXTetp8zBp1X4qJBQnZBK (extension packages and the drafter script sent in chat December 25, 2026). Every row left waits for the owner. |
 
 ## Rules for every chunk
 
