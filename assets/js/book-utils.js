@@ -1909,6 +1909,214 @@
       return allBlank && noExtras && noImages && noText && noListName;
     },
 
+    /**
+     * Plans the Tilted cover for a format that sizes it by cover count
+     * (CONFIG.FORMATS[f].tiltedCoverShare; the bifold keeps the hand-tuned
+     * patterns in app.js). One rule for any number of covers:
+     *   - Size: at 100% Cover Size, one copy of every title with its gutters
+     *     takes `share` of the page left beside the title bar.
+     *   - Dealing: covers sit in tilted lines (columns when the offset is
+     *     vertical, rows when it is horizontal), odd lines half a step
+     *     along. Each line reads through the list in order, from whichever
+     *     title lets the page show every title as whole as it can and keeps
+     *     copies of a title apart. Where the lines sit is chosen the same way.
+     * The search starts from an even stagger (each line starts the same
+     * number of titles after the one before) and then tries every start for
+     * one line at a time. Same input, same plan.
+     * @param {Object} o
+     * @param {number} o.width
+     * @param {number} o.height
+     * @param {number} o.zoneTop - top of the strip the title bar hides
+     * @param {number} o.zoneBottom - its bottom; pass 0 and 0 for no title bar
+     * @param {number} o.tiltDegree - negative leans the covers left
+     * @param {string} o.offsetDirection - 'vertical' or 'horizontal'
+     * @param {number} o.scale - the Cover Size setting, 0.5 to 1.1
+     * @param {number} o.share - CONFIG.FORMATS[f].tiltedCoverShare
+     * @param {number} o.gutter
+     * @param {number[]} o.aspects - width / height of each cover, in list order
+     * @returns {{size: number, cells: Array}} size: the covers' width in
+     *   columns, height in rows. cells: { t (title index), cx, cy, w, h, vis },
+     *   vis being the largest share of the cover left showing in one piece
+     */
+    planTilted: function(o) {
+      const W = o.width, H = o.height, g = o.gutter;
+      const zoneTop = o.zoneTop, zoneBot = o.zoneBottom;
+      const vertical = o.offsetDirection !== 'horizontal';
+      const aspects = o.aspects.map(function(a) { return a > 0 && isFinite(a) ? a : 2 / 3; });
+      const n = aspects.length;
+      if (!n) return { size: 0, cells: [] };
+      const rad = o.tiltDegree * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+      const scale = Math.max(0.5, Math.min(1.1, o.scale || 1));
+
+      // Size, by halving. A title bar over most of the page still leaves
+      // covers of a drawable size.
+      const target = o.share * Math.max(W * (H - Math.max(0, zoneBot - zoneTop)), 0.15 * W * H);
+      const lengthAt = function(a, size) { return vertical ? size / a : size * a; };
+      let lo = 1, hi = H;
+      for (let i = 0; i < 30; i++) {
+        const mid = (lo + hi) / 2;
+        const area = aspects.reduce(function(sum, a) { return sum + (mid + g) * (lengthAt(a, mid) + g); }, 0);
+        if (area < target) lo = mid; else hi = mid;
+      }
+      const size = lo * scale;
+      const len = aspects.map(function(a) { return lengthAt(a, size); });
+      const pitch = size + g;                                                          // line to line
+      const step = len.reduce(function(sum, l) { return sum + l; }, 0) / n + g;        // along a line, on average
+
+      // Unit vectors along and across a line, and how far the page reaches
+      // from its centre in each. halfX / halfY: a tilted cover's extent.
+      const ux = vertical ? -sin : cos, uy = vertical ? cos : sin;
+      const vx = vertical ? cos : -sin, vy = vertical ? sin : cos;
+      const reachAlong = (Math.abs(ux) * W + Math.abs(uy) * H) / 2;
+      const reachAcross = (Math.abs(vx) * W + Math.abs(vy) * H) / 2;
+      const halfX = len.map(function(l) { return (Math.abs(ux) * l + Math.abs(vx) * size) / 2; });
+      const halfY = len.map(function(l) { return (Math.abs(uy) * l + Math.abs(vy) * size) / 2; });
+
+      // Share of a cover inside the page between two heights.
+      const shareWithin = function(cx, cy, l, top, bottom) {
+        if (bottom <= top) return 0;
+        let pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(c) {
+          const a = c[0] * l / 2, b = c[1] * size / 2;
+          return [cx + ux * a + vx * b, cy + uy * a + vy * b];
+        });
+        [[0, 0, 1], [0, W, -1], [1, top, 1], [1, bottom, -1]].forEach(function(edge) {
+          const next = [];
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i], q = pts[(i + 1) % pts.length];
+            const dp = (p[edge[0]] - edge[1]) * edge[2], dq = (q[edge[0]] - edge[1]) * edge[2];
+            if (dp >= 0) next.push(p);
+            if ((dp >= 0) !== (dq >= 0)) {
+              const k = dp / (dp - dq);
+              next.push([p[0] + k * (q[0] - p[0]), p[1] + k * (q[1] - p[1])]);
+            }
+          }
+          pts = next;
+        });
+        let twice = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i], q = pts[(i + 1) % pts.length];
+          twice += p[0] * q[1] - q[0] * p[1];
+        }
+        return Math.abs(twice) / 2 / (l * size);
+      };
+
+      // One line, for each title it could start from: its cells on the page
+      // and how much of each title it shows at best.
+      const lineAt = function(across, from) {
+        let shows = false;
+        const starts = aspects.map(function(_, first) {
+          const cells = [], best = new Array(n).fill(0);
+          const put = function(t, along) {
+            const cx = W / 2 + ux * along + vx * across, cy = H / 2 + uy * along + vy * across;
+            const hx = halfX[t], hy = halfY[t];
+            if (cx + hx <= 0 || cx - hx >= W || cy + hy <= 0 || cy - hy >= H) return;
+            const whole = cx >= hx && cx + hx <= W
+              && ((cy >= hy && cy + hy <= zoneTop) || (cy - hy >= zoneBot && cy + hy <= H));
+            const vis = whole ? 1
+              : Math.max(shareWithin(cx, cy, len[t], 0, zoneTop), shareWithin(cx, cy, len[t], Math.max(0, zoneBot), H));
+            cells.push({ t: t, cx: cx, cy: cy, w: vertical ? size : len[t], h: vertical ? len[t] : size, vis: vis });
+            if (vis > best[t]) best[t] = vis;
+            if (vis > 0) shows = true;
+          };
+          let at = from;
+          for (let t = first; at < reachAlong + size; t = (t + 1) % n) { put(t, at + len[t] / 2); at += len[t] + g; }
+          at = from - g;
+          for (let t = (first + n - 1) % n; at > -reachAlong - size; t = (t + n - 1) % n) { put(t, at - len[t] / 2); at -= len[t] + g; }
+          return { cells: cells, seen: cells.filter(function(c) { return c.vis > 0.03; }), best: best };
+        });
+        return shows ? starts : null;
+      };
+
+      // Cost of the copies of a title two lines share: more the closer they
+      // are under `apart`, and prohibitive for copies side by side.
+      const apart = 1.9 * Math.sqrt(pitch * step);
+      const crowding = function(a, b) {
+        let cost = 0;
+        a.seen.forEach(function(p) {
+          b.seen.forEach(function(q) {
+            if (p.t !== q.t) return;
+            const dx = p.cx - q.cx, dy = p.cy - q.cy;
+            const beside = Math.abs(dx * ux + dy * uy) < len[p.t] + 1.5 * g && Math.abs(dx * vx + dy * vy) < size + 1.5 * g;
+            const short = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / apart);
+            cost = Math.max(cost, 3 * short + (beside ? 10 : 0));
+          });
+        });
+        return cost;
+      };
+      const linesNear = Math.ceil(apart / pitch);
+
+      // Placements to try, in sixth steps across and along the lines. One
+      // that shows every title whole with its copies apart ends the search
+      // (small covers usually get it at once).
+      const PHASES = 6, PERFECT = 4 * 0.97 + 1;
+      let winner = null;
+      for (let pa = 0; pa < PHASES; pa++) {
+        for (let pl = 0; pl < PHASES; pl++) {
+          if (winner && winner.score > PERFECT - 0.01) break;
+          const lines = [];
+          const m = Math.ceil((reachAcross + size / 2) / pitch) + 1;
+          for (let l = -m; l <= m; l++) {
+            const across = (l + pa / PHASES) * pitch;
+            if (Math.abs(across) > reachAcross + size / 2) continue;
+            const line = lineAt(across, (pl / PHASES + (l % 2 ? 0.5 : 0) - 0.5) * step);
+            if (line) lines.push(line);
+          }
+          // The least visible title counts most (past 97% it reads as
+          // whole), then how whole the titles are on average.
+          const showing = function(pick) {
+            let worst = 1, sum = 0;
+            for (let t = 0; t < n; t++) {
+              let v = 0;
+              for (let i = 0; i < lines.length; i++) v = Math.max(v, lines[i][pick[i]].best[t]);
+              worst = Math.min(worst, v);
+              sum += v;
+            }
+            return Math.min(worst, 0.97) * 4 + sum / n;
+          };
+          const known = new Map();
+          const crowded = function(pick) {
+            let cost = 0;
+            for (let i = 0; i < lines.length; i++) {
+              for (let j = i + 1; j < lines.length && j <= i + linesNear; j++) {
+                const key = i + ',' + j + ',' + pick[i] + ',' + pick[j];
+                if (!known.has(key)) known.set(key, crowding(lines[i][pick[i]], lines[j][pick[j]]));
+                cost += known.get(key);
+              }
+            }
+            return cost;
+          };
+          const staggers = [];
+          for (let by = 1; by < Math.max(2, n); by++) {
+            for (let first = 0; first < n; first++) {
+              const pick = lines.map(function(_, i) { return (first + i * by) % n; });
+              staggers.push({ pick: pick, showing: showing(pick) });
+            }
+          }
+          staggers.sort(function(a, b) { return b.showing - a.showing; });
+          let pick = null, score = -Infinity;
+          staggers.slice(0, 24).forEach(function(s) {
+            const v = s.showing - crowded(s.pick);
+            if (v > score) { score = v; pick = s.pick; }
+          });
+          for (let pass = 0, better = true; better && pass < 6; pass++) {
+            better = false;
+            for (let i = 0; i < lines.length; i++) {
+              let keep = pick[i];
+              for (let t = 0; t < n; t++) {
+                pick[i] = t;
+                const v = showing(pick) - crowded(pick);
+                if (v > score + 1e-9) { score = v; keep = t; better = true; }
+              }
+              pick[i] = keep;
+            }
+          }
+          if (!winner || score > winner.score + 1e-9) winner = { score: score, lines: lines, pick: pick };
+        }
+      }
+      const cells = winner.lines.reduce(function(all, line, i) { return all.concat(line[winner.pick[i]].cells); }, []);
+      return { size: size, cells: cells };
+    },
+
     // -----------------------------------------------------------------------
     // Collage geometry: Honeycomb and Jigsaw layouts.
     //

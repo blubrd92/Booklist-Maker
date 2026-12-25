@@ -4725,6 +4725,12 @@ const BooklistApp = (function() {
    * Title bar draws ON TOP with white margin background.
    */
   function drawLayoutTilted(ctx, canvas, images, styles, shouldStretch, options = {}) {
+    const coverShare = CONFIG.FORMATS[getFormat()].tiltedCoverShare;
+    if (coverShare) {
+      drawTiltedPlan(ctx, canvas, images, styles, shouldStretch, options, coverShare);
+      return;
+    }
+
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
     const position = options.titleBarPosition || 'center';
@@ -5233,6 +5239,49 @@ const BooklistApp = (function() {
     
     // Draw title bar on top of white margin
     drawTitleBarAt(ctx, styles, canvasWidth, titleY);
+  }
+
+  /**
+   * Tilted for a format with a tiltedCoverShare (the tri-fold): the same
+   * covers, gutters, stagger, bar heights and settings as above, with the
+   * sizes, places and titles from BookUtils.planTilted instead of the
+   * bifold's per-count patterns. With no header text there is no bar and
+   * no white strip.
+   */
+  function drawTiltedPlan(ctx, canvas, images, styles, shouldStretch, options, coverShare) {
+    const W = canvas.width, H = canvas.height;
+    const gutter = 6 * (CONFIG.PDF_DPI / 72);
+    const titleGutter = 8 * (CONFIG.PDF_DPI / 72);
+    const bookAspect = 0.667;
+    const position = options.titleBarPosition || 'center';
+    const tiltDegree = Number.isFinite(options.tiltDegree) ? options.tiltDegree : -25;   // an emptied box is NaN
+
+    const { bgH } = drawTitleBarAt(ctx, styles, W, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, bgH + 1);
+    const barY = floatingTitleBarY(position, bgH, H);
+    const zoneTop = bgH ? Math.max(0, barY - (position === 'top' ? 0 : titleGutter)) : 0;
+    const zoneBottom = bgH ? Math.min(H, barY + bgH + (position === 'bottom' ? 0 : titleGutter)) : 0;
+
+    const { cells } = BookUtils.planTilted({
+      width: W, height: H, zoneTop, zoneBottom, gutter, tiltDegree,
+      offsetDirection: options.tiltOffsetDirection || 'vertical',
+      scale: options.tiltCoverSize, share: coverShare,
+      aspects: images.map(img => (shouldStretch ? bookAspect : img.naturalWidth / img.naturalHeight)),
+    });
+    cells.forEach(c => {
+      ctx.save();
+      ctx.translate(c.cx, c.cy);
+      ctx.rotate(tiltDegree * (Math.PI / 180));
+      ctx.drawImage(images[c.t], -c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    });
+
+    if (bgH) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, zoneTop, W, zoneBottom - zoneTop);
+      drawTitleBarAt(ctx, styles, W, barY);
+    }
   }
 
 

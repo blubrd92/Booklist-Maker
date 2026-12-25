@@ -1922,3 +1922,98 @@ export async function openAdminConsole(browser, origin, { docs = {}, viewport = 
 export function readSetDocCalls(page) {
   return page.evaluate(() => window.__setDocCalls || []);
 }
+
+/* ------------------------------------------------------------------------ */
+/* What a generated cover shows (chunk 7.4)                                 */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * An `initScript` for openApp that notes every image and filled box drawn
+ * straight onto a cover-sized canvas, for readDrawnCovers. Changes nothing
+ * that is drawn.
+ */
+export function TILTED_DRAW_PROBE() {
+  const ops = window.__coverDraws = [];
+  const P = window.CanvasRenderingContext2D.prototype;
+  const { drawImage, fillRect } = P;
+  const isCover = ctx => ctx.canvas.height === 4800;
+  P.fillRect = function(x, y, w, h) {
+    if (isCover(this)) ops.push({ fill: String(this.fillStyle), y, w, h });
+    return fillRect.apply(this, arguments);
+  };
+  P.drawImage = function(img, x, y, w, h) {
+    if (isCover(this)) {
+      const m = this.getTransform();
+      ops.push({ src: img.src, W: this.canvas.width, m: [m.a, m.b, m.c, m.d, m.e, m.f], x, y, w, h });
+    }
+    return drawImage.apply(this, arguments);
+  };
+}
+
+/**
+ * The covers of the last collage drawn (needs TILTED_DRAW_PROBE) and the
+ * strip its title bar hides: { W, H, zoneTop, zoneBottom, tilt, cells },
+ * cells being { t (index into `covers`), cx, cy, w, h }. For layouts that
+ * draw each cover whole and the bar on top (Tilted).
+ */
+export const readDrawnCovers = (page, covers) => page.evaluate(covers => {
+  const ops = window.__coverDraws;
+  const isImage = o => o.src !== undefined;
+  const last = ops.findLastIndex(isImage);
+  let first = last;
+  while (first > 0 && isImage(ops[first - 1])) first--;
+  const strip = ops[last + 1];
+  const [a, b] = ops[last].m;
+  return {
+    W: ops[last].W, H: 4800, tilt: Math.atan2(b, a) * 180 / Math.PI,
+    zoneTop: strip ? Math.max(0, strip.y) : 0, zoneBottom: strip ? Math.min(4800, strip.y + strip.h) : 0,
+    cells: ops.slice(first, last + 1).map(o => {
+      const mx = o.x + o.w / 2, my = o.y + o.h / 2, m = o.m;
+      return { t: covers.indexOf(o.src), cx: m[0] * mx + m[2] * my + m[4], cy: m[1] * mx + m[3] * my + m[5], w: o.w, h: o.h };
+    }),
+  };
+}, covers);
+
+/**
+ * How well a drawn cover (readDrawnCovers) shows `count` titles: `shown`,
+ * each title's most visible copy (0 to 1, its largest piece on the page and
+ * clear of the title bar), the `missing` titles (under 3 %), the `least`
+ * share, how many are `whole`, `beside` (pairs of copies of one title with
+ * no more than a gutter and a half between them) and `apart` (the closest
+ * two copies, centre to centre, in cover heights).
+ */
+export function coverShowing({ W, H, zoneTop, zoneBottom, tilt, cells }, count, gutter = 50) {
+  const rad = tilt * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+  const within = (c, top, bottom) => {
+    if (bottom <= top) return 0;
+    let pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+      const x = i * c.w / 2, y = j * c.h / 2;
+      return [c.cx + x * cos - y * sin, c.cy + x * sin + y * cos];
+    });
+    for (const [axis, at, side] of [[0, 0, 1], [0, W, -1], [1, top, 1], [1, bottom, -1]]) {
+      pts = pts.flatMap((p, i) => {
+        const q = pts[(i + 1) % pts.length];
+        const dp = (p[axis] - at) * side, dq = (q[axis] - at) * side;
+        const out = dp >= 0 ? [p] : [];
+        if ((dp >= 0) !== (dq >= 0)) out.push([0, 1].map(k => p[k] + dp / (dp - dq) * (q[k] - p[k])));
+        return out;
+      });
+    }
+    return Math.abs(pts.reduce((sum, p, i) => sum + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0)) / 2 / (c.w * c.h);
+  };
+  const shown = new Array(count).fill(0), seen = [];
+  for (const c of cells) {
+    const share = Math.max(within(c, 0, zoneTop), within(c, zoneBottom, H));
+    shown[c.t] = Math.max(shown[c.t], share);
+    if (share > 0.03) seen.push(c);
+  }
+  let beside = 0, apart = Infinity;
+  seen.forEach((a, i) => seen.slice(0, i).forEach(b => {
+    if (a.t !== b.t) return;
+    const dx = a.cx - b.cx, dy = a.cy - b.cy;
+    const gapX = Math.abs(dx * cos + dy * sin) - (a.w + b.w) / 2, gapY = Math.abs(dy * cos - dx * sin) - (a.h + b.h) / 2;
+    if (Math.max(gapX, gapY) < 1.5 * gutter) beside++;
+    apart = Math.min(apart, Math.hypot(dx, dy) / ((a.h + b.h) / 2));
+  }));
+  return { shown, missing: shown.filter(v => v < 0.03).length, least: Math.min(...shown), whole: shown.filter(v => v > 0.995).length, beside, apart };
+}

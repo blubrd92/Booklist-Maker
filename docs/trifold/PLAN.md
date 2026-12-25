@@ -45,11 +45,11 @@ One short note per row, for the next session. A chunk's commit is found with
 | 6.1 | Collage canvas per format | done | Tri-fold covers draw at 1913 x 4800 in a 306 x 768 box. A format switch redraws an app-made cover (one undo restores both), never an uploaded one; the newest action wins and a PDF waits. Two fix rounds. A25, A26; closes A9. Layouts still use the bifold counts until 6.2. |
 | 6.2 | Tri-fold cover counts | done | 15 (default) and 18, saved beside the bifold's count (ui.collageCoverCountTrifold). Stars and added covers are shared and no longer trimmed by undo, reload or Load; the switch and the grid say when stars crowd out added covers; an uploaded front cover survives a count change on the tri-fold. Classic's 3 x 5 and 3 x 6 grids came along. Two fix rounds; the runner read the last one. A27, A28; closes A6's star note. For the owner at D: should a switch star titles up to 15? |
 | 6.3 | Tri-fold cover header sizes | done | Lines 22 / 17 / 14 pt, shared 20 pt. The tri-fold follows the bifold's sizes in proportion until one is typed there (styles.coverTitle.trifoldSizesPt); the bifold comes back byte for byte. Passed first time; the runner fixed a typed 0 staying in the box. A29. For the owner at D: 24 / 18 / 14 is the bolder set. |
-| 6.4 | Honeycomb and Jigsaw | todo | |
-| 7.1 | Classic and Bookshelf | todo | |
-| 7.2 | Masonry | todo | |
-| 7.3 | Staggered | todo | |
-| 7.4 | Tilted | todo | |
+| 6.4 | Honeycomb and Jigsaw | done | Jigsaw cut titles off on square and some mixed lists: the tri-fold may cut up to 10 rows, and repeats never touch. Honeycomb: 4 pt lines, worst title at least 83% at 110. A header taller than the page no longer hangs Jigsaw (both formats; on main too until that fix goes there). A30. |
+| 7.1 | Classic and Bookshelf | done | 18 stays 3 x 6 with narrower sides; unstretched covers stand on their shelves. A31. For the owner at D: rows of 3-4-4-4-3. |
+| 7.2 | Masonry | done | Fewest columns that show every title whole: four for books, sometimes three. A32. |
+| 7.3 | Staggered | done | Fewest rows that show every title whole; all 18 appear at every bar position. A33. |
+| 7.4 | Tilted | done | One dealing rule for any count; no title missing in 462 settings per count, covers 0.70 / 0.63 in wide. A34. |
 | CP-D | **Checkpoint D**: covers | todo | |
 | 8.1 | Tour, phone, help text, CLAUDE.md | todo | |
 | CP-E | **Checkpoint E**: launch (owner turns the flag on) | todo | |

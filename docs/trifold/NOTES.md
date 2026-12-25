@@ -583,6 +583,21 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   `contactSheet`. The probe reads plain 5-argument `drawImage` calls through
   rectangular clips, so not Honeycomb's stamps or Tilted's rotation.
 
+## 7.4
+
+- `drawLayoutTilted` hands over to `drawTiltedPlan` when the format has a
+  `tiltedCoverShare` (A34); everything after that line is the bifold's. All
+  geometry is in `BookUtils.planTilted`, which also plans other counts (the
+  Looks preview's 12 samples).
+- It tries every starting title of every line, so it costs 5 to 150 ms a cover
+  (more with a very tall header), against about half a second of drawing.
+- lib.mjs: `TILTED_DRAW_PROBE` (openApp initScript) + `readDrawnCovers(page,
+  covers)` + `coverShowing(drawn, count)`: where each cover was really drawn,
+  how much of each title shows, copies side by side. For layouts that draw
+  covers whole with the bar on top.
+- 7.4.mjs pins the bifold's Tilted draws for 12, 16 and 20 covers, taken at
+  e05ed16. A deliberate change to `getImageForCell` needs new values.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
