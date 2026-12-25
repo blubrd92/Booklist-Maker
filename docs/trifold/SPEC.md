@@ -188,6 +188,6 @@ setting, adapted to the narrow cover rather than squeezed onto it.
 
 ## 9. Out of scope
 
-Magic button draft length, the Looks feature (dark), the browser extension,
-the privacy and terms pages (no data handling changes), a text-only panel on
-the flap (possible later; panels come from one table).
+The Looks feature (dark), the privacy and terms pages (no data handling changes), a text-only panel on
+the flap (possible later; panels come from one table). Draft length and the browser extension were out
+of scope until round two (O19, PLAN.md stages 9 to 11).

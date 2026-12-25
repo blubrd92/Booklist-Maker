@@ -22,8 +22,8 @@ is what lets one session run a whole stage.
 
 ## Commands
 
-- `/trifold`: continue from the ledger until checkpoint E, publishing the
-  review pages for C and D on the way (O17).
+- `/trifold`: continue from the ledger, publishing each checkpoint's review
+  page on the way, until every row left waits for the owner.
 - `/trifold status`: summarize the ledger (done, next, waiting) in a few
   lines and stop.
 - `/trifold <chunk>` (for example `/trifold 2.3`): run that one chunk only.
@@ -50,9 +50,14 @@ is what lets one session run a whole stage.
    that). Stop and tell the owner: the baseline is theirs to regenerate
    (`tools/trifold-check/README.md`).
 3. Read the ledger in `docs/trifold/PLAN.md`. The next chunk is the first
-   row that is not `done`, passing over checkpoints C and D once they are
-   `waiting` (O17: they publish and the build carries on). Only checkpoint E
-   stops the run: say what it waits on and link its review page.
+   row that is not `done`, passing over checkpoints C to F once they are
+   `waiting` (they publish and the build carries on) and rows whose `needs:`
+   is not met yet. **Checkpoint E, the launch, never stops round two**
+   (stages 9 to 11), and round two never holds the launch: when the owner
+   says "launch", finish or park the current row and run "On approval" for E.
+   When only waiting rows are left, stop and list what each one waits for.
+4. In round two, ask the owner once, in one message, for whatever the rows'
+   `needs:` name, then carry on with the rows that need nothing.
 
 ## Each chunk
 
@@ -82,7 +87,7 @@ is what lets one session run a whole stage.
 
 ## Checkpoints
 
-Five, from owner decision O14. A, B and D follow the last chunk of stages 2,
+F and G are round two's (PLAN.md). The first five, from owner decision O14: A, B and D follow the last chunk of stages 2,
 4 and 7; C is the owner's print test after 5.1; E is launch.
 
 1. Make sure the verifier ran with `checkpoint: <name>` and saved
@@ -106,8 +111,8 @@ Five, from owner decision O14. A, B and D follow the last chunk of stages 2,
    files, and the checklist) instead, and approving it merges nothing new.
 3. Set the checkpoint's ledger row to `waiting`, with the page's link in its
    note, commit and push to `trifold`. Tell the owner in two or three lines,
-   with the link. For C and D, carry on with the next stage (O17), and turn
-   any comment that arrives later into change rows. For E, stop.
+   with the link. Carry on with the next row that does not need the answer,
+   and turn any comment that arrives later into change rows.
 
 ## On approval
 
