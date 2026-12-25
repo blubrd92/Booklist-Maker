@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import vm from 'node:vm';
 
 // Load config and book-utils into globalThis
 beforeAll(() => {
@@ -1953,6 +1954,37 @@ describe('BookUtils.planJigsaw and layoutJigsaw', () => {
         if (q.x <= p.x + p.w + 0.5 && q.x + q.w >= p.x - 0.5) expect(q.t).not.toBe(p.t);
       }));
     });
+  });
+});
+
+// A header can be typed as tall as the page or taller. Rows with no height
+// left used to grow forever. The layout runs in its own context, whose
+// timeout stops a loop that never ends; vitest's cannot.
+describe('Jigsaw under a header as tall as the page', () => {
+  let context;
+  beforeAll(() => {
+    context = vm.createContext({});
+    ['config', 'book-utils'].forEach((f) => vm.runInContext(readFileSync(resolve(`assets/js/${f}.js`), 'utf-8'), context));
+  });
+  const layOut = (aspects, share) => JSON.parse(vm.runInContext(`(function() {
+    const aspects = ${JSON.stringify(aspects)};
+    const plan = BookUtils.planJigsaw(aspects, ${CANVAS_W}, 4800 * (1 - ${share}));
+    const tops = Array.from({ length: plan.rows }, function(_, r) { return r * plan.pieceHeight; });
+    return JSON.stringify({ plan: plan.rows, rows: BookUtils.layoutJigsaw(plan, aspects, ${CANVAS_W}, tops) });
+  })()`, context, { timeout: 3000 }));
+
+  const cases = [12, 16, 20].flatMap((n) => ['even', 'mixed'].flatMap((shape) => [0.9, 0.9995, 1, 1.5].map((share) => [n, shape, share])));
+  it.each(cases)('%i %s covers, bar %s of the page: ends in time', (n, shape, share) => {
+    const { plan, rows } = layOut((shape === 'even' ? STANDARD_ASPECTS : MIXED_ASPECTS).slice(0, n), share);
+    expect(rows.length).toBe(plan);
+    if (share === 0.9) {
+      rows.forEach((row) => {
+        expect(row[0].x).toBeLessThanOrEqual(0);
+        expect(row[row.length - 1].x + row[row.length - 1].w).toBeGreaterThanOrEqual(CANVAS_W);
+      });
+    } else if (shape === 'mixed' || share === 1) {
+      expect(rows.flat()).toEqual([]);
+    }
   });
 });
 

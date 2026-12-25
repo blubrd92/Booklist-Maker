@@ -1346,12 +1346,18 @@
      * @param {number} width - canvas width
      * @param {number[]} rowTops - top y of each row (bar already accounted for)
      * @returns {Array<Array<{x:number, w:number, t:number, whole:boolean}>>}
-     *   pieces per row, sorted left to right
+     *   pieces per row, sorted left to right. Every row is empty when the
+     *   title bar leaves the rows next to no height (a header as tall as the
+     *   page or taller).
      */
     layoutJigsaw: function(plan, aspects, width, rowTops) {
       const n = aspects.length, ch = plan.pieceHeight;
       const rows = [], placed = [], built = [];
       const self = this;
+      // Rows this low need thousands of pieces to cross the page, and at no
+      // height or less they never do. (A uniform plan of negative height
+      // has a fixed number of slots, so it ends by itself.)
+      if (ch <= 2 && (!plan.uniform || ch >= 0)) return Array.from({ length: plan.rows }, function() { return []; });
       const add = function(r, t, x, w, whole) {
         const p = { x: x, w: w, t: t, whole: whole };
         rows[r].push(p);

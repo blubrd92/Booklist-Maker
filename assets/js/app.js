@@ -5428,6 +5428,12 @@ const BooklistApp = (function() {
       y += ch;
     }
     const rows = BookUtils.layoutJigsaw(plan, aspects, W, rowTops);
+    const barStyles = { ...styles, bgSideMarginPx: 0 };
+    // A header taller than the page leaves no room for covers.
+    if (!rows.some((row) => row.length)) {
+      drawTitleBarAt(ctx, barStyles, W, position === 'bottom' ? H - barH : 0);
+      return;
+    }
     const strips = [];
     rows.forEach((row, r) => {
       if (r === b && barH) strips.push({ bar: true, y: rowTops[r] - barH, h: barH, pieces: [] });
@@ -5440,7 +5446,6 @@ const BooklistApp = (function() {
     strips.forEach((s) => { if (s.bar) s.pieces.push({ x: minX, w: maxX - minX, y: s.y, h: s.h, bar: true }); });
     BookUtils.cutJigsawSeams(strips, BookUtils.seededRandom((options.jigsawSeed || 1) * 7919 + n * 131), u);
 
-    const barStyles = { ...styles, bgSideMarginPx: 0 };
     // Every cover is drawn whole in its own rectangle, and the puzzle is cut
     // as seams on top. A tab is an outline over whatever it sits on, so it
     // shows the neighbouring cover (or the bar) rather than hiding it; filling
