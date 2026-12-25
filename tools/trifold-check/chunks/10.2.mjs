@@ -27,7 +27,7 @@ mkdirSync(REVIEW, { recursive: true });
 const J = JSON.stringify;
 const FORMATS = {
   bifold: { titles: 13, covers: 12, counts: '12, 16, or 20', coverW: 3000, header: ['35', '25', '20'], type: ['Georgia 13', 'Calibri 12', 'Calibri 11'], panels: [5, 5, 3] },
-  trifold: { titles: 18, covers: 15, counts: '15 or 18', coverW: 1913, header: ['22', '17', '14'], type: ['Oswald 13', 'Oswald 11', 'Source Sans 3 11'], panels: [4, 4, 4, 4, 2] },
+  trifold: { titles: 18, covers: 15, counts: '15 or 18', coverW: 1913, header: ['22', '17', '14'], type: ['Oswald 12', 'Oswald 11', 'Source Sans 3 11'], panels: [4, 4, 4, 4, 2] },
 };
 const { server, origin } = await serveRepo(8808);
 const browser = await launchBrowser();

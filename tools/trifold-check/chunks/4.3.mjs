@@ -67,7 +67,7 @@ const PHONE = { width: 390, height: 844 };
 const TOL = 0.5;
 // (c2)'s inside left, pinned in 4.2 as over this.
 const HARD_SHORT_PX = 10;
-const OWN_TYPE_EXTRA = 'By the thaw she has read it twice, slowly.';
+const OWN_TYPE_EXTRA = 'By the thaw she has read it twice, slowly, and told no one at the ferry what it says.';
 // (c)'s inside left (A18): 4.4 px short.
 const C_SHORT_PX = 4.4;
 const NAMES = {
@@ -184,15 +184,16 @@ try {
       }
     }
 
-    // The same in the type the tool starts with: (c) with one more line in
-    // two of each panel's titles, a little too much.
+    // The same in the type the tool starts with: (c) with a longer
+    // description in the first and last title of each panel, about a line
+    // (16 px) too much in three of them.
     await loadBooklist(page, fitList(base, covers, {
-      description: i => (i % 4 < 2 ? `${LONG_DESCRIPTION} ${OWN_TYPE_EXTRA}` : LONG_DESCRIPTION), byline: appByline,
+      description: i => (i % 4 === 0 || i % 4 === 3 ? `${LONG_DESCRIPTION} ${OWN_TYPE_EXTRA}` : LONG_DESCRIPTION), byline: appByline,
     }), 'own-type.booklist');
     await settle(page, 400);
-    const own = await checkAgainstReference(page, "tri-fold in the tool's own type, a line too long", 'trifold');
+    const own = await checkAgainstReference(page, "tri-fold in the tool's own type, about a line too long", 'trifold');
     const over = Object.values(own.w.overPx);
-    check(over.length > 0 && Math.min(...over) < 15, `tri-fold in the tool's own type: the list is a little too full (${over.join(', ')} px)`, JSON.stringify(own.w.overPx));
+    check(over.length > 0 && Math.min(...over) > 5 && Math.max(...over) < 27, `tri-fold in the tool's own type: about a line too much, 5 to 27 px (${over.join(', ')})`, JSON.stringify(own.w.overPx));
 
     // A mixed list: 18 titles, QR block and logo, every sample description.
     await loadBooklist(page, listState(base, covers, {

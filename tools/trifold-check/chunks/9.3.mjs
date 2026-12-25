@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Chunk 9.3 acceptance: the chosen type as the tri-fold's defaults (PLAN.md
- * 9.3; decision A46). What fits in it is measured in 4.2.mjs (A18's cases)
+ * 9.3; decision A46; titles 12 pt bold since CP-F.1, A57). What fits in it is measured in 4.2.mjs (A18's cases)
  * and 9.1.mjs (the study); that a list keeps what it saved, in 9.2.mjs. Here
  * the type itself (PICK, as drawn), and:
  *
@@ -28,8 +28,8 @@ const check = (ok, what, why = '') => {
   else { failures++; console.log(`FAIL ${what}: ${why}`); }
 };
 const J = JSON.stringify;
-/** The type the tri-fold starts with (A46): [font, pt, weight]. */
-const PICK = { title: ['Oswald', 13, 400], author: ['Oswald', 11, 400], description: ['Source Sans 3', 11, 400] };
+/** The type the tri-fold starts with (A46, A57): [font, pt, weight]. */
+const PICK = { title: ['Oswald', 12, 700], author: ['Oswald', 11, 400], description: ['Source Sans 3', 11, 400] };
 const drawnType = page => page.evaluate(keys => Object.fromEntries(keys.map(k => {
   const cs = window.getComputedStyle(document.querySelector(`#inside-left-panel .list-item .${k}-field`));
   return [k, [cs.fontFamily.split(',')[0].replace(/["']/g, ''), Math.round(parseFloat(cs.fontSize) * 7.5) / 10, Number(cs.fontWeight)]];
@@ -78,7 +78,7 @@ try {
   const covers = await shapedCovers(ready);
   const worst = fitState(base, covers, { description: () => LONG_DESCRIPTION, byline: appByline });
   await loadBooklist(ready, worst);
-  check(J(await drawnType(ready)) === J(PICK), 'a tri-fold list starts in Oswald 13, Oswald 11 not bold and Source Sans 3 11', J(await drawnType(ready)));
+  check(J(await drawnType(ready)) === J(PICK), 'a tri-fold list starts in Oswald 12 bold, Oswald 11 not bold and Source Sans 3 11', J(await drawnType(ready)));
   // The other way round: descriptions in a font wider than its stand-in.
   const wide = JSON.parse(J(worst));
   wide.styles.trifoldListStyles = { title: {}, author: {}, desc: { font: "'Montserrat', sans-serif", sizePt: 10.5 } };

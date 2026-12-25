@@ -6,6 +6,7 @@
  *   node tools/trifold-check/type-study.mjs              writes out/review/9.1/
  *   node tools/trifold-check/type-study.mjs --out=<dir>  writes there instead
  *   node tools/trifold-check/type-study.mjs --numbers    results-numbers.md only, no sheets
+ *   node tools/trifold-check/type-study.mjs --sheet=3C   sheet 3C (or 3B) alone, into out/review/CP-F.1/
  *
  * The script writes results-numbers.md. The page for the owner, results.md, is
  * written by hand from it: after a re-run, check its figures and recommendation.
@@ -65,6 +66,17 @@ export const SHEETS = [
   { id: 4, name: 'Larger descriptions', title: face(OSWALD, 13), author: face(OSWALD, 10), desc: face(SOURCE, 12) },
 ];
 
+/**
+ * Sheet 3 again with other titles: 12 pt (3B), and 12 pt bold (3C), which the
+ * owner chose and the tri-fold starts with (O23). Printed one at a time
+ * (--sheet=), so the first four stay as the owner has them, and at sheet 3's
+ * own description length, so only the titles differ.
+ */
+export const SHEET_3B = { id: '3B', name: 'Titles 12 pt', title: face(OSWALD, 12), author: face(OSWALD, 11), desc: face(SOURCE, 11), printAt: 290 };
+export const SHEET_3C = { ...SHEET_3B, id: '3C', name: 'Titles 12 pt bold', title: face(OSWALD, 12, true) };
+const AGAIN = [SHEET_3B, SHEET_3C];
+export const AGAIN_DIR = join(TOOL_DIR, 'out', 'review', 'CP-F.1');
+
 /** Measured beside them, not printed. The first is sheet 1 where Calibri is missing and the browser falls back to Arial. */
 const ARIAL = "'Liberation Sans', sans-serif";
 const NO_CALIBRI = { name: "Today's type on a computer without Calibri (Arial steps in)", title: face(GEORGIA, 13), author: face(ARIAL, 12, true), desc: face(ARIAL, 11) };
@@ -90,6 +102,8 @@ export const OTHERS = [
   { name: 'Sheet 3 with bold titles', title: face(OSWALD, 13, true), author: face(OSWALD, 11), desc: face(SOURCE, 11) },
   { name: 'Sheet 3 with Source Sans 3 authors, 11', title: face(OSWALD, 13), author: face(SOURCE, 11), desc: face(SOURCE, 11) },
   { name: 'Sheet 3 with Garamond titles, 14 bold', title: face(GARAMOND, 14, true), author: face(OSWALD, 11), desc: face(SOURCE, 11) },
+  { name: 'Sheet 3B with author 10', title: face(OSWALD, 12), author: face(OSWALD, 10), desc: face(SOURCE, 11) },
+  { name: 'Sheet 3B with Source Sans 3 authors, 11', title: face(OSWALD, 12), author: face(SOURCE, 11), desc: face(SOURCE, 11) },
   { name: 'Sheet 4 with author 11', title: face(OSWALD, 13), author: face(OSWALD, 11), desc: face(SOURCE, 12) },
   { name: 'EB Garamond throughout, 14 / 12 / 12', title: face(GARAMOND, 14, true), author: face(GARAMOND, 12), desc: face(GARAMOND, 12) },
   { name: 'Sheet 2 with description 12', title: face(GEORGIA, 13), author: face(OSWALD, 10), desc: face(CALIBRI, 12) },
@@ -286,7 +300,7 @@ async function measureCandidate(page, c) {
   const listShares = (from, size) => Object.fromEntries(LIST_LENGTHS.map(L => [L, { roomy: listsThatFit(from, size, L, FLOOR), clear: listsThatFit(from, size, L, 0) }]));
   const oneLine = xs => xs.filter(n => n <= 1).length;
   return {
-    ...c, allows, sampleAllows, a18, sheetLength: Math.min(allows, sampleAllows, MAX_DRAFT),
+    ...c, allows, sampleAllows, a18, sheetLength: c.printAt ?? Math.min(allows, sampleAllows, MAX_DRAFT),
     gapAtMax: atMax(gapsAt),
     bylines: oneLine(raw.byline.slice(0, POOL_SIZE)), plainBylines: oneLine(raw.plain.slice(0, POOL_SIZE)), titles: oneLine(raw.title.slice(0, POOL_SIZE)),
     real: { allows: allowed(realGapsAt), gapAtMax: atMax(realGapsAt), bylines: oneLine(raw.byline.slice(POOL_SIZE)), titles: oneLine(raw.title.slice(POOL_SIZE)) },
@@ -312,8 +326,8 @@ export async function measureCandidates(browser, origin, candidates, { atOnce = 
 /* The sheets                                                               */
 /* ------------------------------------------------------------------------ */
 
-export const sheetFile = c => `sheet-${c.id}-${c.name.toLowerCase().replace(/[^a-z]+/g, '-')}`;
-const sheetLabel = c => `Sheet ${c.id} of ${SHEETS.length}: ${faceText(c.title)} / ${faceText(c.author)} / ${faceText(c.desc)}, to ${c.sheetLength} characters`;
+export const sheetFile = c => `sheet-${c.id}-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+const sheetLabel = c => `Sheet ${c.id}${typeof c.id === 'number' ? ` of ${SHEETS.length}` : ''}: ${faceText(c.title)} / ${faceText(c.author)} / ${faceText(c.desc)}, to ${c.sheetLength} characters`;
 
 /**
  * Name the sheet on both sides and tick its folds, in the panels' own 24 px
@@ -518,7 +532,7 @@ Share of ${RANDOM_LISTS} random ${SHEET_TITLES}-title lists in which all four fu
 text runs into the next title. Every description is as long as the column says. "Ordinary" titles are drawn from the
 ${POOL_SIZE} invented ones, "real" from the ${REAL_SIZE} real ones, so real lists share most of their titles.
 
-${listsTable([...printed, ...others.filter(c => ['Sheet 3 with author 10', 'Descriptions in Lato', 'Descriptions in Roboto'].includes(c.name))])}
+${listsTable([...printed, ...others.filter(c => c.id || ['Sheet 3 with author 10', 'Descriptions in Lato', 'Descriptions in Roboto'].includes(c.name))])}
 
 ## Also measured, not printed
 
@@ -528,18 +542,26 @@ ${numbersTable(others)}
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const arg = process.argv.find(a => a.startsWith('--out='));
-  const outDir = arg ? resolve(arg.slice(6)) : STUDY_DIR;
+  const again = process.argv.find(a => a.startsWith('--sheet='));
+  const one = again && AGAIN.find(c => c.id === again.slice(8).toUpperCase());
+  if (again && !one) throw new Error(`--sheet takes ${AGAIN.map(c => c.id).join(' or ')}`);
+  const outDir = arg ? resolve(arg.slice(6)) : one ? AGAIN_DIR : STUDY_DIR;
   mkdirSync(outDir, { recursive: true });
   const { server, origin } = await serveRepo(8902);
   const browser = await launchBrowser();
   try {
-    const all = await measureCandidates(browser, origin, [...SHEETS, ...OTHERS]);
-    const printed = all.slice(0, SHEETS.length);
-    const sheets = process.argv.includes('--numbers') ? null : await buildSheets(browser, origin, printed, { outDir, log: m => console.log(m) });
-    if (sheets) await sideBySide(browser, sheets, outDir);
-    const md = resultsMarkdown(printed, all.slice(SHEETS.length), sheets);
-    writeFileSync(join(outDir, 'results-numbers.md'), md);
-    console.log(md);
+    if (one) {
+      const measured = await measureCandidates(browser, origin, [one]);
+      await buildSheets(browser, origin, measured, { outDir, log: m => console.log(m) });
+    } else {
+      const all = await measureCandidates(browser, origin, [...SHEETS, ...AGAIN, ...OTHERS]);
+      const printed = all.slice(0, SHEETS.length);
+      const sheets = process.argv.includes('--numbers') ? null : await buildSheets(browser, origin, printed, { outDir, log: m => console.log(m) });
+      if (sheets) await sideBySide(browser, sheets, outDir);
+      const md = resultsMarkdown(printed, all.slice(SHEETS.length), sheets);
+      writeFileSync(join(outDir, 'results-numbers.md'), md);
+      console.log(md);
+    }
   } finally {
     await browser.close();
     server.close();

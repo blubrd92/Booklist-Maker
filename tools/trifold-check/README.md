@@ -76,6 +76,7 @@ with the real Generate PDF button, to `out/review/9.1/` (gitignored).
 ```bash
 node tools/trifold-check/type-study.mjs            # numbers, PDFs, side-by-side images
 node tools/trifold-check/type-study.mjs --numbers  # just the numbers
+node tools/trifold-check/type-study.mjs --sheet=3C # sheet 3 again with 12 pt bold titles (3B: regular), to out/review/CP-F.1/
 ```
 
 It writes `results-numbers.md`. `results.md`, the recommendation for the

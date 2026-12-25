@@ -62,9 +62,9 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-E.3 | The page holds still | done | A paste no longer slides the sheet, and the empty title boxes are there from the first paint. Both formats. A41. |
 | 9.1 | Type study, on paper | done | Four sheets; recommends sheet 3 (Oswald 13 / Oswald 11 / Source Sans 3 11). Drafts of at most 265 characters fit 90% of real-title lists, 295 only 10%. A44. |
 | CP-F | **Checkpoint F**: owner prints the type study and picks | waiting | Page: https://claude.ai/artifact/TkEJ1pqXy72kikMsXQzyqK (PDFs sent in chat December 25, 2026). Also settles A18 and CP-C. 9.3 and 9.4 go ahead with sheet 3 meanwhile (O22). |
-| CP-F.1 | Tri-fold titles at 12 pt | todo | Owner: "change trifold title font size to 12". The rest of sheet 3 stays, provisional until the print pick (O22, O23). |
+| CP-F.1 | Tri-fold titles at 12 pt, bold | done | Owner: "change trifold title font size to 12", then, shown both, "yes bold for title". The rest of sheet 3 stays, provisional until the print pick (O22, O23). Sheet 3C (sent in chat) shows it. A57. |
 | 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
-| 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
+| 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 (titles 12 bold since CP-F.1) / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
 | 9.4 | Drafts in two lengths | done | (Replaced by CP-G.2: one description per press, and new script files.) Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
 | 10.1 | Quick Add can draft every title it adds | done | A box in Multiple titles, off every time; 3 at a time, with progress and Stop at the foot of the preview. Not yet run against the real script (NOTES 10.1 says what to watch). A48, A49, A54, A55. |
 | 10.2 | The tour in either format | done | One Format step; the tri-fold's sample list has 18 titles, 15 starred. The five new titles' cover IDs were looked up on Open Library (English editions; the pictures themselves not seen from here). A56. |
@@ -72,6 +72,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | waiting | Page: https://claude.ai/artifact/BFXTetp8zBp1X4qJBQnZBK (extension packages and the drafter script sent in chat December 25, 2026). Every row left waits for the owner. |
 | CP-G.1 | Extension: load the next 20 when asked | done | The popup opens with the first 20 and "Load next 20" brings one batch per press, unchecked. Owner: "I don't want to give the user that many all at once." O24, A60 to A62. |
+| CP-G.2 | One draft per press, sized for the format on screen | done | Up to 295 characters on the bifold, 265 on the tri-fold; a switch changes no description. The owner deploys the script (new files sent in chat December 25, 2026, replacing the morning's; not in the repo). O25, A63 to A66. |
 
 ## Rules for every chunk
 
