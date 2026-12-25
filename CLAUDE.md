@@ -618,8 +618,8 @@ Supports three collage cover counts: 12 (standard), 16 (4×4), and 20 (extended)
 
 ### Dynamic Grid Sizing
 - Classic / Bookshelf: 12=3×4, 16=4×4, 20=4×5 (`CONFIG.FORMATS[f].classicGrids`; tri-fold 15=3×5, 18=3×6)
-- Staggered: 12=4 rows, 16=5 rows, 20=5 rows (16 takes 5 so the rows read denser; `imageOffsetPerRow` uses floor, not ceil, so the five 16-count rows get distinct offsets)
-- Masonry: 12=5 cols, 16=6 cols, 20=6 cols
+- Staggered (tri-fold: `BookUtils.planStaggered` picks the rows per list, usually 5 or 6): 12=4 rows, 16=5 rows, 20=5 rows (16 takes 5 so the rows read denser; `imageOffsetPerRow` uses floor, not ceil, so the five 16-count rows get distinct offsets)
+- Masonry (tri-fold: `BookUtils.planMasonry` picks 3 or 4 columns per list): 12=5 cols, 16=6 cols, 20=6 cols
 - Honeycomb / Jigsaw: no fixed grid per count. The cell size (Honeycomb) and row count (Jigsaw) are searched per list so every title gets one whole cell or piece; see Key Functional Area 4
 - Tilted: 16-count has its own `getImageForCell` branches: vertical offset uses a 12-count-style column-group pattern (4-title groups, period-3 row offset), horizontal centre uses a doubled 6-row pattern adapted from 20-count, and horizontal non-centre shares the sequential pattern with 20-count plus a period-3 column offset. The final `% totalImages` wrap is a defensive safety net, not something any branch relies on
 - **Every cover must load or nothing is drawn.** The grids size themselves from how many images arrived, so a partial set used to leave a hole (or drop a 12 to a smaller grid). `generateCoverCollage` now refuses when any cover fails, names the titles in the notification, and leaves the existing front cover in place

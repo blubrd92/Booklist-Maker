@@ -104,6 +104,14 @@
     // - jigsaw: BookUtils.planJigsaw's options. For both, the tri-fold's
     //   are what its narrow page needs (measured, DECISIONS.md A30) and
     //   the bifold's are the original values.
+    // - masonry / staggered: null = the bifold's fixed columns and rows.
+    //   Otherwise BookUtils.planMasonry / planStaggered choose per list:
+    //   the fewest columns or rows, from this many up, at which every
+    //   title shows whole. maxCost: above it (gaps nearly lined up, or
+    //   slivers at the page edge; 0 is ideal) one more is tried; higher
+    //   means larger covers and more slivers. maxBarMove: how far Masonry
+    //   may move the title bar from Classic, Center and Lower, as a share
+    //   of the page (DECISIONS.md A32, A33).
     // - headerSizesPt: the front cover header's starting sizes: shared
     //   styling, then lines 1 to 3 of per-line styling. Every other
     //   format's follow the bifold's in the proportion these two entries
@@ -149,6 +157,8 @@
         coversStandOnShelf: false,
         honeycomb: { linePt: 6, phases: 4 },
         jigsaw: { maxRows: 7, apart: false },
+        masonry: null,
+        staggered: null,
         headerSizesPt: { simple: 40, lines: [35, 25, 20] },
         wrapDescriptionDefault: false,
       },
@@ -195,6 +205,8 @@
         coversStandOnShelf: true,
         honeycomb: { linePt: 4, phases: 24 },
         jigsaw: { maxRows: 10, apart: true },
+        masonry: { minColumns: 3, maxCost: 0.6, maxBarMove: 0.04 },
+        staggered: { minRows: 4, maxCost: 0.6 },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
         wrapDescriptionDefault: true,
       },

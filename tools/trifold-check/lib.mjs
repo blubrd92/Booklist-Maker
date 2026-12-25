@@ -918,6 +918,165 @@ export async function coverSheet(page, tiles, file) {
   writeFileSync(file, Buffer.from(b64, 'base64'));
 }
 
+/** Mixed cover shapes (width / height), square and landscape picture books among them, for covers of a real children's list. */
+export const MIXED_ASPECTS = [0.667, 0.75, 1, 0.66, 1.28, 0.6, 0.8, 0.667, 1, 0.66, 1.33, 0.7, 0.65, 1, 0.78, 0.66, 1.25, 0.62];
+
+/** Covers with SAMPLE_TITLES set on them, one per aspect, as JPEG data URLs: for looking at a collage. */
+export const makeLegibleCovers = (page, aspects) => page.evaluate(([aspects, titles]) => aspects.map((aspect, i) => {
+  const W = 600, H = Math.round(W / aspect);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const hue = (i * 47) % 360, light = [24, 34, 86, 40, 30, 78][i % 6], pale = light > 70;
+  x.fillStyle = `hsl(${hue} ${pale ? 35 : 45}% ${light}%)`; x.fillRect(0, 0, W, H);
+  x.fillStyle = `hsl(${(hue + 150) % 360} 60% ${pale ? 45 : 62}%)`;
+  if (i % 4 === 0) { x.beginPath(); x.arc(W / 2, H * 0.64, W * 0.25, 0, 7); x.fill(); }
+  else if (i % 4 === 1) for (let k = 0; k < 7; k++) x.fillRect(0, H * (0.45 + k * 0.07), W * (0.4 + ((i * 7 + k * 5) % 10) / 20), H * 0.03);
+  else if (i % 4 === 2) { x.beginPath(); x.moveTo(0, H); x.lineTo(W * 0.4, H * 0.5); x.lineTo(W * 0.65, H * 0.7); x.lineTo(W, H * 0.45); x.lineTo(W, H); x.fill(); }
+  else x.fillRect(W * 0.14, H * 0.48, W * 0.72, H * 0.38);
+  x.fillStyle = pale ? '#222' : '#fff'; x.textAlign = 'center'; x.font = 'bold 74px Georgia, serif';
+  const lines = titles[i].split(' ').reduce((out, word) => {
+    const longer = out.length ? `${out[out.length - 1]} ${word}` : word;
+    if (out.length && x.measureText(longer).width <= W * 0.84) out[out.length - 1] = longer; else out.push(word);
+    return out;
+  }, []);
+  lines.forEach((line, k) => x.fillText(line, W / 2, H * 0.06 + 75 * (k + 1), W * 0.9));
+  x.font = '36px Georgia, serif'; x.fillText(`AUTHOR ${i + 1}`, W / 2, H * 0.965);
+  return c.toDataURL('image/jpeg', 0.9);
+}), [aspects, SAMPLE_TITLES.map(t => t[0])]);
+
+/**
+ * An `initScript` for openApp that notes every cover drawn on a collage
+ * canvas (its box, and the clip it was drawn through when that is a plain
+ * rectangle) and the title bar, for readDrawnCover. Changes nothing drawn.
+ */
+export function DRAWN_COVER_PROBE() {
+  const P = window.CanvasRenderingContext2D.prototype;
+  const { drawImage, fillRect, fillText, rect, clip, save, restore } = P;
+  let on = null;
+  const start = ctx => {
+    if (ctx.canvas.height !== 4800) return null;
+    if (!on || on.ctx !== ctx) { on = { ctx, clips: [null], images: [], fill: null, bar: null, canvasW: ctx.canvas.width }; window.__drawnCover = on; }
+    return on;
+  };
+  P.save = function() { const s = start(this); if (s) s.clips.push(s.clips[s.clips.length - 1]); return save.apply(this, arguments); };
+  P.restore = function() { const s = start(this); if (s && s.clips.length > 1) s.clips.pop(); return restore.apply(this, arguments); };
+  P.rect = function(x, y, w, h) { const s = start(this); if (s) s.rect = { x, y, w, h }; return rect.apply(this, arguments); };
+  P.clip = function() { const s = start(this); if (s) s.clips[s.clips.length - 1] = s.rect; return clip.apply(this, arguments); };
+  P.fillRect = function(x, y, w, h) { const s = start(this); if (s) s.fill = { x, y, w, h }; return fillRect.apply(this, arguments); };
+  P.fillText = function() { const s = start(this); if (s) s.bar = s.fill; return fillText.apply(this, arguments); };
+  P.drawImage = function(img, x, y, w, h) {
+    const s = start(this);
+    if (s && arguments.length === 5) s.images.push({ src: img.src, aspect: img.naturalWidth / img.naturalHeight, x, y, w, h, clip: s.clips[s.clips.length - 1] });
+    return drawImage.apply(this, arguments);
+  };
+}
+
+/**
+ * The last collage drawn (needs DRAWN_COVER_PROBE): the title bar's box and
+ * every cover with its title number (by its place in `covers`, 1-based),
+ * its box, what shows of it (x0, x1, y0, y1) once the page edges, its clip
+ * and the bar are taken off, and whether that is all of it.
+ */
+export async function readDrawnCover(page, covers) {
+  const d = await page.evaluate(() => {
+    const { images, bar, canvasW } = window.__drawnCover;
+    return { images, bar, canvasW };
+  });
+  const out = d.images.map(m => {
+    const c = m.clip || { x: 0, y: 0, w: d.canvasW, h: 4800 };
+    const v = {
+      t: covers.indexOf(m.src) + 1, aspect: m.aspect, x: m.x, y: m.y, w: m.w, h: m.h,
+      x0: Math.max(0, c.x, m.x), x1: Math.min(d.canvasW, c.x + c.w, m.x + m.w),
+      y0: Math.max(0, c.y, m.y), y1: Math.min(4800, c.y + c.h, m.y + m.h),
+    };
+    v.whole = Math.abs(v.x1 - v.x0 - v.w) < 1 && Math.abs(v.y1 - v.y0 - v.h) < 1 && !(d.bar && v.y0 < d.bar.y + d.bar.h && v.y1 > d.bar.y);
+    return v;
+  }).filter(v => v.x1 - v.x0 > 1 && v.y1 - v.y0 > 1);
+  return { bar: d.bar, canvasW: d.canvasW, covers: out };
+}
+
+/** The titles of a readDrawnCover that show whole nowhere, and the ones that sit next to themselves (within `gap` px, corners included). */
+export function coverFaults({ covers }, count, gap) {
+  const missing = Array.from({ length: count }, (_, i) => i + 1).filter(t => !covers.some(c => c.t === t && c.whole));
+  const beside = covers.filter((a, i) => covers.slice(i + 1).some(b => b.t === a.t
+    && Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1) < gap)).map(c => c.t);
+  return { missing, beside };
+}
+
+/** Cover headers of one to four lines, for trying a layout with every height of title bar. */
+export const COVER_HEADERS = ['Staff Picks', 'Winter Reading\nStaff Picks for Cold Nights', "Women's History Month\nBiographies and Memoirs\nMarch 2027",
+  'Novelas en español\npara el verano\nBiblioteca Pública\nJunio y julio'];
+
+/** The title bar menu's places, top to bottom. */
+export const BAR_PLACES = ['top', 'classic', 'center', 'lower', 'bottom'];
+
+/** A saved state of `n` starred titles with these covers, `n` being the format's cover count too. */
+export function starredState(base, covers, n, format = 'trifold') {
+  const s = JSON.parse(JSON.stringify(base));
+  Object.assign(s.ui, { format, showQr: false, showBranding: false, [format === 'bifold' ? 'collageCoverCount' : 'collageCoverCountTrifold']: n });
+  s.books = s.books.map((b, i) => (i < n ? bookEntry(i, { title: `T${i + 1}`, cover: covers[i], starred: true }) : b));
+  return s;
+}
+
+/** Make a cover with this header, title bar place and Stretch setting, and read it back (openApp with DRAWN_COVER_PROBE). */
+export async function drawPlannedCover(page, covers, { layout, header, place, stretch = true }) {
+  await page.evaluate(([header, place, stretch]) => {
+    document.getElementById('cover-title-input').value = header;
+    document.getElementById('title-bar-position').value = place;
+    document.getElementById('stretch-covers-toggle').checked = stretch;
+  }, [header, place, stretch]);
+  await createCover(page, { layout, shelves: false });
+  return readDrawnCover(page, covers);
+}
+
+/**
+ * Run [{ name, run(page, base, check) }] side by side, each in a page of
+ * its own, and print their checks in order. Resolves to how many failed.
+ */
+export async function runSections(browser, origin, sections, { path = '/index.html?trifold=1', initScript = null, atOnce = 5 } = {}) {
+  let failures = 0;
+  const outs = sections.map(() => []);
+  const todo = sections.map((s, i) => ({ ...s, out: outs[i] }));
+  await Promise.all(Array.from({ length: atOnce }, async () => {
+    while (todo.length) {
+      const { name, run, out } = todo.shift();
+      const check = (ok, what, why = '') => { if (!ok) failures++; out.push(ok ? `ok   ${what}` : `FAIL ${what}: ${why}`); };
+      const { context, page, errors } = await openApp(browser, origin, { path, initScript });
+      try {
+        await run(page, await saveBooklist(page), check);
+        check(!errors.length, `${name}: no page errors`, errors.join(' | '));
+      } catch (err) {
+        check(false, `${name}: script error`, String(err && err.stack).split('\n').slice(0, 4).join(' | '));
+      } finally {
+        await context.close();
+      }
+    }
+  }));
+  outs.forEach(out => console.log(out.join('\n')));
+  return failures;
+}
+
+/** Labelled images side by side (`perRow` to a row, each `width` px wide), as a PNG buffer. */
+export async function contactSheet(browser, items, { perRow, width, title }) {
+  const page = await browser.newPage({ viewport: { width: perRow * (width + 16) + 16, height: 600 } });
+  await page.setContent(`<style>body{margin:0;padding:8px;background:#888;font:13px Arial}h1{font:bold 17px Arial;margin:4px 8px 6px}
+    main{display:grid;grid-template-columns:repeat(${perRow},${width}px);gap:12px 16px;padding:0 8px 8px}figure{margin:0}img{width:100%;display:block;margin-top:3px}</style>
+    <h1></h1><main></main>`);
+  await page.evaluate(async ([items, title]) => {
+    document.querySelector('h1').textContent = title;
+    for (const { label, src } of items) {
+      const f = document.createElement('figure'), img = document.createElement('img');
+      img.src = src;
+      f.append(label, img);
+      document.querySelector('main').append(f);
+      await img.decode();
+    }
+  }, [items, title]);
+  const png = await page.screenshot({ fullPage: true });
+  await page.close();
+  return png;
+}
+
 /** Wait for a front cover of this size to be in place and nothing being drawn (a format switch redraws it by itself). */
 export async function waitForCoverSize(page, width, height) {
   await page.waitForFunction(([w, h]) => {

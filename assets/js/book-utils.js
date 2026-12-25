@@ -2377,6 +2377,341 @@
         B.pieces.forEach(function(p) { p.top = Hb; });
       }
     },
+
+    // -----------------------------------------------------------------------
+    // Collage geometry: Masonry and Staggered on a narrow cover (the
+    // tri-fold; CONFIG.FORMATS[f].masonry / .staggered).
+    //
+    // Both are the same problem turned a quarter: strips (Masonry's columns,
+    // Staggered's rows) that each hold a run of whole titles and run off
+    // both ends with repeats. The plan is the fewest strips, so the largest
+    // covers, at which every title is whole once.
+    // -----------------------------------------------------------------------
+
+    /**
+     * Where each strip's run of whole covers starts: neighbouring strips'
+     * gaps apart, no thin slivers or white gaps at the ends.
+     * @param {Array<{length:number, sizes:number[]}>} strips - in order, each beside the next
+     * @param {number} gutter
+     * @param {number} typical - the usual cover's size along the strip
+     * @returns {{starts:number[], cost:number}} cost: per strip, 0 is ideal;
+     *   the most a plan may cost is CONFIG.FORMATS[f].masonry / .staggered maxCost
+     */
+    spreadStrips: function(strips, gutter, typical) {
+      const pitch = typical + gutter, STEPS = 24;
+      const endCost = function(left) {
+        const rest = left % pitch;
+        if (left < 1 || rest < 1) return 0;
+        if (rest <= gutter) return 0.3 + 0.5 * rest / gutter;       // blank page at the end
+        const shown = (rest - gutter) / typical;
+        return shown < 0.3 ? 0.3 + (0.3 - shown) * 3 : 0;           // a sliver of a cover
+      };
+      const options = strips.map(function(s) {
+        const run = s.sizes.reduce(function(a, v) { return a + v + gutter; }, 0) - (s.sizes.length ? gutter : 0);
+        const slack = Math.max(0, s.length - run);
+        return Array.from({ length: STEPS + 1 }, function(_, k) {
+          const start = slack * k / STEPS;
+          const gaps = [start - gutter / 2];
+          s.sizes.forEach(function(v) { gaps.push(gaps[gaps.length - 1] + v + gutter); });
+          while (gaps[0] > gutter) gaps.unshift(gaps[0] - pitch);
+          while (gaps[gaps.length - 1] < s.length - gutter) gaps.push(gaps[gaps.length - 1] + pitch);
+          return {
+            start: start,
+            gaps: gaps.filter(function(v) { return v > gutter && v < s.length - gutter; }),
+            cost: endCost(start) + endCost(slack - start) + 0.1 * Math.abs(k / STEPS - 0.5),
+          };
+        });
+      });
+      // 0 when every gap falls mid-cover in the strip beside it, 1.5 when they line up.
+      const linedUp = function(a, b) {
+        if (!a.gaps.length || !b.gaps.length) return 0;
+        const sum = b.gaps.reduce(function(total, v) {
+          const d = Math.min.apply(null, a.gaps.map(function(w) { return Math.abs(w - v); })) / pitch;
+          return total + Math.pow(1 - 2 * Math.min(0.5, d), 2);
+        }, 0);
+        return 1.5 * sum / b.gaps.length;
+      };
+      let best = [{ cost: 0, starts: [], last: { gaps: [] } }];
+      options.forEach(function(choices) {
+        best = choices.map(function(c) {
+          let pick = null;
+          best.forEach(function(p) {
+            const cost = p.cost + c.cost + linedUp(p.last, c);
+            if (!pick || cost < pick.cost - 1e-9) pick = { cost: cost, starts: p.starts.concat(c.start), last: c };
+          });
+          return pick;
+        });
+      });
+      const done = best.reduce(function(a, b) { return b.cost < a.cost - 1e-9 ? b : a; });
+      return { starts: done.starts, cost: done.cost / strips.length };
+    },
+
+    /**
+     * Covers for strips whose runs are placed: the whole titles, then
+     * repeats outward past both ends, reading on through the list in steps
+     * of `step`. A repeat never touches its own title, corners included,
+     * and is passed over when it would leave a sliver at the end.
+     * @param {Array} strips - { along: 'x'|'y', from, length, at, across, titles }:
+     *   from / length along the strip, at / across its place and thickness
+     * @param {number[]} starts - from spreadStrips
+     * @param {number[]} sizes - each title's size along a strip
+     * @returns {Array<{x,y,w,h,t,whole,strip}>} covers may run past their
+     *   strip's ends; whole marks each title's one lead placement
+     */
+    fillStrips: function(strips, starts, sizes, gutter, step) {
+      const n = sizes.length, covers = [];
+      const typical = sizes.reduce(function(a, v) { return a + v; }, 0) / n;
+      const cover = function(i, start, t, whole) {
+        const s = strips[i];
+        return s.along === 'x'
+          ? { x: s.from + start, y: s.at, w: sizes[t], h: s.across, t: t, whole: whole, strip: i }
+          : { x: s.at, y: s.from + start, w: s.across, h: sizes[t], t: t, whole: whole, strip: i };
+      };
+      // The part of a cover its strip shows.
+      const shown = function(c) {
+        const s = strips[c.strip];
+        const x = s.along === 'x', p = x ? c.x : c.y, size = x ? c.w : c.h;
+        const a = Math.max(p, s.from), b = Math.min(p + size, s.from + s.length);
+        return x ? { x0: a, x1: b, y0: c.y, y1: c.y + c.h } : { x0: c.x, x1: c.x + c.w, y0: a, y1: b };
+      };
+      const repeat = function(i, dir, edge, preferred) {
+        let best = null;
+        for (let d = 0; d < n; d++) {
+          const t = (((preferred + d * dir) % n) + n) % n;
+          const c = cover(i, dir > 0 ? edge : edge - sizes[t], t, false), box = shown(c);
+          let penalty = d * 0.5;
+          covers.forEach(function(o) {
+            if (o.t !== t) return;
+            const b = shown(o);
+            const dx = Math.max(b.x0 - box.x1, box.x0 - b.x1), dy = Math.max(b.y0 - box.y1, box.y0 - b.y1);
+            if (dx < gutter * 1.2 && dy < gutter * 1.2) penalty += 1000;
+            else if (Math.hypot(b.x0 + b.x1 - box.x0 - box.x1, b.y0 + b.y1 - box.y0 - box.y1) / 2 < 1.7 * (typical + gutter)) penalty += 5;
+          });
+          const left = dir > 0 ? strips[i].length - edge - sizes[t] : edge - sizes[t];
+          if (left > 0.5 && left < gutter + 0.2 * typical) penalty += 10;
+          if (left + sizes[t] < 0.2 * sizes[t]) penalty += 10;
+          if (!best || penalty < best.penalty) best = { penalty: penalty, cover: c };
+        }
+        return best.cover;
+      };
+      strips.forEach(function(s, i) {
+        let at = starts[i];
+        s.titles.forEach(function(t) { covers.push(cover(i, at, t, true)); at += sizes[t] + gutter; });
+      });
+      strips.forEach(function(s, i) {
+        const titles = s.titles.length ? s.titles : [i];
+        let low = starts[i] - gutter, first = titles[0];
+        while (low > 0.5) {
+          const c = repeat(i, -1, low, first - step);
+          covers.push(c); first = c.t; low -= sizes[c.t] + gutter;
+        }
+        let high = starts[i], last = titles[titles.length - 1];
+        s.titles.forEach(function(t) { high += sizes[t] + gutter; });
+        while (high < s.length - 0.5) {
+          const c = repeat(i, 1, high, last + step);
+          covers.push(c); last = c.t; high += sizes[c.t] + gutter;
+        }
+      });
+      return covers;
+    },
+
+    /**
+     * Masonry on a narrow cover. Columns run off the page's top and bottom
+     * and behind the title bar; above and below it they are filled apart, so
+     * every title is whole on one side of it. The bar may move up to
+     * maxBarMove (a share of the page) from its place when that makes room
+     * for larger covers or saves a sliver.
+     * @param {Object} o - { aspects, width, height, barHeight (0: no bar),
+     *   position, gutter, titleGutter, minColumns, maxCost, maxBarMove,
+     *   columns (this many, for comparing) }
+     * @returns {{columns:number, barY:number, regions:Array<{y,h}>, covers:Array}}
+     *   covers as fillStrips, plus region: draw each clipped to its region
+     */
+    planMasonry: function(o) {
+      const self = this, n = o.aspects.length, H = o.height;
+      const home = this.titleBarHome(o.position, H, o.barHeight);
+      const hasBar = o.barHeight > 0;
+      // Tried 1% of the page at a time, nearest first, never off the page.
+      const moves = [0];
+      if (hasBar && o.position !== 'top' && o.position !== 'bottom') {
+        for (let k = 1; k <= Math.round(o.maxBarMove * 100); k++) {
+          [-k, k].forEach(function(v) {
+            const barY = home + v * 0.01 * H;
+            if (barY >= 0 && barY <= H - o.barHeight) moves.push(v * 0.01 * H);
+          });
+        }
+      }
+
+      // Titles into the columns of each region: list order into the shortest
+      // column that takes one, or, failing that, tallest first into the
+      // tightest space. null when they do not all fit whole
+      // (partial: those that do).
+      const deal = function(regions, columns, heights, partial) {
+        const make = function() {
+          return regions.map(function(r) {
+            return Array.from({ length: columns }, function() { return { room: r.h, titles: [] }; });
+          });
+        };
+        const put = function(c, t) { c.titles.push(t); c.room -= heights[t] + o.gutter; };
+        const fits = function(c, t) { return heights[t] <= c.room + 0.5; };
+        let out = make();
+        const left = heights.map(function(_, t) { return t; });
+        out.forEach(function(cols) {
+          for (;;) {
+            // A title that does not fit lets one of the next three go first.
+            let took = -1;
+            cols.slice().sort(function(a, b) { return b.room - a.room; }).some(function(c) {
+              took = left.slice(0, 4).findIndex(function(t) { return fits(c, t); });
+              if (took >= 0) put(c, left[took]);
+              return took >= 0;
+            });
+            if (took < 0) break;
+            left.splice(took, 1);
+          }
+        });
+        if (!left.length) return out;
+        out = make();
+        const all = [].concat.apply([], out);
+        const placed = heights.map(function(_, t) { return t; })
+          .sort(function(a, b) { return heights[b] - heights[a] || a - b; })
+          .filter(function(t) {
+            const c = all.filter(function(col) { return fits(col, t); }).sort(function(a, b) { return a.room - b.room; })[0];
+            if (c) put(c, t);
+            return !!c;
+          }).length === n;
+        all.forEach(function(c) { c.titles.sort(function(a, b) { return a - b; }); });
+        const lead = function(c) { return c.titles.length ? c.titles[0] : n; };
+        out.forEach(function(cols) { cols.sort(function(a, b) { return lead(a) - lead(b); }); });
+        return placed || partial ? out : null;
+      };
+
+      const attempt = function(columns, partial) {
+        const across = (o.width - (columns - 1) * o.gutter) / columns;
+        const heights = o.aspects.map(function(a) { return across / a; });
+        const typical = heights.reduce(function(a, v) { return a + v; }, 0) / n;
+        let best = null;
+        moves.forEach(function(move) {
+          const barY = home + move;
+          const regions = !hasBar ? [{ y: 0, h: H }] : [
+            { y: 0, h: barY - o.titleGutter },
+            { y: barY + o.barHeight + o.titleGutter, h: H - barY - o.barHeight - o.titleGutter },
+          ].filter(function(r) { return r.h > 1; });
+          const dealt = regions.length ? deal(regions, columns, heights, partial) : null;
+          if (!dealt) return;
+          const strips = [], starts = [];
+          let cost = Math.abs(move) / H * 5;                     // 0.05 per 1% of the page
+          dealt.forEach(function(cols, r) {
+            const mine = cols.map(function(c, i) {
+              return { along: 'y', from: regions[r].y, length: regions[r].h, at: i * (across + o.gutter), across: across,
+                titles: c.titles, sizes: c.titles.map(function(t) { return heights[t]; }), region: r };
+            });
+            const spread = self.spreadStrips(mine, o.gutter, typical);
+            cost += spread.cost / dealt.length;
+            strips.push.apply(strips, mine);
+            starts.push.apply(starts, spread.starts);
+          });
+          if (!best || cost < best.cost - 1e-9) {
+            best = { count: columns, cost: cost, barY: barY, regions: regions, strips: strips, starts: starts, heights: heights };
+          }
+        });
+        return best;
+      };
+
+      // A bar that leaves no room for every title still gets covers round it.
+      const plan = o.columns ? attempt(o.columns, true)
+        : this.pickStripPlan(attempt, o.minColumns, n, o.maxCost) || attempt(o.minColumns, true);
+      if (!plan) return { columns: 0, barY: home, regions: [], covers: [] };
+      const covers = this.fillStrips(plan.strips, plan.starts, plan.heights, o.gutter, plan.count);
+      covers.forEach(function(c) { c.region = plan.strips[c.strip].region; });
+      return { columns: plan.count, barY: plan.barY, regions: plan.regions, covers: covers };
+    },
+
+    /** Where the title bar menu puts the bar's top on a page of `height`; 0 when the bar is taller than the page. */
+    titleBarHome: function(position, height, barHeight) {
+      const share = { top: 0, classic: 0.22, center: 0.5, lower: 0.75, bottom: 1 }[position];
+      return Math.max(0, height - barHeight) * (share === undefined ? 0.22 : share);
+    },
+
+    /**
+     * The fewest strips from `min` that hold every title, unless they leave
+     * the gaps lined up or slivers at the ends (a cost over maxCost) and one
+     * strip more does better.
+     * @param {function(number): ({cost:number}|null)} attempt
+     */
+    pickStripPlan: function(attempt, min, max, maxCost) {
+      for (let count = min; count <= max; count++) {
+        const plan = attempt(count);
+        if (!plan) continue;
+        const next = plan.cost > maxCost && count < max ? attempt(count + 1) : null;
+        return next && next.cost < plan.cost ? next : plan;
+      }
+      return null;
+    },
+
+    /**
+     * Staggered on a narrow cover: rows of one height filling the page
+     * around the title bar, each holding the next few titles whole and
+     * running off both sides, shifted so its gaps fall over the covers of
+     * the row beside it.
+     * @param {Object} o - { aspects (one value for all when stretched), width,
+     *   height, barHeight (0: no bar), position, gutter, titleGutter, minRows, maxCost }
+     * @returns {{rows:number, rowHeight:number, barY:number, covers:Array}} covers as fillStrips
+     */
+    planStaggered: function(o) {
+      const n = o.aspects.length, W = o.width, H = o.height, g = o.gutter;
+      const hasBar = o.barHeight > 0;
+      const mean = o.aspects.reduce(function(a, v) { return a + v; }, 0) / n;
+      // mostTooWide: how many titles a row wider than the page may hold. 1
+      // gives a title too wide for the page a row of its own, centered and
+      // cut by both sides.
+      const attempt = function(rows, mostTooWide) {
+        const wanted = { top: 0, classic: 1, center: Math.floor(rows / 2), lower: rows - 1, bottom: rows }[o.position];
+        const above = hasBar ? (wanted === undefined ? Math.floor(rows / 2) : wanted) : 0;
+        const split = above > 0 && above < rows;
+        const barSpace = hasBar ? o.barHeight + (split ? 2 : 1) * o.titleGutter : 0;
+        const h = (H - barSpace - (rows - (split ? 2 : 1)) * g) / rows;
+        if (h < 1) return null;
+        // The list cut into rows, each at most the page wide, as even as they come.
+        let best = [{ cost: 0, cuts: [0] }];
+        for (let r = 1; r <= rows; r++) {
+          const next = [];
+          best.forEach(function(from, a) {
+            if (!from) return;
+            let w = -g;
+            for (let b = a + 1; b <= n; b++) {
+              w += o.aspects[b - 1] * h + g;
+              if (w > W + 0.5 && b - a > mostTooWide) break;
+              const cost = from.cost + (w / W) * (w / W);
+              if (!next[b] || cost < next[b].cost - 1e-9) next[b] = { cost: cost, cuts: from.cuts.concat(b) };
+            }
+          });
+          best = next;
+        }
+        if (!best[n]) return null;
+        const cuts = best[n].cuts;
+        const barY = above === rows ? H - o.barHeight : above > 0 ? above * (h + g) - g + o.titleGutter : 0;
+        const strips = Array.from({ length: rows }, function(_, r) {
+          const titles = o.aspects.map(function(_, t) { return t; }).slice(cuts[r], cuts[r + 1]);
+          return { along: 'x', from: 0, length: W, across: h, titles: titles,
+            at: r < above ? r * (h + g) : H - (rows - r) * (h + g) + g,
+            sizes: titles.map(function(t) { return o.aspects[t] * h; }) };
+        });
+        const spread = BookUtils.spreadStrips(strips, g, mean * h);
+        const starts = spread.starts.map(function(start, r) {
+          return strips[r].sizes.length === 1 && strips[r].sizes[0] > W ? (W - strips[r].sizes[0]) / 2 : start;
+        });
+        return { count: rows, cost: spread.cost, h: h, barY: barY, strips: strips, starts: starts };
+      };
+      // Failing every title whole: all but the too wide ones, or, round a bar
+      // that leaves no room for minRows, one row on each side of it that has
+      // covers, running off the page.
+      const plan = this.pickStripPlan(function(rows) { return attempt(rows, 0); }, o.minRows, n, o.maxCost)
+        || this.pickStripPlan(function(rows) { return attempt(rows, 1); }, o.minRows, n, o.maxCost)
+        || attempt(o.position === 'top' || o.position === 'bottom' ? 1 : 2, n);
+      if (!plan) return { rows: 0, rowHeight: 0, barY: this.titleBarHome(o.position, H, o.barHeight), covers: [] };
+      const widths = o.aspects.map(function(a) { return a * plan.h; });
+      return { rows: plan.count, rowHeight: plan.h, barY: plan.barY, covers: this.fillStrips(plan.strips, plan.starts, widths, g, 1) };
+    },
   };
 
   // Expose globally

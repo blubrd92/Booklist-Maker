@@ -4510,6 +4510,12 @@ const BooklistApp = (function() {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
     const position = options.titleBarPosition || 'center';
+
+    const planned = CONFIG.FORMATS[getFormat()].staggered;
+    if (planned) {
+      drawPlannedCollage(ctx, canvas, images, styles, page => BookUtils.planStaggered({ ...page, ...planned, position }), shouldStretch);
+      return;
+    }
     
     const bookAspect = 0.667;
     const hGutter = 6 * (CONFIG.PDF_DPI / 72);
@@ -5231,6 +5237,39 @@ const BooklistApp = (function() {
 
 
   /**
+   * Draws Masonry or Staggered where the format plans them per list
+   * (CONFIG.FORMATS masonry / staggered). plan is given the bar's height
+   * and the gutters, and returns barY plus covers, each cut to its region
+   * (the whole page unless the plan has regions).
+   */
+  function drawPlannedCollage(ctx, canvas, images, styles, plan, stretch) {
+    const W = canvas.width, H = canvas.height;
+    const { bgH } = drawTitleBarAt(ctx, styles, W, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, bgH + 1);
+
+    const { barY, covers, regions = [{ y: 0, h: H }] } = plan({
+      width: W,
+      height: H,
+      barHeight: bgH,
+      gutter: 6 * (CONFIG.PDF_DPI / 72),
+      titleGutter: 8 * (CONFIG.PDF_DPI / 72),
+      aspects: images.map(img => (stretch ? 2 / 3 : collageImageAspect(img))),
+    });
+    regions.forEach((region, r) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, region.y, W, region.h);
+      ctx.clip();
+      // Each box has its cover's own shape, or the stretched one, so the cover fills it.
+      covers.filter(c => (c.region || 0) === r)
+        .forEach(c => drawCoverImage(ctx, images[c.t], c.x, c.y, c.w, c.h, true));
+      ctx.restore();
+    });
+    drawTitleBarAt(ctx, styles, W, barY);
+  }
+
+  /**
    * Layout: Masonry
    * True masonry layout with columns (5 for 12 covers, 6 for 20 covers).
    * Each column stacks independently.
@@ -5242,6 +5281,12 @@ const BooklistApp = (function() {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
     const position = options.titleBarPosition || 'classic';
+
+    const planned = CONFIG.FORMATS[getFormat()].masonry;
+    if (planned) {
+      drawPlannedCollage(ctx, canvas, images, styles, page => BookUtils.planMasonry({ ...page, ...planned, position }));
+      return;
+    }
     
     // Gutters scale with DPI
     const baseGutter = 6 * (CONFIG.PDF_DPI / 72);
