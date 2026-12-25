@@ -53,6 +53,8 @@ bifold baseline, change `privacy.html` or `terms.html`, or turn on
 | O20 | The call number stays in the author line. "It just adds another layer of complexity that I'd rather not deal with right now." | 2026-12-25 |
 | O21 | The privacy and terms pages do not change for round two, because what the drafter is sent does not. A chunk that would send anything new stops and asks. | 2026-12-25 |
 | O22 | "Use it for now": 9.3 and 9.4 are built with the type study's recommendation (A44, sheet 3: Oswald 13 / Oswald 11 / Source Sans 3 11) until the owner has seen the sheets on paper. Provisional until Checkpoint F, whose pick replaces it. | 2026-12-25 |
+| O23 | Tri-fold titles are 12 pt, not 13. The rest of the type study's sheet 3 stays (author lines Oswald 11, descriptions Source Sans 3 11), still provisional until the printed pick. | 2026-12-25 |
+| O24 | The extension does not load a long list by itself. It opens with the first 20 titles, and a button loads the next 20 each time it is pressed. Replaces A50's automatic loading. | 2026-12-25 |
 
 ## Defaults set during planning
 

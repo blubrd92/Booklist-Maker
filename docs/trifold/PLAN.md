@@ -62,6 +62,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-E.3 | The page holds still | done | A paste no longer slides the sheet, and the empty title boxes are there from the first paint. Both formats. A41. |
 | 9.1 | Type study, on paper | done | Four sheets; recommends sheet 3 (Oswald 13 / Oswald 11 / Source Sans 3 11). Drafts of at most 265 characters fit 90% of real-title lists, 295 only 10%. A44. |
 | CP-F | **Checkpoint F**: owner prints the type study and picks | waiting | Page: https://claude.ai/artifact/TkEJ1pqXy72kikMsXQzyqK (PDFs sent in chat December 25, 2026). Also settles A18 and CP-C. 9.3 and 9.4 go ahead with sheet 3 meanwhile (O22). |
+| CP-F.1 | Tri-fold titles at 12 pt | todo | Owner: "change trifold title font size to 12". The rest of sheet 3 stays, provisional until the print pick (O22, O23). |
 | 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
 | 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
 | 9.4 | Drafts in two lengths | done | Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
@@ -70,6 +71,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | waiting | Page: https://claude.ai/artifact/BFXTetp8zBp1X4qJBQnZBK (extension packages and the drafter script sent in chat December 25, 2026). Every row left waits for the owner. |
+| CP-G.1 | Extension: load the next 20 when asked | todo | Owner: "I don't want to give the user that many all at once. can we make it so that it says load next 20 or something?" Replaces the loading that starts by itself (A50 to A52). (O24) |
 
 ## Rules for every chunk
 
