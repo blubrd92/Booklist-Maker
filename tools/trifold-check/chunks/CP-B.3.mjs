@@ -20,9 +20,12 @@
 
 import {
   LONG_DESCRIPTION, SAMPLE_DESCRIPTIONS, SPEC_LONGEST_DESCRIPTION, TITLE_PANEL_IDS, appByline, bookEntry, buildFixture, capturePdf,
-  dispatchLibraryConfig, fitState, inkLines, launchBrowser, listState, loadBooklist, measureTextLines, openApp, plainByline,
-  readFitWarning, readLogo, reloadDraft, saveBooklist, serveRepo, setFieldValue, settle, shapedCovers,
+  dispatchLibraryConfig, fitState as fitList, inkLines, launchBrowser, listState, loadBooklist, measureTextLines, openApp, plainByline,
+  readFitWarning, readLogo, reloadDraft, saveBooklist, serveRepo, setFieldValue, settle, shapedCovers, withEarlierType,
 } from '../lib.mjs';
+
+/** The fit check's lists, in the type they were measured with (more panels too full than in the tool's own). */
+const fitState = (...args) => withEarlierType(fitList(...args));
 
 let failures = 0;
 const check = (ok, what, why = '') => {

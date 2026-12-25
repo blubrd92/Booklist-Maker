@@ -69,7 +69,10 @@ its cover box.
   covers (common on children's books) and square ones (music, many
   audiobooks) keep their proportions. The owner rejected top-aligning covers
   and rejected wrapping text around the image instead of the box.
-- **Type**: unchanged defaults (title 13 pt, author 12 pt, description 11 pt)
+- **Type**: the tri-fold starts with its own, narrower type: title Oswald
+  13 pt, author line Oswald 11 pt (not bold), description Source Sans 3
+  11 pt. (The bifold: Georgia 13, Calibri bold 12, Calibri 11.) Provisional
+  until the owner has seen it on paper (O22, DECISIONS.md A46),
   and still user-adjustable through the existing controls. The Title, Author
   and Description boxes show and change the format on screen; each format
   keeps its own (DECISIONS.md A45). A font, color, bold or italic changed on
@@ -88,15 +91,15 @@ its cover box.
     `.line-spacing`, `.align-toggle`).
   - Bifold with wrapping off must render exactly as today
     (`check:bifold`).
-- **Measured fit** (4 per panel, wrapping on, mixed cover shapes): about
-  65 px between blocks at typical description lengths. With every
-  description long it is tight, and the author line decides how tight (least
-  gap per panel, `chunks/4.2.mjs`): about 15 px or more at 285 characters
-  with one-line author lines (`By Name`), and 0 px in the inside panels at
-  the Magic button's ~293-character ceiling with the lines the app writes
-  (`By Name - CALL`, two lines), where the inside left is 4.4 px short of
-  room. Those panels show the fit warning. DECISIONS.md A18 has every case;
-  the owner settles it at Checkpoint C.
+- **Measured fit** (4 per panel, wrapping on, mixed cover shapes, the type
+  above; least gap between two blocks): 74 px with descriptions of 157
+  characters, 67 at 190 and about 50 at 223; 24 px at 285 characters with the author
+  lines the app writes (`By Name - CALL`), and 8 px with every description
+  at the Magic button's ~293-character ceiling. Nothing overflows, so none
+  of these show the fit warning (`chunks/4.2.mjs`). With the type it had
+  before, the last two were 4 px and 0, 4.4 px short in the inside left.
+  Real titles and author lines are longer: DECISIONS.md A44 has the lengths
+  they allow, and A18 the owner's open question, how full is too full.
 
 ## 4. How many titles, and where
 

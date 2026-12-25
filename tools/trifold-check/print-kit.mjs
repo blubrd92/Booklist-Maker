@@ -22,7 +22,7 @@
  * both pages. checklist.pdf (one Letter page) and checklist.md hold the
  * same text. kit.json records what was measured just before each export.
  *
- * Every front cover is the app's own Create Cover, Classic with 12 covers.
+ * Every front cover is the app's own Create Cover, Classic.
  * The kit the owner was given at Checkpoint C was made before the tri-fold
  * had covers of its own and carried a drawn stand-in on lists 1 and 2
  * (A22); everything else in it is the same. Titles, covers, descriptions
@@ -37,7 +37,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   LONG_DESCRIPTION, SAMPLE_TITLES, TOOL_DIR, appByline, capturePdf, createCover, fitState,
-  launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, readFitWarning, readListStyleBoxes, readLogo, readTitlePanels,
+  launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, measureTitleBlocks, panelFit, readFitWarning, readListStyleBoxes, readLogo, readTitlePanels,
   saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl, waitForCoverSize,
 } from './lib.mjs';
 
@@ -222,6 +222,8 @@ async function readFacts(page) {
   const fit = await readFitWarning(page);
   const qrState = await page.evaluate(readQrState);
   const type = await readListStyleBoxes(page);
+  const blocks = await measureTitleBlocks(page, { printMode: true });
+  const leastGapPx = Math.min(...[...new Set(blocks.map(b => b.panel))].map(id => panelFit(blocks.filter(b => b.panel === id)).minGap));
   const ui = await page.evaluate(() => {
     const area = document.getElementById('preview-area');
     area.classList.add('print-mode');
@@ -263,7 +265,7 @@ async function readFacts(page) {
     return out;
   });
   return {
-    ...ui, titles, perPanel, layout, qrState, type,
+    ...ui, titles, perPanel, layout, qrState, type, leastGapPx,
     qrCode: back.qr && back.qr.codeImage ? { width: back.qr.codeImage.width, height: back.qr.codeImage.height } : null,
     logo: { fallback: logo.fallback, imgShown: logo.imgShown, naturalW: logo.img.naturalW, naturalH: logo.img.naturalH, box: { w: logo.box.w, h: logo.box.h } },
     fit: { flagged: fit.flagged, overPx: fit.overPx },
@@ -321,17 +323,19 @@ export function checklistSections(items) {
   const names = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'inside middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
   const flagged = l2.facts.fit.flagged.map(id => `${names[id] || id} by ${fmtPx(Number(l2.facts.fit.overPx[id]))} px`);
   const L = l1.facts.layout;
-  const st = l1.facts.type;
-  const flaggedText = flagged.length ? `it marks ${flagged.length === 1 ? 'one panel' : `${flagged.length} panels`} too full: ${flagged.join(', ')}` : 'it marks no panel too full';
+  const typeOf = f => ['title', 'author', 'desc'].map(k => `${{ title: 'title', author: 'author', desc: 'description' }[k]} ${f.type[k].font.split("'")[1]} ${f.type[k].sizePt} pt`).join(', ');
+  // Lists set in faces this machine only has stand-ins for.
+  const standIns = items.map((it, i) => (/Georgia|Calibri/.test(JSON.stringify(it.facts.type)) ? i + 1 : 0)).filter(Boolean);
+  const flaggedText = flagged.length ? `marks ${flagged.length === 1 ? 'one panel' : `${flagged.length} panels`} too full: ${flagged.join(', ')}` : 'marks no panel too full';
   return {
     title: 'Tri-fold print test (Checkpoint C)',
     intro: 'Print, fold and scan the three PDFs, then send back what you find. Each finding becomes a change (a narrower flap is one number). All titles, covers, descriptions and the library are invented.',
     kit: [
       `**${FILES.list1}.pdf**: ${l1.facts.titles.length} titles, QR code and logo. The everyday list.`,
-      `**${FILES.list2}.pdf**: 20 titles with book, square and wide covers, every description at the Magic button's ceiling (293 characters) and "By Name - CALL" author lines. The worst case: the tool's fit warning (${flaggedText}).`,
-      `**${FILES.list3}.pdf**: list 1 as a bifold, for comparison (its first ${l3.facts.titles.length} titles, the same QR code at ${qrSize(l3.facts)} instead of ${qrSize(l1.facts)}, the bifold logo, a Classic collage).`,
-      'The front covers are the tool\'s own **Create Cover** (Classic, 12 covers). Tri-fold covers are still being designed: check where they sit, not how they look.',
-      'The PDFs were made on a machine without Georgia or Calibri. Titles print in Liberation Serif, which is narrower than Georgia, so with real Georgia a title may take one more line and list 2 may be fuller than it looks here. Other text prints in Carlito, which has the same widths as Calibri. Before deciding on sizes, also open the `trifold` preview on your own computer, Load the matching `.booklist` from the kit and Generate PDF there.',
+      `**${FILES.list2}.pdf**: 20 titles with book, square and wide covers, every description at the Magic button's ceiling (293 characters) and "By Name - CALL" author lines. The fullest case: ${fmtPx(l2.facts.leastGapPx)} px (${inchDecimal(l2.facts.leastGapPx)} in) between titles at the tightest, and the fit warning ${flaggedText}.`,
+      `**${FILES.list3}.pdf**: list 1 as a bifold, for comparison (its first ${l3.facts.titles.length} titles, the bifold's own type, the same QR code at ${qrSize(l3.facts)} instead of ${qrSize(l1.facts)}, the bifold logo, a Classic collage).`,
+      'The front covers are the tool\'s own **Create Cover**, in the Classic layout.',
+      `Made on a machine without Georgia or Calibri, so ${standIns.length ? `list ${standIns.join(' and ')}'s text and ` : ''}the text beside the QR codes print in stand-ins (Liberation Serif, narrower than Georgia, and Carlito). Web fonts are the same everywhere. To see your own fonts, Load the matching \`.booklist\` on the \`trifold\` preview and Generate PDF there.`,
     ],
     print: [
       'Letter paper, **landscape, double-sided, flip on short edge**, **Actual Size** (or Default) scaling, never Fit to Page: exactly how the bifold is printed. Use the paper and printer you use for bifolds.',
@@ -347,7 +351,7 @@ export function checklistSections(items) {
       '**The two sides line up.** Hold the opened sheet to a window: the panel edges on side 1 and side 2 agree. Note how far off they are (printer drift).',
       '**The flap closes flat.** Folded, the flap tucks inside without buckling at its fold, and the front cover lies flat over it. Note any bowing or catching.',
       `**The QR code scans** on two or three phones, including an older one: the back panel of list 1 (a ${qrSize(l1.facts)} code), camera app, 6 to 12 in away, room light. It opens ${QR_URL}. Try list 3's ${qrSize(l3.facts)} code too. Note each phone's model and any failure.`,
-      `**Type reads well**: title ${st.title.sizePt} pt, author ${st.author.sizePt} pt, description ${st.desc.sizePt} pt, in the narrower tri-fold column; compare with list 3.`,
+      `**Type reads well**: ${typeOf(l1.facts)}, in the narrower tri-fold column. List 3 has ${typeOf(l3.facts)}.`,
       `**The logo reads well**: the ${inchDecimal(l1.facts.logo.box.w)} x ${inchDecimal(l1.facts.logo.box.h)} in logo box at the foot of list 1's back panel.`,
       '**The longest descriptions (list 2)**: do four titles a panel look crowded on paper, and does any text touch the next title? This settles A18: keep four titles a panel and rely on the warning, or move one size (call number placement, description size, cover box, titles per panel).',
     ],

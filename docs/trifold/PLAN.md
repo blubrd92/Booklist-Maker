@@ -63,7 +63,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 9.1 | Type study, on paper | done | Four sheets; recommends sheet 3 (Oswald 13 / Oswald 11 / Source Sans 3 11). Drafts of at most 265 characters fit 90% of real-title lists, 295 only 10%. A44. |
 | CP-F | **Checkpoint F**: owner prints the type study and picks | waiting | Page: https://claude.ai/artifact/TkEJ1pqXy72kikMsXQzyqK (PDFs sent in chat December 25, 2026). Also settles A18 and CP-C. 9.3 and 9.4 go ahead with sheet 3 meanwhile (O22). |
 | 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
-| 9.3 | The chosen type, as the tri-fold's defaults | todo | Provisional with sheet 3 (O22); CP-F's pick replaces it. |
+| 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
 | 9.4 | Drafts in two lengths | todo | Short target 265 characters (O22, A44). The Apps Script source arrived December 25; it stays out of the repo. |
 | 10.1 | Quick Add can draft every title it adds | todo | |
 | 10.2 | The tour in either format | todo | |

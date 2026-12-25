@@ -15,19 +15,12 @@
  *     from the box's right edge plus 10 px to the panel's content edge
  *     (201 / 195 px); with it on title and author do, and the description
  *     reaches the content edge
- *   - fit at the Magic button's ceiling, three cases (A18), screen and
- *     print mode: (a) the mockup's 285-character text with one-line
- *     author lines (as SPEC.md measured it) is checked: at least 10 px
- *     between blocks, nothing overflowing. (b) the same text and (c) the
- *     293-character text, both with the app's "By Name - CALL" author
- *     lines, do NOT meet PLAN 4.2's 10 px floor; the owner keeps the
- *     sizes and decides at Checkpoint C, so they print an OWNER DECISION
- *     PENDING line with every panel's numbers instead of failing. (c2), a
- *     test fixture (lib.mjs's unflipped "Last, First" lines, which the app
- *     writes only for multi-comma or hand-typed authors), prints under its
- *     own FIXTURE label and is pinned for 4.3 as its overfull case, screen
- *     and print: the inside left over 10 px short, its author lines taller
- *     there than (c)'s, with as many two-line titles as (c)
+ *   - fit at the Magic button's ceiling in the tool's own type, three
+ *     cases (A18, re-measured in 9.3), screen and print mode: (a) the
+ *     mockup's 285-character text with one-line author lines, (b) the same
+ *     with the app's "By Name - CALL" lines, (c) the 293-character text
+ *     with those lines. Nothing overflows; the least gap between blocks is
+ *     pinned, over PLAN 4.2's 10 px floor in (a) and (b), under it in (c)
  *   - A8 rechecked with the 95 px box, wrapping on and off: the middle's
  *     and the back's left-side controls clear the neighbouring panel's
  *     blocks
@@ -62,16 +55,13 @@ const SPEC = {
   trifold: { box: [95, 114], minHeight: 114, gap: 10, column: { 354: 201, 348: 195 }, content: { 354: 306, 348: 300 } },
   bifold: { box: [110, 132], minHeight: 132, gap: 10, column: { 528: 360 }, content: { 528: 480 } },
 };
-// PLAN.md 4.2: at least 10 px between blocks at the ceiling (the spec
-// measured ~15 px).
+// PLAN.md 4.2: at least 10 px between blocks. The least gap of each case in
+// the type the tool starts with (A46); a new type changes these numbers.
 const MIN_GAP = 10;
+const LEAST_GAP = { a: 24.4, b: 24.4, c: 8.3 };
 const TITLE_PANELS = ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'];
 const SHORT = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
 const SHORT_DESCRIPTION = 'Short.';
-// (c2)'s inside-left shortfall (measured 22 px, against (c)'s 4.4 px for
-// the same titles): pinned as "over this", clear of rendering noise.
-const HARD_SHORT_PX = 10;
-
 const byPanel = blocks => {
   const out = {};
   for (const b of blocks) (out[b.panel] ||= []).push(b);
@@ -175,102 +165,28 @@ try {
   }
 
   // -------------------------------------------------------------------
-  // Fit at the Magic button's ceiling: three cases (A18).
-  //   (a) the mockup's 285-character text, one-line author lines (the
-  //       mockup's, no call number): what SPEC.md's ~15 px was measured
-  //       with. Hard checks.
-  //   (b) the same text, author lines as the app writes them
-  //       ("By Name - CALL", two lines in a 201 px column).
-  //   (c) SAMPLE_DESCRIPTIONS' 293-character text, call-number lines;
-  //   (c2) a test fixture, not a real list: (c) with lib.mjs's unflipped
-  //       "By Last, First - CALL" lines, which the app writes only for
-  //       multi-comma authors ("King, Martin Luther, Jr.") or hand-typed
-  //       text (Quick Add and search-add flip one-comma names). A
-  //       sensitivity example and 4.3's overfull case.
-  // (b) and (c) are what real lists carry, (c) the headline, and PLAN
-  // 4.2's 10 px floor is not met there. The owner keeps the sizes for now
-  // and decides at Checkpoint C (A18), so (b) and (c) print an OWNER
-  // DECISION PENDING line with the numbers instead of failing; (c2)
-  // prints under its own FIXTURE label and is pinned.
+  // Fit at the Magic button's ceiling: A18's three cases. (b) and (c)
+  // carry the author lines real lists have; (c) is the headline.
   // -------------------------------------------------------------------
   const fitCases = [
     { id: 'a', what: `${SPEC_LONGEST_DESCRIPTION.length} chars, one-line bylines (the mockup's)`, description: () => SPEC_LONGEST_DESCRIPTION, byline: plainByline },
     { id: 'b', what: `${SPEC_LONGEST_DESCRIPTION.length} chars, "By Name - CALL" bylines (the app's)`, description: () => SPEC_LONGEST_DESCRIPTION, byline: appByline },
     { id: 'c', what: `${LONG_DESCRIPTION.length} chars, "By Name - CALL" bylines (the app's)`, description: () => LONG_DESCRIPTION, byline: appByline },
-    // Test fixture: lib.mjs's own line keeps the catalog's "Last, First"
-    // (unflipped, as the app leaves only multi-comma or hand-typed names),
-    // reordered and one character longer than (c)'s.
-    { id: 'c2', what: `${LONG_DESCRIPTION.length} chars, "By Last, First - CALL" bylines (test fixture)`, description: () => LONG_DESCRIPTION },
   ];
-  const fitResults = {};
   for (const fc of fitCases) {
     await loadBooklist(page, fitState(base, covers, fc), `fit-${fc.id}.booklist`);
     for (const printMode of [false, true]) {
       const panels = byPanel(await measureTitleBlocks(page, { printMode }));
-      fitResults[`${fc.id}-${printMode ? 'print' : 'screen'}`] = { panels, fits: TITLE_PANELS.map(id => ({ id, ...panelFit(panels[id] || []) })) };
+      const label = `(${fc.id}) ${fc.what}, ${printMode ? 'print mode' : 'screen'}`;
+      check(TITLE_PANELS.every(id => (panels[id] || []).length === 4), `${label}: 4 titles in each title panel`, TITLE_PANELS.map(id => (panels[id] || []).length).join(', '));
+      const fits = TITLE_PANELS.map(id => ({ id, ...panelFit(panels[id] || []) }));
+      const table = fits.map(f => `${SHORT[f.id]} ${f.minGap.toFixed(1)}`).join(', ');
+      const least = Math.min(...fits.map(f => f.minGap));
+      check(near(least, LEAST_GAP[fc.id], 1), `${label}: at least ${least.toFixed(1)} px between blocks, ${least >= MIN_GAP ? 'over' : 'under'} the ${MIN_GAP} px floor (${table})`, `expected ${LEAST_GAP[fc.id]}`);
+      const spilled = fits.filter(f => f.overflow.length || f.spare < -TOL || f.runInto > TOL);
+      check(!spilled.length, `${label}: no title's text runs past its block, every panel fits (least spare ${Math.min(...fits.map(f => f.spare)).toFixed(1)} px)`,
+        spilled.map(f => `${SHORT[f.id]} spare ${f.spare.toFixed(1)}`).join(', '));
     }
-  }
-  const fitTable = fits => fits.map(f => `${SHORT[f.id]} gap ${f.minGap.toFixed(1)} / spare ${f.spare.toFixed(1)} / into next ${Math.max(0, f.runInto).toFixed(1)}`).join('; ');
-
-  // (a): as the spec measured it.
-  for (const printMode of [false, true]) {
-    const { panels, fits } = fitResults[`a-${printMode ? 'print' : 'screen'}`];
-    const label = `(a) ${fitCases[0].what}, ${printMode ? 'print mode' : 'screen'}`;
-    check(TITLE_PANELS.every(id => (panels[id] || []).length === 4), `${label}: 4 titles in each title panel`, TITLE_PANELS.map(id => (panels[id] || []).length).join(', '));
-    const worst = fits.reduce((a, b) => (b.minGap < a.minGap ? b : a));
-    check(worst.minGap >= MIN_GAP, `${label}: at least ${MIN_GAP} px between blocks in every panel (least ${worst.minGap.toFixed(1)} px, ${SHORT[worst.id]}; ${fitTable(fits)})`,
-      fits.map(f => `${SHORT[f.id]} ${f.minGap.toFixed(1)}`).join(', '));
-    const spilled = fits.filter(f => f.overflow.length || f.spare < -TOL || f.runInto > TOL);
-    check(!spilled.length, `${label}: no title's text runs past its block, every panel fits (least spare ${Math.min(...fits.map(f => f.spare)).toFixed(1)} px)`,
-      spilled.map(f => `${SHORT[f.id]} spare ${f.spare.toFixed(1)}`).join(', '));
-  }
-
-  // (b) and (c): the app's call-number author lines. Reported, not
-  // failed: the owner keeps the sizes for now and settles the fit at
-  // Checkpoint C with paper in hand (A18). (c2) is printed separately
-  // below, as the fixture it is.
-  const fitReport = (fc, mode) => {
-    const { fits } = fitResults[`${fc.id}-${mode}`];
-    const below = fits.filter(f => f.minGap < MIN_GAP);
-    const worstInto = Math.max(0, ...fits.map(f => f.runInto));
-    const verdict = below.length ? `${MIN_GAP} px floor NOT MET in ${below.length} of ${fits.length} panels` : `${MIN_GAP} px floor met`;
-    return `${fc.what}, ${mode}: ${verdict}; least gap ${Math.min(...fits.map(f => f.minGap)).toFixed(1)} px, `
-      + `worst text into the next block ${worstInto.toFixed(1)} px. Per panel: ${fitTable(fits)}`;
-  };
-  for (const fc of fitCases.filter(f => f.id === 'b' || f.id === 'c')) {
-    for (const mode of ['screen', 'print']) {
-      console.log(`OWNER DECISION PENDING (${fc.id}, settle at Checkpoint C) ${fitReport(fc, mode)}`);
-    }
-  }
-
-  // (c2), the test fixture, pinned for 4.3's fit warning, screen and print
-  // mode: the inside left is short by over HARD_SHORT_PX, and the cause is
-  // its author lines, not its titles: they take more px there than (c)'s,
-  // while (c) has the same number of two-line titles in that panel.
-  const c2Case = fitCases.find(f => f.id === 'c2');
-  const twoLineTitles = (p, id) => (p[id] || []).filter(b => b.titleBox.height > 30).length;
-  const authorPx = (p, id) => (p[id] || []).reduce((sum, b) => sum + b.authorBox.height, 0);
-  const LEFT = 'inside-left-panel';
-  for (const mode of ['screen', 'print']) {
-    console.log(`FIXTURE (c2), not a real list: ${fitReport(c2Case, mode)}`);
-    const { panels, fits } = fitResults[`c2-${mode}`];
-    const cRun = fitResults[`c-${mode}`];
-    const left = fits.find(f => f.id === LEFT);
-    const cLeft = cRun.fits.find(f => f.id === LEFT);
-    const label = `(c2) fixture, ${mode === 'print' ? 'print mode' : 'screen'}`;
-    check(left.spare < -HARD_SHORT_PX,
-      `${label}, pinned for 4.3: the inside left is over ${HARD_SHORT_PX} px short (spare ${left.spare.toFixed(1)} px; (c) ${cLeft.spare.toFixed(1)} px; 4.3 must warn there)`,
-      `spare ${left.spare.toFixed(1)} px; if the inside left fits now, update this check and A18`);
-    const c2Author = authorPx(panels, LEFT);
-    const cAuthor = authorPx(cRun.panels, LEFT);
-    check(c2Author > cAuthor,
-      `${label}: its author lines take more of the inside left than (c)'s (${c2Author.toFixed(0)} px vs ${cAuthor.toFixed(0)} px)`,
-      `${c2Author.toFixed(0)} px vs (c) ${cAuthor.toFixed(0)} px`);
-    const c2Two = twoLineTitles(panels, LEFT);
-    const cTwo = twoLineTitles(cRun.panels, LEFT);
-    check(c2Two === cTwo,
-      `${label}: the inside left holds as many two-line titles as in (c) (${c2Two})`,
-      `${c2Two} in (c2) vs ${cTwo} in (c)`);
   }
 
   // -------------------------------------------------------------------

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Chunk 4.3 acceptance: the fit warning (PLAN.md 4.3; decision A19).
+ * Chunk 4.3 acceptance: the fit warning (PLAN.md 4.3; decision A19), on
+ * lists in the tri-fold's type until chunk 9.3 (withEarlierType; the new
+ * one leaves these lists room), and one list too long for the tool's own.
  *
  *   - the standard lists do not warn: 4.2's fit cases (a) and (b) (the
  *     Magic button's ~285-character ceiling, one-line and "By Name - CALL"
@@ -43,10 +45,13 @@
 
 import {
   LONG_DESCRIPTION, SAMPLE_DESCRIPTIONS, SPEC_LONGEST_DESCRIPTION, appByline, buildFixture,
-  capturePdf, captureScreen, comparePng, countPdfPages, fitState, launchBrowser, listState, loadBooklist,
+  capturePdf, captureScreen, comparePng, countPdfPages, fitState as fitList, launchBrowser, listState, loadBooklist,
   measureTitleBlocks, openApp, panelFit, plainByline, readFitWarning, saveBooklist, serveRepo, settle, shapedCovers,
-  toolbarBoxes,
+  toolbarBoxes, withEarlierType,
 } from '../lib.mjs';
+
+/** Lists in the type their numbers were measured with, whatever the tool starts with; fitList makes one in the tool's own. */
+const fitState = (...args) => withEarlierType(fitList(...args));
 
 let failures = 0;
 const check = (ok, what, why = '') => {
@@ -62,6 +67,7 @@ const PHONE = { width: 390, height: 844 };
 const TOL = 0.5;
 // (c2)'s inside left, pinned in 4.2 as over this.
 const HARD_SHORT_PX = 10;
+const OWN_TYPE_EXTRA = 'By the thaw she has read it twice, slowly.';
 // (c)'s inside left (A18): 4.4 px short.
 const C_SHORT_PX = 4.4;
 const NAMES = {
@@ -177,6 +183,16 @@ try {
           `tri-fold ${fc.label}: the inside left warns, over ${HARD_SHORT_PX} px (${fmt(left)})`, `over ${left}`);
       }
     }
+
+    // The same in the type the tool starts with: (c) with one more line in
+    // two of each panel's titles, a little too much.
+    await loadBooklist(page, fitList(base, covers, {
+      description: i => (i % 4 < 2 ? `${LONG_DESCRIPTION} ${OWN_TYPE_EXTRA}` : LONG_DESCRIPTION), byline: appByline,
+    }), 'own-type.booklist');
+    await settle(page, 400);
+    const own = await checkAgainstReference(page, "tri-fold in the tool's own type, a line too long", 'trifold');
+    const over = Object.values(own.w.overPx);
+    check(over.length > 0 && Math.min(...over) < 15, `tri-fold in the tool's own type: the list is a little too full (${over.join(', ')} px)`, JSON.stringify(own.w.overPx));
 
     // A mixed list: 18 titles, QR block and logo, every sample description.
     await loadBooklist(page, listState(base, covers, {

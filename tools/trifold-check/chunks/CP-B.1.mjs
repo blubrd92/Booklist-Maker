@@ -26,7 +26,7 @@
 import {
   LONG_DESCRIPTION, SAMPLE_DESCRIPTIONS, SAMPLE_TITLES, SPEC_LONGEST_DESCRIPTION, appByline, bookEntry,
   buildFixture, capturePdf, dispatchLibraryConfig, fitState, launchBrowser, listState, loadBooklist,
-  openApp, readFitWarning, readLogo, saveBooklist, searchFor, serveRepo, setFieldValue, settle, shapedCovers, stubOpenLibrary,
+  openApp, readFitWarning, readLogo, saveBooklist, searchFor, serveRepo, setFieldValue, settle, shapedCovers, stubOpenLibrary, withEarlierType,
 } from '../lib.mjs';
 
 let failures = 0;
@@ -276,7 +276,7 @@ try {
       'no empty slot, nothing hidden: the messages are as before', J(full));
 
     // 3 and 4.
-    await load(fitState(base, covers, { description: () => LONG_DESCRIPTION, byline: appByline }));
+    await load(withEarlierType(fitState(base, covers, { description: () => LONG_DESCRIPTION, byline: appByline })));
     const w3 = await readFitWarning(page);
     check(w3.text === 'Text too tight: inside left, inside middle, inside right'
       && w3.title === 'The text is very tight in the inside left, inside middle and inside right panels, and lines may touch when printed. Shorten a description or author line in each until this message clears.',
@@ -284,7 +284,7 @@ try {
     const exportNote = async () => { await takeNotes(page); await capturePdf(page, { shrink: 16 }); await page.waitForFunction(() => !document.getElementById('export-pdf-button').disabled); return (await takeNotes(page)).pop(); };
     let done = await exportNote();
     check(done === `${EXPORT_DONE} Check the inside left, inside middle and inside right panels before you print. Their text is very tight.`, `export with three tight panels: "${done}"`, done);
-    const one = fitState(base, covers, { description: i => (i < 4 ? LONG_DESCRIPTION : SAMPLE_DESCRIPTIONS[0]), byline: appByline });
+    const one = withEarlierType(fitState(base, covers, { description: i => (i < 4 ? LONG_DESCRIPTION : SAMPLE_DESCRIPTIONS[0]), byline: appByline }));
     await load(one);
     const w1 = await readFitWarning(page);
     check(w1.title === 'The text is very tight in the inside left panel, and lines may touch when printed. Shorten a description or author line there until this message clears.' && w1.title === w1.status,

@@ -19,8 +19,8 @@
  *     collage filling the front panel's 306 x 768 content box
  *   - list 2: a tri-fold of 20 titles, 4 per panel, every description at
  *     the Magic button's ceiling (293 characters), book, square and wide
- *     covers, no QR code or logo; the fit warning marks the three inside
- *     panels (4.2's case (c), A18) and the inside left most
+ *     covers, no QR code or logo (4.2's case (c), A18); the fit warning
+ *     agrees with the least gap between titles
  *   - list 3: list 1 as a bifold: its first 13 titles in order, 5 / 5 / 3,
  *     the QR code at 144 px (generated, as for list 1), the bifold's own 480 x 144 logo, a generated
  *     3000 x 4800 collage filling the 480 x 768 front, wrapping off; lists
@@ -30,7 +30,7 @@
  *   - the checklist: one Letter portrait page, its Markdown twin naming
  *     every kit file, the print settings, flap-in-first fold, the fold
  *     positions and margins, the QR and logo sizes, the type sizes, the
- *     QR target and list 2's measured fit warning, all built from the
+ *     type, QR target and list 2's measured gap and fit warning, all built from the
  *     measured facts (a narrower flap moves the fold positions)
  *   - the CLI's hand-over checks pass (kitProblems), and they bite: a
  *     placeholder QR code or a wrong front cover planted in a copy of the
@@ -145,11 +145,8 @@ await browser.close();
   const shapes = new Set(f.coverAspects.map(a => (a < 0.8 ? 'book' : a <= 1.05 ? 'square' : 'wide')));
   check(f.coverAspects.every(a => a) && J([...shapes].sort()) === J(['book', 'square', 'wide']), 'list 2: book, square and wide covers', J(f.coverAspects));
   check(!f.qrOn && !f.logoOn && !f.qrCode, 'list 2: no QR code or logo', `${f.qrOn} ${f.logoOn}`);
-  const flagged = [...f.fit.flagged].sort();
-  check(J(flagged) === J(['inside-left-panel', 'inside-middle-panel', 'inside-right-panel']),
-    `list 2: the fit warning marks the three inside panels (${flagged.map(id => `${id.replace('-panel', '')} ${f.fit.overPx[id]} px`).join(', ')})`, J(f.fit));
-  const over = f.fit.overPx;
-  check(Number(over['inside-left-panel']) > Number(over['inside-middle-panel']), 'list 2: the inside left is the most over (A18 case (c))', J(over));
+  check((f.fit.flagged.length > 0) === (f.leastGapPx < 0.5),
+    `list 2: ${f.leastGapPx.toFixed(1)} px between titles at the tightest, and the fit warning agrees (${f.fit.flagged.length} panels too full)`, J([f.fit, f.leastGapPx]));
   check(f.frontCover.generated && f.frontCover.img.naturalW === 1913 && near(f.frontCover.img.width, 306), 'list 2: a generated front cover in the 306 px box', J(f.frontCover.img));
   check(l2.booklist.ui.format === 'trifold' && l2.booklist.books.filter(b => !b.isBlank).length === 20, 'list 2 .booklist: tri-fold, 20 titles');
 }
@@ -185,16 +182,18 @@ await browser.close();
   const boxes = pdfMediaBoxes(kit.checklist.pdfBytes);
   check(boxes.length === 1 && near(boxes[0][0], 612, 1) && near(boxes[0][1], 792, 1), 'checklist: Letter portrait', J(boxes));
   const md = readFileSync(kit.checklist.md, 'utf8');
+  const TYPE = Object.entries({ title: 'title', author: 'author', desc: 'description' })
+    .map(([k, name]) => `${name} ${l1.facts.type[k].font.split("'")[1]} ${l1.facts.type[k].sizePt} pt`).join(', ');
   const wants = [
     ...[FILES.list1, FILES.list2, FILES.list3].map(n => `${n}.pdf`),
     'double-sided', 'flip on short edge', 'Actual Size', 'Flap in first',
     // SPEC.md 3's panels: outside folds at 348 and 348 + 354 px, inside at
     // 354 and 708 px, 96 px to the inch; 24 px padding; QR 120 / 144 px;
-    // logo box 306 x 144 px; title / author / description 13 / 12 / 11 pt.
+    // logo box 306 x 144 px; the type as the list's own boxes give it.
     'fall 3 5/8 in (92 mm) and 7 5/16 in (186 mm)', 'inside, 3 11/16 in (94 mm) and 7 3/8 in (187 mm)',
     '(1/4 in to the text on each side)', 'a 1.25 in code', "list 3's 1.5 in code", 'QR code at 1.5 in instead of 1.25 in',
-    'the 3.19 x 1.5 in logo box', 'title 13 pt, author 12 pt, description 11 pt',
-    'older one', QR_URL, '.booklist', '**Create Cover** (Classic, 12 covers)', `inside left by ${Number(l2.facts.fit.overPx['inside-left-panel']).toFixed(1)} px`,
+    'the 3.19 x 1.5 in logo box', TYPE,
+    'older one', QR_URL, '.booklist', '**Create Cover**, in the Classic layout', `${l2.facts.leastGapPx.toFixed(1)} px`, l2.facts.fit.flagged.length ? 'too full:' : 'no panel too full',
   ];
   const missing = wants.filter(w => !md.includes(w));
   check(missing.length === 0, 'checklist names the files, print settings, fold, fold positions, QR and logo sizes, type sizes, QR target and the fit warning', J(missing));

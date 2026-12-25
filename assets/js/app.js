@@ -3758,11 +3758,13 @@ const BooklistApp = (function() {
    * the wait ran out). index.html loads it without blocking first paint
    * (media="print", flipped to "all" on load), and until it arrives its
    * @font-face rules don't exist, so document.fonts.load() would have
-   * nothing to load.
+   * nothing to load. A stylesheet holds up the page's load event until it
+   * has loaded or failed, so one not switched on after that has failed and
+   * is not waited for.
    */
   function fontStylesheetReady(timeoutMs = 4000) {
     const link = document.getElementById('google-fonts-css');
-    if (!link || link.media !== 'print') return Promise.resolve();
+    if (!link || link.media !== 'print' || document.readyState === 'complete') return Promise.resolve();
     return new Promise(resolve => {
       const done = () => resolve();
       link.addEventListener('load', done, { once: true });
@@ -3799,6 +3801,22 @@ const BooklistApp = (function() {
         document.fonts.load(spec, text || 'BESbswy').catch(() => {}))
     ));
     return Promise.race([loads, new Promise(resolve => setTimeout(resolve, timeoutMs))]);
+  }
+
+  /**
+   * Load the web fonts the list is set in, for an export pressed before
+   * they arrived. The page loads them by itself as it shows the list, but
+   * not before their stylesheet is in, and until then document.fonts.ready
+   * has nothing to wait for. Fonts of the computer need no wait.
+   */
+  function loadListFonts() {
+    const sheet = document.getElementById('google-fonts-css')?.href || '';
+    const isWebFont = font => sheet.includes(`family=${font.split(',')[0].replace(/'/g, '').trim().replace(/ /g, '+')}`);
+    const text = elements.previewArea.textContent;
+    const lines = Array.from(document.querySelectorAll('.export-controls .form-group[data-style-group]'), readTypeControls)
+      .filter(({ font }) => font && isWebFont(font))
+      .map(({ font, bold, italic }) => ({ font, text, fontStyle: `${italic ? 'italic' : 'normal'} ${bold ? 'bold' : 'normal'}` }));
+    return loadCanvasFonts({ isAdvancedMode: true, lines });
   }
 
   /**
@@ -8406,10 +8424,6 @@ const BooklistApp = (function() {
       return;
     }
     if (isExportingPdf) return; // a second press landed while the libraries loaded
-    // Measured now, before the export's own changes to the page, so the
-    // finishing message names the panels as they print.
-    if (_fitObserver) checkPanelFit();
-    const tightPanels = BookUtils.formatFitWarningExport(_fitWarningNames);
     isExportingPdf = true;
     updateExportLocks();
     setLoading(elements.exportPdfButton, true, 'Generating...');
@@ -8430,6 +8444,18 @@ const BooklistApp = (function() {
     // must not end the export here, before the try that lifts the locks.
     if (_formatCoverRebuild) {
       await formatCoverSettled().catch(err => console.error('[Booklister] Cover redraw failed:', err));
+    }
+
+    // Measured now, before the export's own changes to the page, so the
+    // finishing message names the panels as they print. Caught here for the
+    // same reason as above.
+    let tightPanels = '';
+    try {
+      await loadListFonts();
+      if (_fitObserver) checkPanelFit();
+      tightPanels = BookUtils.formatFitWarningExport(_fitWarningNames);
+    } catch (err) {
+      console.error('[Booklister] Fonts or fit check before the export failed:', err);
     }
     
     // Hide elements for print

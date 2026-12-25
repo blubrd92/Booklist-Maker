@@ -57,7 +57,7 @@ const SURE = 0.95;
 const GEORGIA = "'Georgia', serif", CALIBRI = "'Calibri', sans-serif", OSWALD = "'Oswald', sans-serif", SOURCE = "'Source Sans 3', sans-serif";
 const face = (font, sizePt, bold = false) => ({ font, sizePt, bold });
 
-/** The printed candidates, today's first. */
+/** The printed candidates. "Today's" is the bifold's type, and the tri-fold's until chunk 9.3. */
 export const SHEETS = [
   { id: 1, name: "Today's type", title: face(GEORGIA, 13), author: face(CALIBRI, 12, true), desc: face(CALIBRI, 11) },
   { id: 2, name: 'Narrow author line', title: face(GEORGIA, 13), author: face(OSWALD, 10), desc: face(CALIBRI, 11) },

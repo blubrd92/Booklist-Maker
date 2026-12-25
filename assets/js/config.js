@@ -140,6 +140,8 @@
     //   until something is changed there, except that a font, color, bold
     //   or italic changed on the bifold carries over
     //   (LIST_STYLES_CARRIED, BookUtils.getListStyles; DECISIONS.md A45).
+    //   The tri-fold's come from the type study (A44, A46), until the
+    //   owner has picked on paper (O22).
     // - tiltedCoverShare: Tilted at 100% Cover Size draws covers whose
     //   whole set, one of each title with its gutters, takes this share of
     //   the page beside the title bar (BookUtils.planTilted; measured in
@@ -252,9 +254,9 @@
         staggered: { minRows: 4, maxCost: 0.6 },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
         listStyles: {
-          title: { font: "'Georgia', serif", sizePt: 13, color: '#000000', bold: false, italic: false },
-          author: { font: "'Calibri', sans-serif", sizePt: 12, color: '#000000', bold: true, italic: false },
-          desc: { font: "'Calibri', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
+          title: { font: "'Oswald', sans-serif", sizePt: 13, color: '#000000', bold: false, italic: false },
+          author: { font: "'Oswald', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
+          desc: { font: "'Source Sans 3', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
         },
         tiltedCoverShare: 0.6,
         foldHint: 'Fold the front cover in last, so it ends on top.',

@@ -18,7 +18,7 @@
  *   5. a file from before 9.2 opens as the bifold's, in either format
  *   6. without ?trifold=1 the bifold's show, and the tri-fold's are saved
  *      back unchanged
- *   7. other starting styles (what 9.3 changes) need only CONFIG
+ *   7. other starting styles (a new pick of type) need only CONFIG
  */
 
 import {
@@ -28,7 +28,7 @@ import {
 const J = JSON.stringify;
 const type = (font, sizePt, bold = false, more = {}) => ({ font, sizePt, color: '#000000', bold, italic: false, ...more });
 const GEORGIA = "'Georgia', serif", CALIBRI = "'Calibri', sans-serif", OSWALD = "'Oswald', sans-serif";
-const LATO = "'Lato', sans-serif", ROBOTO = "'Roboto', sans-serif", SOURCE = "'Source Sans 3', sans-serif";
+const LATO = "'Lato', sans-serif", ROBOTO = "'Roboto', sans-serif";
 const BIFOLD = { title: type(GEORGIA, 13), author: type(CALIBRI, 12, true), desc: type(CALIBRI, 11) };
 const KEYS = Object.keys(BIFOLD);
 const FIELDS = { title: '.title-field', author: '.author-field', desc: '.description-field' };
@@ -250,10 +250,10 @@ section('a file from before 9.2', async (page, base, check) => {
 });
 
 section('other starting styles', async (page, base, check) => {
-  const chosen = { title: type(OSWALD, 13), author: type(OSWALD, 11), desc: type(SOURCE, 11) };
+  const chosen = { title: type(LATO, 12), author: type(ROBOTO, 10), desc: type(GEORGIA, 9) };
   await page.evaluate(chosen => { window.CONFIG.FORMATS.trifold.listStyles = chosen; }, chosen);
   await loadBooklist(page, listOf(base, { format: 'bifold' }));
-  await shows(check, page, BIFOLD, 'Oswald 13 / 11 and Source Sans 3 11 for the tri-fold: the bifold stays');
+  await shows(check, page, BIFOLD, 'Lato 12, Roboto 10 and Georgia 9 for the tri-fold: the bifold stays');
   await pick(page, 'trifold');
   await shows(check, page, chosen, 'the tri-fold shows them, authors not bold');
   await press(page, 'author', 'bold');

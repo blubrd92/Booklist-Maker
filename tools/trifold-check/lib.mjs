@@ -328,11 +328,24 @@ export function listState(base, covers, { format = 'trifold', count, qr = false,
  * (SAMPLE_TITLES), for fit checks: their lengths are what makes a title
  * one line or two. 4.2's cases: (a) SPEC_LONGEST_DESCRIPTION +
  * plainByline, (b) the same + appByline, (c) LONG_DESCRIPTION +
- * appByline, (c2) LONG_DESCRIPTION with no byline (the overfull fixture).
+ * appByline, (c2) LONG_DESCRIPTION with no byline (overfull, withEarlierType).
  */
 export function fitState(base, covers, { description, byline, ...rest }) {
   const state = listState(base, covers, { count: 20, description, byline, ...rest });
   state.books.forEach((b, i) => { b.title = SAMPLE_TITLES[i % SAMPLE_TITLES.length][0]; });
+  return state;
+}
+
+/**
+ * The list text the tri-fold started with until chunk 9.3 (the bifold's:
+ * Georgia 13, Calibri bold 12, Calibri 11), set on the tri-fold itself.
+ * Checks of what happens when a panel is too full use it: the numbers they
+ * pin were measured in it, and stay whatever type the tool starts with.
+ */
+export function withEarlierType(state) {
+  const type = (font, sizePt, bold) => ({ font, sizePt, bold });
+  const calibri = "'Calibri', sans-serif";
+  state.styles.trifoldListStyles = { title: type("'Georgia', serif", 13, false), author: type(calibri, 12, true), desc: type(calibri, 11, false) };
   return state;
 }
 
@@ -605,10 +618,13 @@ export async function reloadDraft(page, { format } = {}) {
   await settle(page, 300);
 }
 
-/** Wait out debounced saves, cover regeneration and image decoding. */
+/** Wait out debounced saves, cover regeneration, web fonts and image decoding. */
 export async function settle(page, ms = 900) {
   await page.waitForTimeout(ms);
   await page.evaluate(async () => {
+    // Until the fonts' stylesheet is in, document.fonts.ready waits for nothing.
+    const sheet = document.getElementById('google-fonts-css');
+    for (let i = 0; i < 100 && sheet && sheet.media === 'print'; i++) await new Promise(ok => window.setTimeout(ok, 50));
     await document.fonts.ready;
     await Promise.all(Array.from(document.images).map(i => (i.decode ? i.decode().catch(() => {}) : null)));
   });
@@ -1250,16 +1266,10 @@ export async function measureBackPanel(page, { printMode = false } = {}) {
     const height = px(pr.height);
     // A title's text can run past its block when the panel squeezes it
     // (the block's min-height lets it shrink below its text). contentBottom
-    // is where the text column's layout really ends: its scroll height,
-    // not glyph ink, so a descender reaching into the padding is not
-    // counted (that is what the 27 px bottom padding is for).
-    const textBottom = el => {
-      const details = el.querySelector('.list-item-details');
-      if (!details || !details.offsetHeight) return null;
-      const r = details.getBoundingClientRect();
-      const scale = px(r.height) / details.offsetHeight;
-      return Math.round((px(r.top - pr.top) + details.scrollHeight * scale) * 100) / 100;
-    };
+    // is where its text fields end, not their glyphs, so a descender
+    // reaching into the padding is not counted (that is what the 27 px
+    // bottom padding is for).
+    const textBottom = el => px(Math.max(...Array.from(el.querySelectorAll('.editable-field'), f => f.getBoundingClientRect().bottom)) - pr.top);
     const pieces = Array.from(panel.children).filter(shown).map(el => {
       const kind = el.classList.contains('list-item') ? 'title' : el.id === 'qr-code-area' ? 'qr' : el.id === 'branding-uploader' ? 'logo' : el.id;
       return { kind, ...box(el), ...(kind === 'title' ? { contentBottom: textBottom(el) } : {}) };
@@ -1544,6 +1554,7 @@ export async function measureTextLines(page) {
         const br = item.querySelector('.cover-uploader').getBoundingClientRect();
         for (const field of ['title', 'author', 'description']) {
           const el = item.querySelector(`.${field}-field`);
+          const lineHeight = parseFloat(window.getComputedStyle(el).lineHeight);
           const range = document.createRange();
           range.selectNodeContents(el);
           const byLine = [];
@@ -1553,9 +1564,12 @@ export async function measureTextLines(page) {
             if (l) { l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); l.bottom = Math.max(l.bottom, r.bottom); }
             else byLine.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
           }
+          // Glyph boxes are taller than the line in some faces and overlap;
+          // the line's own box is lineHeight about the same middle.
+          const mid = l => px((l.top + l.bottom) / 2 - pr.top);
           byLine.sort((a, b) => a.top - b.top).forEach((l, i) => out.push({
             page: pageEl.id, panel: id, block, title: item.querySelector('.title-field').innerText.trim(), field, line: i,
-            top: px(l.top - pr.top), bottom: px(l.bottom - pr.top), left: px(l.left - pr.left), right: px(l.right - pr.left),
+            top: mid(l) - lineHeight / 2, bottom: mid(l) + lineHeight / 2, left: px(l.left - pr.left), right: px(l.right - pr.left),
             box: { top: px(br.top - pr.top), bottom: px(br.bottom - pr.top), left: px(br.left - pr.left), right: px(br.right - pr.left) },
             blockLeft: px(ir.left - pr.left), blockRight: px(ir.right - pr.left),
             wraps: item.classList.contains('wraps-description'),
@@ -1572,11 +1586,10 @@ export async function measureTextLines(page) {
  * Where the ink of each line in `lines` (measureTextLines, sheet px) sits
  * in `png`, an image of the whole print page at any scale (sheet px =
  * image px x 1056 / width). Per line: `left` / `right`, the outermost
- * dark pixels (luminance under 140) in the rows within 5 px of the line
- * box's middle (the x-height body: clear of the next and previous lines'
- * ascenders and descenders), searched 6 px either side of the line box;
- * `cy`, the darkness-weighted mean row within 8 px of the middle; `ink`,
- * how many dark pixels the 5 px band holds; `mass`, the line's total
+ * dark pixels (luminance under 140) in the line box less 2 px at the top
+ * (the PDF draws the line above ~1 px low) and 1 px at the bottom,
+ * searched 6 px either side of the line box; `cy`, the darkness-weighted mean row within 8 px of the middle; `ink`,
+ * how many dark pixels that band holds; `mass`, the line's total
  * darkness (sheet px of full black) from 1 px above the line box to 2 px
  * below it, which a sub-pixel shift barely changes (a dropped word does;
  * `ink` swings ~15% with the antialiasing). All in sheet px; `left` is
@@ -1595,7 +1608,7 @@ export async function inkLines(page, png, lines) {
     return lines.map(l => {
       const mid = (l.top + l.bottom) / 2;
       const x0 = clampX(Math.floor((l.left - 6) * s)), x1 = clampX(Math.ceil((l.right + 6) * s));
-      const y0 = clampY(Math.floor((mid - 5) * s)), y1 = clampY(Math.ceil((mid + 5) * s));
+      const y0 = clampY(Math.floor((l.top + 2) * s)), y1 = clampY(Math.ceil((l.bottom - 1) * s));
       let left = null, right = null, ink = 0;
       for (let py = y0; py <= y1; py++) {
         for (let px = x0; px <= x1; px++) {

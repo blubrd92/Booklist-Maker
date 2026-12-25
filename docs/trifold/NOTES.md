@@ -306,6 +306,8 @@ for the owner".
   it, screen and print, as: inside left over 10 px short, author lines
   taller there than (c)'s, same two-line title count as (c). A warning
   that changes the layout must update those checks.
+- (9.3) The numbers above are for the type until then; the new one gives
+  every case room (A46), and c2 lives in 4.3.mjs.
 - Owner's answer on the fit (A18): keep the current sizes, rely on
   4.3's fit warning, decide at Checkpoint C with paper in hand. So 4.3's
   warning is the only guard against overfull panels until then.
@@ -643,17 +645,17 @@ for the owner".
   86 / 5. So a short draft of at most 265 characters is what fits.
 - The script writes `results-numbers.md`; `results.md` (the owner's page
   text) is by hand from it and goes stale on a re-run.
-- 9.1.mjs's first sheet must be the tool's starting type on the tri-fold:
-  when 9.3 changes that, update `SHEETS` or that check. run-chunks.mjs now
+- 9.1.mjs wants the tri-fold's starting type to be one of the sheets (the
+  first is the bifold's, "today's" when it was made). run-chunks.mjs now
   runs `CP-F` scripts after stage 9 and `CP-G` after stage 11.
 
 ## 9.2
 
 - **For 9.3**: change `CONFIG.FORMATS.trifold.listStyles` and nothing else in
-  the app; 9.2.mjs rehearses it with Oswald 13 / 11 and Source Sans 3 11.
+  the app; 9.2.mjs rehearses it with other type (9.3: Lato, Roboto, Georgia).
   Lists where nothing was set on the tri-fold take the new type, since a
-  followed value is not saved. 9.1.mjs then wants the new type as its first
-  sheet; 9.2.mjs and the print kit read the type from the app.
+  followed value is not saved. 9.2.mjs and the print kit
+  read the type from the app.
 - In a saved state `styles.title` / `author` / `desc` are the bifold's
   whichever format shows. A fixture that wants a size on the tri-fold sets
   `styles.trifoldListStyles.title = { sizePt: 14 }` (missing = follows).
@@ -665,6 +667,29 @@ for the owner".
   sizes** (sheet 3's author line at 12, not 11): they hold the type where the
   bifold's now lives. The PDFs are right. Re-run `type-study.mjs` before
   handing the files out; it now writes them the new way.
+
+## 9.3
+
+- **To change the pick of type** (Checkpoint F): (1) `CONFIG.FORMATS.trifold
+  .listStyles`, then `npm run stamp`; (2) `LEAST_GAP` in 4.2.mjs (run it, it
+  prints the new gaps), `PICK` in 9.3.mjs, and `OWN_TYPE_EXTRA` in 4.3.mjs if
+  its list no longer comes out a little too full; (3) if the pick is not one of the study's four
+  sheets, the sheet in `SHEETS` and its numbers in 9.1.mjs; (4) the figures
+  in SPEC.md section 3 and A46. The print kit and every other script read
+  the type from the app, except 9.3.mjs, which waits for "Source Sans 3" by
+  name in one place and expects the stand-in font to overfill a panel; for
+  a pick with Calibri descriptions (sheet 2) give its lists sheet 3's type.
+- Checks that need a panel too full (4.3, CP-B.1, CP-B.3) set their lists in
+  the old type with `withEarlierType(state)` (lib.mjs): A18's worst list no
+  longer overfills one. Case (c2) is now only in 4.3.mjs.
+- `loadListFonts()` in app.js: `document.fonts.ready` waits for nothing until
+  the Google stylesheet is in, so anything that measures or draws the list
+  once, instead of settling, needs it first. lib.mjs's `settle` waits the same way.
+- Source Sans 3's and Oswald's glyph boxes are taller than the 1.1 line, so
+  a `Range` rect reaches into the next line. `measureTextLines` now returns
+  the line's own box, and `measureBackPanel` the fields' bottoms.
+- **The print kit and the type study's files made before this are out of
+  date**: re-run `print-kit.mjs` before handing the kit out.
 
 ## 11.2
 
@@ -803,6 +828,14 @@ is in PLAN.md, "Checkpoint E: launch".
   reached with the keyboard** (on main too): they are labels with a button's
   role but no tab stop, around a hidden file input.
 
+- (9.3) **The copy that follows the pointer while a title is dragged is set in
+  the interface font, not the list's** (on main too, both formats): the list's
+  type is set on the preview, and the copy sits outside it.
+
+- (9.3) **A font request that never answers leaves Generate PDF waiting with
+  no file** and "Generating PDF, please wait..." on screen for 90 seconds or
+  more (on main too, both formats). A request that fails does not.
+
 ### From the December review
 - A slot with only an author or a description counts as free, so the next
   Quick Add overwrites it.
@@ -811,6 +844,8 @@ is in PLAN.md, "Checkpoint E: launch".
   search result keeps its checkmark after its add is undone.
 
 ### New ideas from the tri-fold
+- (9.3) **The QR text could follow the tri-fold's type** (Source Sans 3 instead
+  of Calibri bold). Today it is one setting for both formats.
 - (8.1) **On phones the format switch is only in the Preview view**, while a
   new visitor starts in Edit, so they may not find it before adding titles.
 - (8.1) **The switch makes the toolbar taller at some window widths**, so the
