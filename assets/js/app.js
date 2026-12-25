@@ -9261,13 +9261,14 @@ const BooklistApp = (function() {
   let _switchNotice = ''; // the last one shown, to take down when stale
 
   /**
-   * Say so when the switch just hid titles, had to keep the other format's
-   * cover (coverNotice, '' when it did not) or left added covers without a
-   * place because of stars given on the tri-fold, and take that notice
+   * Say so when the switch just hid titles, starred some (how many), had
+   * to keep the other format's cover (coverNotice, '' when it did not) or
+   * left added covers without a place because of stars given on the
+   * tri-fold, and take that notice
    * down when the next switch has nothing to say. From the switch only:
    * undo, Load and the draft restore go through applyState.
    */
-  function noticeAfterSwitch(before, shownBefore, coverNotice) {
+  function noticeAfterSwitch(before, shownBefore, starred, coverNotice) {
     const hidden = BookUtils.countHiddenTitles(myBooklist, MAX_BOOKS);
     const seen = hidden - BookUtils.countHiddenTitles(myBooklist, shownBefore);
     const titlesNotice = seen > 0 ? BookUtils.formatHiddenTitlesNotice({
@@ -9277,13 +9278,28 @@ const BooklistApp = (function() {
       ...placeExtraCovers(),
       starred: BookUtils.getStarredBooksWithCovers(getFormatBooks()).length,
     });
-    const notice = [titlesNotice, coverNotice, extrasNotice].filter(Boolean).join(' ');
+    const starsNotice = BookUtils.formatSwitchStarsNotice(getFormat(), starred);
+    const notice = [titlesNotice, starsNotice, coverNotice, extrasNotice].filter(Boolean).join(' ');
     if (notice) {
       _switchNotice = notice;
       showNotification(notice, 'info', true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
     } else if (_switchNotice && elements.notificationArea?.textContent === _switchNotice) {
       hideNotification();
     }
+  }
+
+  /**
+   * Star what the new format's cover still needs (starsOnSwitch,
+   * BookUtils.pickSwitchStars). Not where the list has added covers: the
+   * bifold's cover would lose them to the new stars. Nor under an uploaded
+   * cover, which uses no stars.
+   * @returns {number} how many were starred
+   */
+  function starForSwitch(before) {
+    if (!CONFIG.FORMATS[getFormat()].starsOnSwitch || extraCollageCovers.length || hasUploadedCover()) return 0;
+    const picks = BookUtils.pickSwitchStars(getFormatBooks(), getCollageCoverCount(), CONFIG.FORMATS[before].defaultCoverCount);
+    picks.forEach(book => { book.includeInCollage = true; });
+    return picks.length;
   }
 
   /** The switch: change format and re-render. */
@@ -9293,6 +9309,7 @@ const BooklistApp = (function() {
     const shownBefore = MAX_BOOKS;
     setFormatState(value);
     if (getFormat() === before) return;
+    const starred = starForSwitch(before);
     renderBooklist();
     // The format decides which slots count, so the extras grid's
     // "from list" covers and its count, and the search results'
@@ -9303,7 +9320,7 @@ const BooklistApp = (function() {
     syncResultButtonsToFormat();
     const coverNotice = switchCoverFormat();
     debouncedSave();
-    noticeAfterSwitch(before, shownBefore, coverNotice);
+    noticeAfterSwitch(before, shownBefore, starred, coverNotice);
   }
 
   /**

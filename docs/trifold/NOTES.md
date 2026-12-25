@@ -504,9 +504,10 @@ for the owner".
   leave more covers than the count draws. Anything new that takes a cover
   off the list or the grid, or changes one, must redraw the cover then, as
   `blankOutTitle` (which empties a title's slot) and `removeExtraCoverById` do.
-- An app-made cover on a plain 12-star bifold list is not redrawn on a switch
-  to the tri-fold: it is 3 short, and the switch's notice says so. Fixtures
-  that need a redraw both ways star 15 (6.1.mjs `FIRST15`).
+- An app-made cover on a bifold list is not redrawn on a switch to the
+  tri-fold when the list is short of 15 even after the switch stars the next
+  titles (A40), and the notice says so. Fixtures that must stay short need
+  fewer than 15 covers in all, or added covers.
 - Classic's grids are `CONFIG.FORMATS[f].classicGrids`: 3 x 5 and 3 x 6 are in,
   because the old code left holes at 15 and 18. (Gutters and shelves: 7.1.)
 - For 7.3: Staggered at 18 covers, title bar at Classic, shows only 16 of
@@ -654,16 +655,6 @@ for the owner".
 The one list of ideas and leftovers waiting for the owner; nothing here is
 done, and nobody should do one unasked. What launching needs is not here: it
 is in PLAN.md, "Checkpoint E: launch".
-
-### Choices open since Checkpoint D
-Shown side by side on its page:
-https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT
-- **Starting header size**: 22 / 17 / 14 pt today; 24 / 18 / 14 is bolder
-  (A29).
-- **Classic at 18 covers**: an even 3 x 6 grid today; rows of 3-4-4-4-3 fill
-  the page more (A31).
-- **Stars on a switch**: switching to the tri-fold changes no star today, so a
-  bifold list with 12 is 3 short; the switch could star titles up to 15 (A27).
 
 ### Bifold behavior the chunks found and left alone
 

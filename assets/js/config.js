@@ -94,6 +94,9 @@
     //   default count can come from the extra covers grid (without it,
     //   every cover comes from the list). No count belongs to two formats
     //   (BookUtils.countUsesExtraCovers).
+    // - starsOnSwitch: whether switching to this format stars the next
+    //   titles its cover needs (BookUtils.pickSwitchStars, DECISIONS.md
+    //   A40).
     // - keepsUploadOnCountChange: whether picking another count leaves an
     //   uploaded front cover in its box (DECISIONS.md A28). The bifold
     //   empties or replaces it, as it always has.
@@ -171,6 +174,7 @@
         coverCounts: [12, 16, 20],
         defaultCoverCount: 12,
         extraCoversGrid: true,
+        starsOnSwitch: false,
         keepsUploadOnCountChange: false,
         classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
         classicSideShare: {},
@@ -222,6 +226,7 @@
         coverCounts: [15, 18],
         defaultCoverCount: 15,
         extraCoversGrid: false,
+        starsOnSwitch: true,
         keepsUploadOnCountChange: true,
         classicGrids: { 15: [3, 5], 18: [3, 6] },
         classicSideShare: { 18: 0.6 },

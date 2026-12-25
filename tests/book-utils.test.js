@@ -587,6 +587,29 @@ describe('Cover counts per format', () => {
     expect(BookUtils.pickAutoStars([{ ...book(false), isBlank: true }, book(false, false)], 15)).toEqual([]);
   });
 
+  it('pickSwitchStars stars the next covers after the last star, and never touches the first ones', () => {
+    const list = (stars, n = 20, noCover = []) => Array.from({ length: n }, (_, i) => book(stars.includes(i + 1), !noCover.includes(i + 1)));
+    const upTo = n => Array.from({ length: n }, (_, i) => i + 1);
+    const picked = (books, needed = 15) => BookUtils.pickSwitchStars(books, needed, 12).map(b => books.indexOf(b) + 1);
+    expect(picked(list(upTo(12)))).toEqual([13, 14, 15]);
+    expect(picked(list(upTo(12)), 18)).toEqual([13, 14, 15, 16, 17, 18]);
+    expect(picked(list(upTo(12), 20, [13, 15]))).toEqual([14, 16, 17]);
+    expect(picked(list(upTo(12), 13))).toEqual([13]); // as many as there are
+    expect(picked(list([1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13], 15))).toEqual([14, 15]); // 5 was unstarred on purpose
+    expect(picked(list(upTo(11)))).toEqual([]);
+    expect(picked(list(upTo(12), 20, [12]))).toEqual([]); // 11 covers: no full cover yet
+    expect(picked(list(upTo(15)))).toEqual([]);
+    expect(picked(list(upTo(16)))).toEqual([]);
+    const blanks = list(upTo(12)); blanks[12].isBlank = true;
+    expect(picked(blanks)).toEqual([14, 15, 16]);
+  });
+
+  it('formatSwitchStarsNotice says how many, or nothing', () => {
+    expect(BookUtils.formatSwitchStarsNotice('trifold', 3)).toBe('Starred the next 3 titles for the tri-fold\'s front cover.');
+    expect(BookUtils.formatSwitchStarsNotice('trifold', 1)).toBe('Starred the next title for the tri-fold\'s front cover.');
+    expect(BookUtils.formatSwitchStarsNotice('trifold', 0)).toBe('');
+  });
+
   it('getClassicGrid holds each count exactly (SPEC.md 7: 3 x 5 and 3 x 6); only 18 narrows its sides (A31)', () => {
     expect(BookUtils.getClassicGrid(15)).toEqual({ cols: 3, rows: 5, sideShare: 1 });
     expect(BookUtils.getClassicGrid(18)).toEqual({ cols: 3, rows: 6, sideShare: 0.6 });

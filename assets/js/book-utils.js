@@ -264,6 +264,27 @@
     },
 
     /**
+     * The titles to star when a list is switched to a format whose cover
+     * needs more: the ones with a cover after the last starred title, until
+     * `needed` starred titles have one. Never an earlier title, so the
+     * first stars, which are the ones the other format's cover draws, stay
+     * the same. None for a list with fewer than `enough` to begin with: it
+     * had no full cover, so its stars are still being chosen.
+     * @param {Array} books - the new format's slots
+     * @param {number} needed - its cover count
+     * @param {number} enough - the cover count of the format just left
+     * @returns {Array} the books to star, the same objects
+     */
+    pickSwitchStars: function(books, needed, enough) {
+      const have = BookUtils.getStarredBooksWithCovers(books).length;
+      if (have < enough) return [];
+      const last = books.reduce(function(at, b, i) { return !b.isBlank && b.includeInCollage ? i : at; }, -1);
+      return books.slice(last + 1).filter(function(b) {
+        return !b.isBlank && BookUtils.hasValidCover(b);
+      }).slice(0, Math.max(0, needed - have));
+    },
+
+    /**
      * Classic's grid for a number of covers (CONFIG.FORMATS[f].classicGrids
      * and classicSideShare); a number no format offers gets the 12-cover
      * grid. sideShare is the space at each side of a row as a share of the
@@ -1566,6 +1587,19 @@
         + (opts.hidden === 1 ? 'The other one is' : 'The other ' + opts.hidden + ' are')
         + ' hidden, not deleted. Switch back to ' + CONFIG.FORMATS[opts.from].label + ' to see '
         + (opts.hidden === 1 ? 'it' : opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + '.';
+    },
+
+    /**
+     * What a switch that starred titles says: "Starred the next 3 titles
+     * for the tri-fold's front cover." '' when it starred none.
+     * @param {string} format - the format now shown (CONFIG.FORMATS key)
+     * @param {number} count - titles it starred
+     * @returns {string}
+     */
+    formatSwitchStarsNotice: function(format, count) {
+      if (!count) return '';
+      return 'Starred the next ' + (count === 1 ? 'title' : count + ' titles') + ' for the '
+        + CONFIG.FORMATS[format].label.toLowerCase() + '\'s front cover.';
     },
 
     /**

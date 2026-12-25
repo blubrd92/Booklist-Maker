@@ -101,7 +101,9 @@ branch's own alias starts on when nothing is remembered.
   (`#flap-panel`, `#inside-middle-panel`). Sortable must refuse them
   (`onMove`), and nothing may give them an id rule with `display`.
 - **The front cover follows the switch.** One the app made is redrawn in the
-  new shape (`switchCoverFormat`), an uploaded one never is. Anything new that
+  new shape (`switchCoverFormat`), an uploaded one never is. Switching to the
+  tri-fold first stars the next titles its cover needs (`starForSwitch`), only
+  ones after the last star, so the bifold's cover comes back as it was. Anything new that
   puts something in the front cover box calls `dropFormatCoverRebuild()`
   first; to cancel a cover being drawn call `discardCollageInFlight()`.
 - **Collage layouts on the narrow page have their own planners**

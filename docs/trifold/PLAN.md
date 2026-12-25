@@ -50,7 +50,8 @@ One short note per row, for the next session. A chunk's commit is found with
 | 7.2 | Masonry | done | Fewest columns that show every title whole: four for books, sometimes three. A32. |
 | 7.3 | Staggered | done | Fewest rows that show every title whole; all 18 appear at every bar position. A33. |
 | 7.4 | Tilted | done | One dealing rule for any count; no title missing in 462 settings per count, covers 0.70 / 0.63 in wide. A34. |
-| CP-D | **Checkpoint D**: covers | waiting | Page: https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT. Three owner choices: starting header size, Classic rows at 18, starring titles on a switch. The build carries on (O17). |
+| CP-D | **Checkpoint D**: covers | approved 2026-12-25 | Page: https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT. Owner: keep the 22 pt header and the even 3 x 6 grid; star the next titles on a switch (CP-D.1). |
+| CP-D.1 | Star the next titles on a switch | done | The switch to the tri-fold stars titles after the last starred one until its cover has 15 (or 18); not with added covers or an uploaded front cover. A40. |
 | 8.1 | Tour, phone, help text, CLAUDE.md | done | Four tour sentences where the switch shows; a Classic cover with no header closes up; CLAUDE.md section "Formats: bifold and tri-fold". Launch rehearsal passed, one fix round. A35 to A37. |
 | CP-E | **Checkpoint E**: launch (owner turns the flag on) | waiting | Page: https://claude.ai/artifact/HtQXUPHES8c3tuhhpn1ppz. Nothing merges into `main` until the owner says launch. |
 | CP-E.1 | Two messages the owner asked for | done | A too-long paste says a tri-fold holds up to 20; a tri-fold's PDF message says how to fold it. A38. |

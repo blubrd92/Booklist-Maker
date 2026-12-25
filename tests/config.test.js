@@ -732,6 +732,7 @@ describe('CONFIG.FORMATS', () => {
       expect(B().defaultCoverCount).toBe(C().MIN_COVERS_FOR_COLLAGE);
       expect(B().extraCoversGrid).toBe(true);
       expect(B().keepsUploadOnCountChange).toBe(false);
+      expect(B().starsOnSwitch).toBe(false);
       // The bifold keeps its fixed Masonry columns and Staggered rows.
       expect(B().masonry).toBe(null);
       expect(B().staggered).toBe(null);
@@ -859,6 +860,7 @@ describe('CONFIG.FORMATS', () => {
       expect(T().defaultCoverCount).toBe(15);
       expect(T().extraCoversGrid).toBe(false);
       expect(T().keepsUploadOnCountChange).toBe(true);
+      expect(T().starsOnSwitch).toBe(true);
       expect(T().masonry).toEqual({ minColumns: 3, maxCost: 0.6, maxBarMove: 0.04 });
       expect(T().staggered).toEqual({ minRows: 4, maxCost: 0.6 });
       expect(T().wrapDescriptionDefault).toBe(true);

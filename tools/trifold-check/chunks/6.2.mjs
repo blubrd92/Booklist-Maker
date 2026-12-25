@@ -509,15 +509,14 @@ section('late extra cover', async (page, base, check, covers) => {
 
 section('stars past 12 on the bifold', async (page, base, check, covers) => {
   await loadBooklist(page, listOf(base, covers, { format: 'bifold', starred: upTo(12) }));
-  await pick(page, 'trifold');
-  for (const n of [13, 14, 15]) await star(page, n);
+  await pick(page, 'trifold'); // the switch stars 13 to 15 (A40)
   await pick(page, 'bifold');
   await createCover(page, CLASSIC);
   await reloadDraft(page);
   await click(page, 'btn-undo'); // nothing to undo after a reload
   const s = await saveBooklist(page);
   const on = await readTitlesOnCover(page, HUES);
-  check(J(starsOf(s)) === J(upTo(15)) && J(on) === J(upTo(12)), 'three stars added on the tri-fold survive a reload on the bifold, whose cover shows the first 12', J([starsOf(s), on]));
+  check(J(starsOf(s)) === J(upTo(15)) && J(on) === J(upTo(12)), 'the three stars the tri-fold added survive a reload on the bifold, whose cover shows the first 12', J([starsOf(s), on]));
   const src = (await readFrontCover(page)).src;
   const [white] = await makeSolidCovers(page, ['#ffffff']);
   await uploadDataUrl(page, '#inside-left-panel .list-item .cover-uploader input[type="file"]', white);
