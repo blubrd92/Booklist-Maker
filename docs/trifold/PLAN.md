@@ -67,7 +67,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 9.4 | Drafts in two lengths | todo | needs: CP-F, and the owner's current Apps Script source |
 | 10.1 | Quick Add can draft every title it adds | todo | |
 | 10.2 | The tour in either format | todo | |
-| 11.1 | Extension: lists longer than 20 titles | todo | needs: a long list's address, or saved pages |
+| 11.1 | Extension: lists longer than 20 titles | todo | needs: pages 1 and 2 of a long list, saved by the owner (the site refuses list pages from here) |
 | 11.2 | Extension: buttons for the tri-fold's counts | todo | Released with or after the launch. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | todo | |
 
@@ -586,8 +586,8 @@ tests, so they can run in a worktree beside any other row. Everything else
 edits `app.js`; run those one after another.
 
 **Ask the owner once, at the start of the session**, for the two things only
-they have: the current Apps Script source (9.4) and a BiblioCommons list with
-more than 20 titles (11.1). Carry on with the other rows meanwhile.
+they have: the current Apps Script source (9.4) and two saved pages of a
+BiblioCommons list with more than 20 titles (11.1). Carry on with the other rows meanwhile.
 
 **Left out on purpose**: the call number on its own line (O20); a character
 counter for people who write their own descriptions (offered, not wanted
@@ -720,17 +720,26 @@ do not need it.
 ## Stage 11: Booklister Helper (the browser extension)
 
 Released by the owner to three stores, so each version needs
-`STORE_LISTING.md` notes and `npm run package:extension`. BiblioCommons is
-not reachable from the cloud environment.
+`STORE_LISTING.md` notes and `npm run package:extension`. Since
+December 25, 2026 the environment allows marinet.bibliocommons.com and
+gateway.bibliocommons.com, but **BiblioCommons answers list pages
+(`/v2/list/display/...`) with its own 403**, while `/v2/lists` and
+`/explore/featured_lists/staff_picks` load. That is the site refusing an
+automated visitor: do not work around it. robots.txt also asks for 120
+seconds between requests and disallows `/v2/availability/`.
 
 ### 11.1 Lists longer than 20 titles
 - Asked for by a librarian who could not select past the first 20. The popup
   shows only what the page's own data holds (`extractListBibs` reads
   `state.list.items`), so later titles are never offered.
 - First find out how a long list loads the rest, from a real one: page
-  numbers in the address, or a "load more" request. Needs its address and
-  either that host allowed in the environment or the pages saved by the owner
-  (page 1 and page 2, "Web page, HTML only"). **Do not guess the format.**
+  numbers in the address, or a "load more" request. The page state has
+  `list.pagination` and `list.isFetchingItems` beside `list.items` (empty on
+  `/v2/lists`, so their shape is unknown). Needs page 1 and page 2 saved by
+  the owner ("Webpage, HTML Only", from a private window so no account data
+  is in them), and page 2's address. A public example with 100 titles:
+  https://marinet.bibliocommons.com/v2/list/display/634175747/2575243609
+  **Do not guess the format.**
 - Then the popup offers every title, in list order, loading the rest itself,
   with progress and what to do if a page fails. Sort, All, None and the First
   N buttons work on the whole list. Keep the gateway calls gentle
