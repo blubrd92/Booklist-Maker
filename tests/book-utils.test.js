@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import vm from 'node:vm';
 
 // Load config and book-utils into globalThis
 beforeAll(() => {
@@ -586,13 +587,13 @@ describe('Cover counts per format', () => {
     expect(BookUtils.pickAutoStars([{ ...book(false), isBlank: true }, book(false, false)], 15)).toEqual([]);
   });
 
-  it('getClassicGrid holds each count exactly (SPEC.md 7: 3 x 5 and 3 x 6)', () => {
-    expect(BookUtils.getClassicGrid(15)).toEqual({ cols: 3, rows: 5 });
-    expect(BookUtils.getClassicGrid(18)).toEqual({ cols: 3, rows: 6 });
-    expect(BookUtils.getClassicGrid(12)).toEqual({ cols: 3, rows: 4 });
-    expect(BookUtils.getClassicGrid(16)).toEqual({ cols: 4, rows: 4 });
-    expect(BookUtils.getClassicGrid(20)).toEqual({ cols: 4, rows: 5 });
-    expect(BookUtils.getClassicGrid(7)).toEqual({ cols: 3, rows: 4 });
+  it('getClassicGrid holds each count exactly (SPEC.md 7: 3 x 5 and 3 x 6); only 18 narrows its sides (A31)', () => {
+    expect(BookUtils.getClassicGrid(15)).toEqual({ cols: 3, rows: 5, sideShare: 1 });
+    expect(BookUtils.getClassicGrid(18)).toEqual({ cols: 3, rows: 6, sideShare: 0.6 });
+    expect(BookUtils.getClassicGrid(12)).toEqual({ cols: 3, rows: 4, sideShare: 1 });
+    expect(BookUtils.getClassicGrid(16)).toEqual({ cols: 4, rows: 4, sideShare: 1 });
+    expect(BookUtils.getClassicGrid(20)).toEqual({ cols: 4, rows: 5, sideShare: 1 });
+    expect(BookUtils.getClassicGrid(7)).toEqual({ cols: 3, rows: 4, sideShare: 1 });
   });
 });
 
@@ -3070,5 +3071,123 @@ describe('BookUtils.reorderDrawnCovers', () => {
   it('ignores unknown ids and never drops or repeats a cover', () => {
     expect(ids(['x', 'c'])).toBe('cabde');
     expect(ids([])).toBe('abcde');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The same two layouts on the tri-fold's 1913 x 4800 (DECISIONS.md A30)
+// ---------------------------------------------------------------------------
+
+describe('Honeycomb and Jigsaw on the tri-fold canvas', () => {
+  const spec = () => globalThis.CONFIG.FORMATS.trifold;
+  const W = 1913, H = 4800, COUNTS = [15, 18];
+  it('covers the format\'s own canvas and counts', () => {
+    expect(spec().collageCanvas).toEqual({ widthPx: W, heightPx: H });
+    expect(spec().coverCounts).toEqual(COUNTS);
+  });
+  const BARS = ['top', 'classic', 'center', 'lower', 'bottom', 'none'];
+  // Title bars measured in 6.3: one to four lines take 7 to 17 % of the
+  // page, a wide font in one shared style up to 25 %.
+  const SHARES = [0.07, 0.11, 0.13, 0.145, 0.17, 0.2, 0.25];
+  const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+  const sharesFor = (pos) => (pos === 'none' ? [0] : SHARES);
+  const zoneOf = (pos, share) => {
+    if (pos === 'none') return { zoneTop: -1, zoneBottom: -1 };
+    const bh = H * share, m = 83;
+    const y = { top: 0, classic: (H - bh) * 0.25, center: (H - bh) / 2, lower: (H - bh) * 0.75, bottom: H - bh }[pos];
+    return { zoneTop: y - m, zoneBottom: y + bh + m };
+  };
+
+  const combs = COUNTS.flatMap((n) => BARS.map((pos) => [n, pos]));
+  it.each(combs)('Honeycomb, %i covers, bar %s: both rules at every Cover Size and header height', (n, pos) => {
+    sharesFor(pos).forEach((share) => {
+      for (let pct = 50; pct <= 110; pct += 5) {
+        const at = `${share} ${pct}%`;
+        const plan = globalThis.BookUtils.planHoneycomb({ width: W, height: H, count: n, gutter: GUTTER, ...zoneOf(pos, share), scale: pct / 100, phases: spec().honeycomb.phases });
+        const { titles, whole, lead } = globalThis.BookUtils.assignHoneycombTitles(plan.cells, n, plan.dx);
+        const first = titles.filter((_, i) => (pct <= 100 ? whole : lead)[i]).sort((a, b) => a - b);
+        expect(first, at).toEqual(upTo(n));
+        if (pct > 100) expect(Math.min(...plan.cells.filter((_, i) => lead[i]).map((c) => c.vis)), at).toBeGreaterThanOrEqual(0.8);
+        let touching = 0;
+        plan.cells.forEach((a, i) => plan.cells.forEach((b, j) => {
+          if (j > i && titles[i] === titles[j] && Math.hypot(a.cx - b.cx, a.cy - b.cy) < plan.dx * 1.1) touching++;
+        }));
+        expect(touching, at).toBe(0);
+      }
+    });
+  });
+
+  // Row tops as drawLayoutJigsaw sets them: the bar pushes the rows below it down.
+  const rowTopsOf = (plan, pos, barH) => {
+    const R = plan.rows;
+    const after = { top: 0, classic: 1, center: Math.floor(R / 2), lower: R - 1, bottom: R, none: R }[pos];
+    return upTo(R).map((r) => r * plan.pieceHeight + (r >= after ? barH : 0));
+  };
+
+  // What libraries put on one list: books, some other shapes among them,
+  // all square (audiobooks, music), all wide (picture books).
+  const SHAPES = {
+    book: (i) => STANDARD_ASPECTS[i], mixed: (i) => MIXED_ASPECTS[i], square: () => 1, wide: () => 4 / 3,
+    'mostly square': (i) => (i % 5 ? 1 : 0.67), 'half wide': (i) => (i % 2 ? 4 / 3 : 0.67), tall: () => 0.55,
+  };
+  const lists = COUNTS.flatMap((n) => Object.keys(SHAPES).flatMap((shape) => BARS.map((pos) => [n, shape, pos])));
+  it.each(lists)('Jigsaw, %i %s covers, bar %s: each title whole once in list order, no copies touching, both edges run off', (n, shape, pos) => {
+    sharesFor(pos).forEach((share) => {
+      const aspects = upTo(n).map(SHAPES[shape]);
+      const plan = globalThis.BookUtils.planJigsaw(aspects, W, H * (1 - share), spec().jigsaw);
+      const rows = globalThis.BookUtils.layoutJigsaw(plan, aspects, W, rowTopsOf(plan, pos, H * share));
+      const whole = rows.flat().filter((p) => p.whole);
+      expect(whole.map((p) => p.t), `${share}`).toEqual(upTo(n));
+      whole.forEach((p) => { expect(p.x, `${share}`).toBeGreaterThanOrEqual(0); expect(p.x + p.w, `${share}`).toBeLessThanOrEqual(W); });
+      rows.forEach((row, r) => {
+        expect(row[0].x).toBeLessThanOrEqual(0);
+        expect(row[row.length - 1].x + row[row.length - 1].w).toBeGreaterThanOrEqual(W);
+        row.forEach((p, i) => [row[i + 1], ...(rows[r + 1] || [])].forEach((q) => {
+          if (q && q.t === p.t) expect(q.x > p.x + p.w + 0.5 || q.x + q.w < p.x - 0.5, `${share}: title ${p.t}, row ${r}`).toBe(true);
+        }));
+      });
+    });
+  });
+
+  it('Jigsaw takes more than the bifold\'s seven rows only when the covers need them', () => {
+    const rowsFor = (shape) => globalThis.BookUtils.planJigsaw(upTo(18).map(SHAPES[shape]), W, H * 0.89, spec().jigsaw).rows;
+    expect(rowsFor('book')).toBeLessThanOrEqual(7);
+    expect(rowsFor('square')).toBe(9);
+  });
+});
+
+// A header can be typed as tall as the page or taller (200 pt for 20). Rows
+// with no height left used to grow forever. The layout runs in its own
+// context, whose timeout stops a loop that never ends; vitest's cannot.
+describe('Jigsaw under a header as tall as the page', () => {
+  const LIMIT_MS = 3000;
+  let context;
+  beforeAll(() => {
+    context = vm.createContext({});
+    ['config', 'book-utils'].forEach((f) => vm.runInContext(readFileSync(resolve(`assets/js/${f}.js`), 'utf-8'), context));
+  });
+  const layOut = (format, aspects, share) => JSON.parse(vm.runInContext(`(function() {
+    const { collageCanvas, jigsaw } = CONFIG.FORMATS.${format};
+    const aspects = ${JSON.stringify(aspects)};
+    const plan = BookUtils.planJigsaw(aspects, collageCanvas.widthPx, 4800 * (1 - ${share}), jigsaw);
+    const tops = Array.from({ length: plan.rows }, function(_, r) { return r * plan.pieceHeight; });
+    const rows = BookUtils.layoutJigsaw(plan, aspects, collageCanvas.widthPx, tops);
+    return JSON.stringify({ width: collageCanvas.widthPx, plan: plan.rows, rows: rows });
+  })()`, context, { timeout: LIMIT_MS }));
+
+  const cases = [['bifold', 12], ['bifold', 20], ['trifold', 15], ['trifold', 18]]
+    .flatMap(([format, n]) => ['even', 'mixed'].flatMap((shape) => [0.9, 0.9995, 1, 1.5].map((share) => [format, n, shape, share])));
+  it.each(cases)('%s, %i %s covers, bar %s of the page: ends in time', (format, n, shape, share) => {
+    const aspects = (shape === 'even' ? STANDARD_ASPECTS : MIXED_ASPECTS).slice(0, n);
+    const { width, plan, rows } = layOut(format, aspects, share);
+    expect(rows.length).toBe(plan);
+    if (share === 0.9) {
+      rows.forEach((row) => {
+        expect(row[0].x).toBeLessThanOrEqual(0);
+        expect(row[row.length - 1].x + row[row.length - 1].w).toBeGreaterThanOrEqual(width);
+      });
+    } else if (shape === 'mixed' || share === 1) {
+      expect(rows.flat()).toEqual([]);
+    }
   });
 });

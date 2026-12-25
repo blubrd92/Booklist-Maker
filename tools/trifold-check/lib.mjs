@@ -20,7 +20,7 @@
 
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -778,6 +778,145 @@ export const readHeaderBar = page => page.evaluate(() => {
     canvasW: bar.canvasW,
   };
 });
+
+/**
+ * Invented book jackets in these shapes (width / height), as JPEG data
+ * URLs: a colored ground, a simple picture and the title in large type, so
+ * a contact sheet reads like a real cover. Four designs, cycling.
+ */
+export async function jacketCovers(page, aspects) {
+  return page.evaluate(({ aspects, titles }) => aspects.map((a, i) => {
+    const W = a >= 1 ? 900 : Math.round(900 * a), H = Math.round(W / a);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const hue = (i * 47 + 8) % 360, light = i % 3 === 1;
+    const u = Math.min(W, H * 0.67);
+    const ink = light ? `hsl(${hue} 55% 22%)` : '#fff';
+    x.fillStyle = light ? `hsl(${hue} 42% 84%)` : `hsl(${hue} 48% 30%)`; x.fillRect(0, 0, W, H);
+    x.fillStyle = `hsl(${(hue + 150) % 360} 62% ${light ? 45 : 62}%)`;
+    if (i % 4 === 0) { x.beginPath(); x.arc(W / 2, H * 0.62, u * 0.27, 0, 7); x.fill(); }
+    else if (i % 4 === 1) { x.beginPath(); x.moveTo(0, H); x.lineTo(W * 0.35, H * 0.5); x.lineTo(W * 0.6, H * 0.74); x.lineTo(W * 0.8, H * 0.58); x.lineTo(W, H * 0.8); x.lineTo(W, H); x.fill(); }
+    else if (i % 4 === 2) { for (let k = 0; k < 5; k++) x.fillRect(W * (0.14 + k * 0.155), H * (0.52 + (k % 2) * 0.06), W * 0.09, H * 0.3); }
+    else { x.fillRect(W * 0.1, H * 0.5, W * 0.8, H * 0.34); }
+    x.fillStyle = ink; x.textAlign = 'center';
+    const words = titles[i % titles.length][0].split(':')[0].split(' ');
+    const lines = words.reduce((out, w) => {
+      const last = out[out.length - 1];
+      if (last && (last + ' ' + w).length <= 11) out[out.length - 1] = last + ' ' + w; else out.push(w);
+      return out;
+    }, []);
+    x.font = `bold ${Math.round(u * 0.135)}px Georgia, serif`;
+    lines.slice(0, 3).forEach((line, k) => x.fillText(line, W / 2, H * 0.05 + u * 0.15 * (k + 1), W * 0.92));
+    x.font = `${Math.round(u * 0.07)}px Arial, sans-serif`;
+    x.fillText(titles[i % titles.length][1].split(',')[0].toUpperCase(), W / 2, H * 0.95);
+    return c.toDataURL('image/jpeg', 0.9);
+  }), { aspects, titles: SAMPLE_TITLES });
+}
+
+/** A list whose first `covers.length` titles are starred with those covers, for drawing collages. */
+export function collageState(base, covers, { format = 'trifold' } = {}) {
+  const s = JSON.parse(JSON.stringify(base));
+  const n = covers.length;
+  Object.assign(s.ui, { format, showQr: false, showBranding: false, coverAdvancedMode: true });
+  s.ui[format === 'trifold' ? 'collageCoverCountTrifold' : 'collageCoverCount'] = n;
+  s.books = s.books.map((b, i) => (i < n ? bookEntry(i, { title: `T${i + 1}`, cover: covers[i], starred: true }) : b));
+  return s;
+}
+
+/**
+ * An `initScript` for openApp that notes where every picture lands on a
+ * cover-sized canvas (`from`: the cover it shows, 0-based in list order),
+ * and every filled box, so a script can check a layout's geometry without
+ * reading pixels. Honeycomb's cells are stamped from small canvases; each
+ * keeps the cover it was drawn from. Changes nothing that is drawn.
+ */
+export function COVER_DRAW_PROBE() {
+  const P = window.CanvasRenderingContext2D.prototype;
+  const { drawImage, fillRect } = P;
+  const log = window.__coverDraws = { pics: [], rects: [] };
+  const coverOf = src => {
+    if (src instanceof window.HTMLCanvasElement) return src.__cover;
+    const book = src.closest && src.closest('.list-item');
+    if (!book) return undefined;
+    const starred = Array.from(document.querySelectorAll('#preview-area .list-item'))
+      .filter(b => b.querySelector('.star-button.active'));
+    return starred.map(b => Number(b.querySelector('.title-field').innerText.trim().slice(1)) - 1).sort((p, q) => p - q)
+      .indexOf(Number(book.querySelector('.title-field').innerText.trim().slice(1)) - 1);
+  };
+  P.drawImage = function(src, x, y, w, h) {
+    const from = coverOf(src);
+    if (this.canvas.height === 4800) log.pics.push({ from, x, y, w: w ?? src.width, h: h ?? src.height });
+    else if (from !== undefined && !(src instanceof window.HTMLCanvasElement)) this.canvas.__cover = from;
+    return drawImage.apply(this, arguments);
+  };
+  P.fillRect = function(x, y, w, h) {
+    if (this.canvas.height === 4800) log.rects.push({ x, y, w, h, fill: this.fillStyle });
+    return fillRect.apply(this, arguments);
+  };
+}
+
+/**
+ * Set the cover's controls and draw it, straight through the app's own
+ * generateCoverCollage, without waiting out the edit debounce: fast enough
+ * to draw dozens in one script. Settings left out go back to their
+ * defaults. Resolves to the cover's size, what COVER_DRAW_PROBE noted, and
+ * with `thumb` (a width) a small picture for coverSheet.
+ */
+export async function drawCover(page, { layout, header, bar = 'classic', coverSize = 100, backdrop = 'soft', shelves = false, stretch = true, thumb = 0, controls = {} }) {
+  return page.evaluate(async o => {
+    const set = (id, v) => { const el = document.getElementById(id); if (typeof v === 'boolean') el.checked = v; else el.value = v; };
+    document.querySelectorAll('.layout-option').forEach(el => el.classList.toggle('selected', el.dataset.layout === o.layout));
+    if (o.header !== undefined) set('cover-title-input', o.header);
+    set('title-bar-position', o.bar);
+    set('honeycomb-cover-size', o.coverSize);
+    set('honeycomb-backdrop', o.backdrop);
+    set('show-shelves-toggle', o.shelves);
+    set('stretch-covers-toggle', o.stretch);
+    Object.entries(o.controls).forEach(([id, v]) => set(id, v));
+    const log = window.__coverDraws;
+    if (log) { log.pics = []; log.rects = []; }
+    const img = document.querySelector('#front-cover-uploader img');
+    const before = img.src;
+    await BooklistApp.generateCoverCollage();
+    await img.decode();
+    const out = { w: img.naturalWidth, h: img.naturalHeight, drawn: img.src.startsWith('data:'), changed: img.src !== before };
+    if (log) Object.assign(out, { pics: log.pics, rects: log.rects });
+    if (o.thumb) {
+      const c = document.createElement('canvas');
+      c.width = o.thumb; c.height = Math.round(o.thumb * img.naturalHeight / img.naturalWidth);
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+      x.drawImage(img, 0, 0, c.width, c.height);
+      out.thumb = c.toDataURL('image/jpeg', 0.92);
+    }
+    return out;
+  }, { layout, header, bar, coverSize, backdrop, shelves, stretch, thumb, controls });
+}
+
+/** Lay pictures (`{ label, thumb }`, a new row at each `row: true`) out on one labeled sheet, written as a PNG. */
+export async function coverSheet(page, tiles, file) {
+  const b64 = await page.evaluate(async tiles => {
+    const imgs = await Promise.all(tiles.map(async t => { const i = new window.Image(); i.src = t.thumb; await i.decode(); return i; }));
+    const rows = [];
+    tiles.forEach((t, i) => { if (t.row || !rows.length) rows.push([]); rows[rows.length - 1].push(i); });
+    const GAP = 14, LABEL = 20;
+    const heights = rows.map(r => Math.max(...r.map(i => imgs[i].height)) + LABEL + GAP);
+    const c = document.createElement('canvas');
+    c.width = Math.max(...rows.map(r => r.reduce((s, i) => s + imgs[i].width + GAP, GAP)));
+    c.height = heights.reduce((s, h) => s + h, GAP);
+    const x = c.getContext('2d');
+    x.fillStyle = '#8a8a8a'; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#000'; x.font = 'bold 13px Arial, sans-serif';
+    let y = GAP;
+    rows.forEach((r, k) => {
+      let left = GAP;
+      r.forEach(i => { x.fillText(tiles[i].label, left, y + 13, imgs[i].width + GAP - 4); x.drawImage(imgs[i], left, y + LABEL); left += imgs[i].width + GAP; });
+      y += heights[k];
+    });
+    return c.toDataURL('image/png').split(',')[1];
+  }, tiles);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Buffer.from(b64, 'base64'));
+}
 
 /** Wait for a front cover of this size to be in place and nothing being drawn (a format switch redraws it by itself). */
 export async function waitForCoverSize(page, width, height) {

@@ -505,8 +505,7 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   to the tri-fold: it is 3 short, and the switch's notice says so. Fixtures
   that need a redraw both ways star 15 (6.1.mjs `FIRST15`).
 - Classic's grids are `CONFIG.FORMATS[f].classicGrids`: 3 x 5 and 3 x 6 are in,
-  because the old code left holes at 15 and 18. The rest of 7.1 (its gutters,
-  bar positions, shelves on the narrow page) is untouched.
+  because the old code left holes at 15 and 18. (Gutters and shelves: 7.1.)
 - For 7.3: Staggered at 18 covers, title bar at Classic, shows only 16 of
   the 18 titles. Every other layout shows all 15 and all 18 there.
 - lib.mjs: `coverHues(n)` and `readTitlesOnCover(page, hues)` (which titles
@@ -532,6 +531,36 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   starts at 0, so a line wraps only when it is wider than the page.
 - lib.mjs: `HEADER_BAR_PROBE` (openApp initScript) + `readHeaderBar(page)`:
   the drawn bar's lines, sizes, share of the page and side margin.
+
+## 6.4
+
+- The tri-fold's own Honeycomb and Jigsaw numbers are `honeycomb` and
+  `jigsaw` in `CONFIG.FORMATS` (A30); the bifold's entries are the original
+  values and must stay (its covers are byte-identical). Honeycomb's
+  `linePt` is only the white line drawn; how close whole cells come to the
+  page's sides is still 6 pt in `drawLayoutHoneycomb`, because loosening it
+  moves the comb and brings back titles under 80 % visible at 110 %.
+- lib.mjs, for the other layouts too: `jacketCovers(page, aspects)`
+  (readable invented jackets), `collageState(base, covers)`,
+  `COVER_DRAW_PROBE` (initScript: where each title's picture landed) +
+  `drawCover(page, { layout, header, bar, ... })` (about 0.4 s a cover, no
+  waiting out the debounce) and `coverSheet(page, tiles, file)`. The probe
+  needs `collageState`'s titles (T1, T2...).
+- A header typed as tall as the page (200 pt for 20) hung Jigsaw for good on
+  mixed cover shapes, in both formats, on main too. `layoutJigsaw` now lays
+  no rows 2 px high or lower, and the cover is only the header. Lists of one
+  cover shape never hung with a taller header: they keep their old drawing,
+  two or three thin lines across it. Any new layout loop that runs "until
+  the page is full" needs the same care; 6.4.mjs draws all six that way.
+
+## 7.1
+
+- `BookUtils.getClassicGrid(count)` also returns `sideShare` (A31): the
+  space at each side as a share of the space between covers, 1 except at 18.
+  Shelves run past both page edges on the tri-fold at every header height
+  tried.
+- `7.1-18-alternatives.png` was drawn once by a throwaway script; the
+  numbers to redraw it are in A31.
 
 ## For Checkpoint B
 
@@ -603,6 +632,15 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   The same goes for losing a cover: while a bifold at 16 still holds 5 or
   more uploads from a 20-cover cover, a removed upload or a deleted title
   stays on the front cover until something redraws it.
+
+- (6.4) **Jigsaw on the bifold cuts titles off when every cover is wide**
+  (on main too): 4:3 covers under a short header leave 2 of 16 and 6 of 20
+  without a whole piece. Raising `jigsaw.maxRows` in
+  `CONFIG.FORMATS.bifold` from 7 to 10 fixes it and changes no other list.
+- (7.1) **With shelves on and Stretch off, square and wide covers hang above
+  the shelf on the bifold** (on main too). The tri-fold stands them on it
+  (A31); the same for the bifold is `coversStandOnShelf` in
+  `CONFIG.FORMATS.bifold`.
 
 ## Owner suggestions from the December review (already on main; do not fix unasked)
 - (Fixed on main December 24, 2026: a title typed into an empty slot missing

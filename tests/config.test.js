@@ -658,6 +658,19 @@ describe('CONFIG.FORMATS', () => {
       it('Classic has a grid that holds each cover count exactly', () => {
         expect(Object.keys(fmt().classicGrids).map(Number)).toEqual(fmt().coverCounts);
         for (const [count, [cols, rows]] of Object.entries(fmt().classicGrids)) expect(cols * rows).toBe(Number(count));
+        for (const [count, share] of Object.entries(fmt().classicSideShare)) {
+          expect(fmt().coverCounts).toContain(Number(count));
+          expect(share).toBeGreaterThan(0);
+          expect(share).toBeLessThanOrEqual(1);
+        }
+        expect(typeof fmt().coversStandOnShelf).toBe('boolean');
+      });
+
+      it('Honeycomb and Jigsaw have their settings', () => {
+        expect(fmt().honeycomb.linePt).toBeGreaterThan(0);
+        expect(fmt().honeycomb.phases).toBeGreaterThanOrEqual(4);
+        expect(fmt().jigsaw.maxRows).toBeGreaterThanOrEqual(7);
+        expect(typeof fmt().jigsaw.apart).toBe('boolean');
       });
     });
   }
@@ -669,6 +682,13 @@ describe('CONFIG.FORMATS', () => {
 
   describe('bifold matches what the code uses today', () => {
     const B = () => FORMATS().bifold;
+
+    it('its collage layouts are drawn as they always were', () => {
+      expect(B().honeycomb).toEqual({ linePt: 6, phases: 4 });
+      expect(B().jigsaw).toEqual({ maxRows: 7, apart: false });
+      expect(B().classicSideShare).toEqual({});
+      expect(B().coversStandOnShelf).toBe(false);
+    });
 
     it('header starting sizes are the size boxes\' values in index.html', () => {
       const html = readFileSync(resolve('index.html'), 'utf-8');

@@ -92,6 +92,18 @@
     //   uploaded front cover in its box (DECISIONS.md A28). The bifold
     //   empties or replaces it, as it always has.
     // - classicGrids: Classic's [columns, rows] for each cover count.
+    // - classicSideShare: the space at each side of a Classic row, as a
+    //   share of the space between its covers, by cover count (missing =
+    //   1, all equal). The tri-fold's six rows of 18 leave more width over
+    //   than they can use (DECISIONS.md A31).
+    // - coversStandOnShelf: with shelves on and Stretch off, whether a
+    //   square or wide cover stands on its shelf (A31). The bifold centers
+    //   it above the shelf, as it always has.
+    // - honeycomb: the white line between cells, and how many heights the
+    //   comb is tried at above 100% Cover Size (BookUtils.planHoneycomb).
+    // - jigsaw: BookUtils.planJigsaw's options. For both, the tri-fold's
+    //   are what its narrow page needs (measured, DECISIONS.md A30) and
+    //   the bifold's are the original values.
     // - headerSizesPt: the front cover header's starting sizes: shared
     //   styling, then lines 1 to 3 of per-line styling. Every other
     //   format's follow the bifold's in the proportion these two entries
@@ -133,6 +145,10 @@
         extraCoversGrid: true,
         keepsUploadOnCountChange: false,
         classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
+        classicSideShare: {},
+        coversStandOnShelf: false,
+        honeycomb: { linePt: 6, phases: 4 },
+        jigsaw: { maxRows: 7, apart: false },
         headerSizesPt: { simple: 40, lines: [35, 25, 20] },
         wrapDescriptionDefault: false,
       },
@@ -175,6 +191,10 @@
         extraCoversGrid: false,
         keepsUploadOnCountChange: true,
         classicGrids: { 15: [3, 5], 18: [3, 6] },
+        classicSideShare: { 18: 0.6 },
+        coversStandOnShelf: true,
+        honeycomb: { linePt: 4, phases: 24 },
+        jigsaw: { maxRows: 10, apart: true },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
         wrapDescriptionDefault: true,
       },

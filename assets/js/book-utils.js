@@ -264,17 +264,18 @@
     },
 
     /**
-     * Classic's columns and rows for a number of covers
-     * (CONFIG.FORMATS[f].classicGrids); a number no format offers gets
-     * the 12-cover grid.
+     * Classic's grid for a number of covers (CONFIG.FORMATS[f].classicGrids
+     * and classicSideShare); a number no format offers gets the 12-cover
+     * grid. sideShare is the space at each side of a row as a share of the
+     * space between its covers.
      * @param {number} count
-     * @returns {{cols: number, rows: number}}
+     * @returns {{cols: number, rows: number, sideShare: number}}
      */
     getClassicGrid: function(count) {
-      const f = Object.keys(CONFIG.FORMATS).find(function(key) { return !!CONFIG.FORMATS[key].classicGrids[count]; });
-      const grid = f ? CONFIG.FORMATS[f].classicGrids[count]
-        : CONFIG.FORMATS.bifold.classicGrids[CONFIG.MIN_COVERS_FOR_COLLAGE];
-      return { cols: grid[0], rows: grid[1] };
+      const key = Object.keys(CONFIG.FORMATS).find(function(k) { return !!CONFIG.FORMATS[k].classicGrids[count]; });
+      const spec = CONFIG.FORMATS[key || 'bifold'];
+      const n = key ? count : CONFIG.MIN_COVERS_FOR_COLLAGE;
+      return { cols: spec.classicGrids[n][0], rows: spec.classicGrids[n][1], sideShare: spec.classicSideShare[n] ?? 1 };
     },
 
     /**
@@ -1974,8 +1975,10 @@
      * there are fewer whole cells than titles, so every cell carries `vis`
      * (the share of it left showing) and the titles without a whole cell
      * take the most visible cut ones (see assignHoneycombTitles).
-     * @param {Object} o - { width, height, count, zoneTop, zoneBottom, gutter, scale }
-     *   Pass zoneTop = zoneBottom = -1 when there is no title bar.
+     * @param {Object} o - { width, height, count, zoneTop, zoneBottom, gutter, scale, phases }
+     *   Pass zoneTop = zoneBottom = -1 when there is no title bar. phases
+     *   (default 4) is how many heights the comb is tried at above 100%:
+     *   more of them leave the worst-cut title showing more.
      * @returns {{r:number, dx:number, dy:number, cells:Array}|null}
      *   cells: { cx, cy, j (row), k (column), full, vis (scale > 1 only) }
      */
@@ -2056,8 +2059,9 @@
           }
           return inside ? shown / inside : 0;
         };
+        const phases = o.phases || 4;
         [0, 0.5].forEach(function(px) {
-          [0, 0.25, 0.5, 0.75].forEach(function(f) {
+          Array.from({ length: phases }, function(_, i) { return i / phases; }).forEach(function(f) {
             const plan = cellsFor(r2, px, f * 3 * r2);
             plan.cells.forEach(function(c) { c.vis = c.full ? 1 : visible(c); });
             const lead = plan.cells.map(function(c) { return c.vis; }).sort(function(a, b) { return b - a; });
@@ -2159,10 +2163,18 @@
      * @param {number[]} aspects - width / height per title, in list order
      * @param {number} width - canvas width
      * @param {number} availHeight - height left for rows after the title bar
+     * @param {{maxRows?: number, apart?: boolean}} [opts] - maxRows (default
+     *   7): the most rows to try. A narrow page needs more of them for
+     *   square or wide covers; when no plan within the limit gives every
+     *   title a whole piece, some run off the page. apart: keep repeats
+     *   from touching whatever the covers' shape (by default a list of
+     *   covers wider than about 3:4 can put two copies corner to corner).
      * @returns {{uniform:boolean, rows:number, pieceHeight:number,
-     *   pieceWidth?:number, slots?:number, counts:number[]}}
+     *   pieceWidth?:number, slots?:number, counts:number[], apart?:boolean}}
      */
-    planJigsaw: function(aspects, width, availHeight) {
+    planJigsaw: function(aspects, width, availHeight, opts) {
+      const maxRows = (opts && opts.maxRows) || 7;
+      const apart = !!(opts && opts.apart);
       const n = aspects.length;
       const mean = aspects.reduce(function(s, v) { return s + v; }, 0) / n;
       const uniform = aspects.every(function(a) { return Math.abs(a - mean) / mean <= 0.05; });
@@ -2183,13 +2195,13 @@
         return out;
       };
       let last = null;
-      for (let R = 2; R <= 7; R++) {
+      for (let R = 2; R <= maxRows; R++) {
         const ch = availHeight / R;
         if (uniform) {
           const cw = ch * mean;
           // Whole slots per row, leaving a real (>= 35%) cut-off piece at each side.
           const m = Math.max(1, Math.floor((width - 0.7 * cw) / cw));
-          last = { uniform: true, rows: R, pieceHeight: ch, pieceWidth: cw, slots: m, counts: balanced(R) };
+          last = { uniform: true, rows: R, pieceHeight: ch, pieceWidth: cw, slots: m, counts: balanced(R), apart: apart };
           if (R * m >= n) return last;
         } else {
           const limit = width - 0.7 * ch * mean;
@@ -2204,7 +2216,7 @@
             });
             if (worst <= limit && (!best || worst < best.worst)) best = { counts: c, worst: worst };
           });
-          last = { uniform: false, rows: R, pieceHeight: ch, counts: best ? best.counts : balanced(R) };
+          last = { uniform: false, rows: R, pieceHeight: ch, counts: best ? best.counts : balanced(R), apart: apart };
           if (best) return last;
         }
       }
@@ -2222,17 +2234,43 @@
      * @param {number} width - canvas width
      * @param {number[]} rowTops - top y of each row (bar already accounted for)
      * @returns {Array<Array<{x:number, w:number, t:number, whole:boolean}>>}
-     *   pieces per row, sorted left to right
+     *   pieces per row, sorted left to right. Every row is empty when the
+     *   title bar leaves the rows next to no height (a header as tall as the
+     *   page or taller).
      */
     layoutJigsaw: function(plan, aspects, width, rowTops) {
       const n = aspects.length, ch = plan.pieceHeight;
+      const near = 1.25 * ch;
       const rows = [], placed = [], built = [];
       const self = this;
+      // Rows this low need thousands of pieces to cross the page, and at no
+      // height or less they never do. (A uniform plan of negative height
+      // has a fixed number of slots, so it ends by itself.)
+      if (ch <= 2 && (!plan.uniform || ch >= 0)) return Array.from({ length: plan.rows }, function() { return []; });
       const add = function(r, t, x, w, whole) {
         const p = { x: x, w: w, t: t, whole: whole };
         rows[r].push(p);
-        placed.push({ cx: x + w / 2, cy: rowTops[r] + ch / 2, t: t });
+        placed.push({ cx: x + w / 2, cy: rowTops[r] + ch / 2, t: t, r: r, x0: x, x1: x + w });
         return p;
+      };
+      // The repeat for a spot in row r. boxOf(t) is title t's [left, right]
+      // there. pickRhythmTitle goes by the distance between centers alone;
+      // with plan.apart a title is also passed over where its piece would
+      // touch another copy, sideways, across a seam or at a corner.
+      const pickRepeat = function(r, cx, cy, preferred, dir, boxOf) {
+        if (!plan.apart) return self.pickRhythmTitle(placed, n, cx, cy, preferred, dir, near);
+        const clear = Array.from({ length: n }, function(_, t) {
+          const box = boxOf(t);
+          return !placed.some(function(p) {
+            return p.t === t && Math.abs(p.r - r) <= 1 && p.x0 <= box[1] + 1 && p.x1 >= box[0] - 1;
+          });
+        });
+        const seq = Array.from({ length: n }, function(_, d) { return (((preferred + d * dir) % n) + n) % n; });
+        const far = function(t) {
+          return placed.every(function(p) { return p.t !== t || Math.hypot(p.cx - cx, p.cy - cy) >= near; });
+        };
+        const pick = [seq.find(function(t) { return clear[t] && far(t); }), seq.find(function(t) { return clear[t]; }), seq[0]];
+        return pick.find(function(t) { return t !== undefined; });
       };
       let next = 0;
       for (let r = 0; r < plan.rows; r++) {
@@ -2253,7 +2291,6 @@
           built.push({ titles: titles, x0: x0, x1: x });
         }
       }
-      const near = 1.25 * ch;
       built.forEach(function(b, r) {
         const cy = rowTops[r] + ch / 2;
         if (plan.uniform) {
@@ -2263,7 +2300,7 @@
           slots.sort(function(a, c) { return Math.abs(a - (m - 1) / 2) - Math.abs(c - (m - 1) / 2); })
             .forEach(function(k) {
               const x = b.left + (k + 1) * cw;
-              const t = self.pickRhythmTitle(placed, n, x + cw / 2, cy, b.titles[0] + (k - b.start), k < b.start ? -1 : 1, near);
+              const t = pickRepeat(r, x + cw / 2, cy, b.titles[0] + (k - b.start), k < b.start ? -1 : 1, function() { return [x, x + cw]; });
               add(r, t, x, cw, false);
             });
         } else {
@@ -2271,11 +2308,13 @@
           let prevL = b.titles[0], nextR = b.titles[b.titles.length - 1];
           while (xl > 0 || xr < width) {                  // grow outward, alternating sides
             if ((side++ % 2 === 0 && xl > 0) || xr >= width) {
-              const t = self.pickRhythmTitle(placed, n, xl - ch * 0.35, cy, prevL - 1, -1, near);
+              const edge = xl;
+              const t = pickRepeat(r, xl - ch * 0.35, cy, prevL - 1, -1, function(v) { return [edge - aspects[v] * ch, edge]; });
               const w = aspects[t] * ch;
               xl -= w; add(r, t, xl, w, false); prevL = t;
             } else {
-              const t = self.pickRhythmTitle(placed, n, xr + ch * 0.35, cy, nextR + 1, 1, near);
+              const edge = xr;
+              const t = pickRepeat(r, xr + ch * 0.35, cy, nextR + 1, 1, function(v) { return [edge, edge + aspects[v] * ch]; });
               const w = aspects[t] * ch;
               add(r, t, xr, w, false); xr += w; nextR = t;
             }

@@ -4155,7 +4155,7 @@ const BooklistApp = (function() {
     const bookAspect = 0.75; // width / height
     
     // 12 covers = 3×4, 16 covers = 4×4, 20 covers = 4×5 (tri-fold: 15 = 3×5, 18 = 3×6)
-    const { cols: numCols, rows: numRows } = BookUtils.getClassicGrid(images.length);
+    const { cols: numCols, rows: numRows, sideShare } = BookUtils.getClassicGrid(images.length);
 
     // Determine row distribution based on position
     let rowsAbove, rowsBelow;
@@ -4235,7 +4235,8 @@ const BooklistApp = (function() {
 
     // Calculate actual gutters
     let vGutter = slotHeight * vGutterRatio;
-    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols + 1);
+    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols - 1 + 2 * sideShare);
+    const sideGutter = hGutter * sideShare;
 
     // Balanced leftover redistribution (targets the 16-count case).
     // After the horizontal rescue above, there may still be vertical
@@ -4291,7 +4292,7 @@ const BooklistApp = (function() {
       let currentY = 0; // Start flush at top
       for (let row = 0; row < rowsAbove && imageIndex < images.length; row++) {
         for (let col = 0; col < numCols && imageIndex < images.length; col++) {
-          const slotX = hGutter + col * (slotWidth + hGutter);
+          const slotX = sideGutter + col * (slotWidth + hGutter);
           drawCoverImage(ctx, images[imageIndex], slotX, currentY, slotWidth, slotHeight, shouldStretch);
           imageIndex++;
         }
@@ -4310,7 +4311,7 @@ const BooklistApp = (function() {
       
       for (let row = 0; row < rowsBelow && imageIndex < images.length; row++) {
         for (let col = 0; col < numCols && imageIndex < images.length; col++) {
-          const slotX = hGutter + col * (slotWidth + hGutter);
+          const slotX = sideGutter + col * (slotWidth + hGutter);
           drawCoverImage(ctx, images[imageIndex], slotX, currentY, slotWidth, slotHeight, shouldStretch);
           imageIndex++;
         }
@@ -4341,7 +4342,7 @@ const BooklistApp = (function() {
     const bookAspect = 0.75;
     
     // 12 covers = 3×4, 16 covers = 4×4, 20 covers = 4×5 (tri-fold: 15 = 3×5, 18 = 3×6)
-    const { cols: numCols, rows: numRows } = BookUtils.getClassicGrid(images.length);
+    const { cols: numCols, rows: numRows, sideShare } = BookUtils.getClassicGrid(images.length);
 
     // Determine row distribution
     let rowsAbove, rowsBelow;
@@ -4411,7 +4412,8 @@ const BooklistApp = (function() {
     }
 
     let vGutter = slotHeight * vGutterRatio;
-    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols + 1);
+    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols - 1 + 2 * sideShare);
+    const sideGutter = hGutter * sideShare;
 
     // Balanced leftover redistribution (see drawLayoutClassic for the
     // full rationale). Split any remaining vertical space between
@@ -4441,18 +4443,23 @@ const BooklistApp = (function() {
     }
 
     // Helper to draw a row with shelf (handles partial rows)
+    const standOnShelf = CONFIG.FORMATS[getFormat()].coversStandOnShelf;
     let globalImageIndex = 0;
     const drawRowWithShelf = (rowY, height) => {
       const coversInRow = Math.min(numCols, images.length - globalImageIndex);
       for (let col = 0; col < coversInRow; col++) {
-        const slotX = hGutter + col * (slotWidth + hGutter);
-        drawCoverImage(ctx, images[globalImageIndex], slotX, rowY, slotWidth, height, shouldStretch);
+        const slotX = sideGutter + col * (slotWidth + hGutter);
+        const img = images[globalImageIndex];
+        // Unstretched, a square or wide cover is shorter than its slot:
+        // give it a slot of its own height, down on the shelf.
+        const h = standOnShelf && !shouldStretch ? Math.min(height, slotWidth * img.height / img.width) : height;
+        drawCoverImage(ctx, img, slotX, rowY + (height - h), slotWidth, h, shouldStretch);
         globalImageIndex++;
       }
       // Shelf under the row
       const shelfY = rowY + height;
       ctx.fillStyle = shelfColor;
-      ctx.fillRect(hGutter - shelfOverhang, shelfY, canvasWidth - 2 * hGutter + 2 * shelfOverhang, shelfLineWidth);
+      ctx.fillRect(sideGutter - shelfOverhang, shelfY, canvasWidth - 2 * sideGutter + 2 * shelfOverhang, shelfLineWidth);
     };
     
     // Calculate title bar position based on uniform slot height
@@ -5466,7 +5473,9 @@ const BooklistApp = (function() {
   function drawLayoutHoneycomb(ctx, canvas, images, styles, options = {}) {
     const W = canvas.width, H = canvas.height, S = W / 750;
     const SQ3 = Math.sqrt(3);
-    const gutter = 6 * (CONFIG.PDF_DPI / 72);
+    const { linePt, phases } = CONFIG.FORMATS[getFormat()].honeycomb;
+    const line = linePt * (CONFIG.PDF_DPI / 72);
+    const gutter = 6 * (CONFIG.PDF_DPI / 72);     // whole cells keep half of this clear of the page's sides
     const margin = styles.outerMarginPx;
     const n = images.length;
     const backdrop = options.honeycombBackdrop || 'soft';
@@ -5479,10 +5488,10 @@ const BooklistApp = (function() {
     const barY = floatingTitleBarY(options.titleBarPosition || 'classic', bgH, H);
     const zoneTop = bgH ? barY - margin : -1, zoneBottom = bgH ? barY + bgH + margin : -1;
 
-    const plan = BookUtils.planHoneycomb({ width: W, height: H, count: n, zoneTop, zoneBottom, gutter, scale: coverSize });
+    const plan = BookUtils.planHoneycomb({ width: W, height: H, count: n, zoneTop, zoneBottom, gutter, scale: coverSize, phases });
     if (plan) {
       const { titles } = BookUtils.assignHoneycombTitles(plan.cells, n, plan.dx);
-      const ri = plan.r - (gutter * 0.9) / SQ3;     // inset so neighbouring cells show a white seam
+      const ri = plan.r - (line * 0.9) / SQ3;     // inset so neighbouring cells show a white seam
       // Every cell of a title looks the same, so each title's cell is drawn
       // once on its own small canvas and stamped wherever that title repeats.
       // Drawing all ~60 cells in place (a hexagon clip, a backdrop, a darken
@@ -5616,7 +5625,7 @@ const BooklistApp = (function() {
     // The bar's tabs grow out of it into the rows beside it and none cut into
     // it, so it needs no room beyond its own padding.
     const barH = textBarH;
-    const plan = BookUtils.planJigsaw(aspects, W, H - barH);
+    const plan = BookUtils.planJigsaw(aspects, W, H - barH, CONFIG.FORMATS[getFormat()].jigsaw);
     const u = 0.8 * plan.pieceHeight * Math.min(1, mean);
     const R = plan.rows, ch = plan.pieceHeight;
     const b = { top: 0, classic: 1, center: Math.floor(R / 2), lower: R - 1, bottom: R }[position] ?? 1;
@@ -5629,6 +5638,12 @@ const BooklistApp = (function() {
       y += ch;
     }
     const rows = BookUtils.layoutJigsaw(plan, aspects, W, rowTops);
+    const barStyles = { ...styles, bgSideMarginPx: 0 };
+    // A header taller than the page leaves no room for covers.
+    if (!rows.some((row) => row.length)) {
+      drawTitleBarAt(ctx, barStyles, W, position === 'bottom' ? H - barH : 0);
+      return;
+    }
     const strips = [];
     rows.forEach((row, r) => {
       if (r === b && barH) strips.push({ bar: true, y: rowTops[r] - barH, h: barH, pieces: [] });
@@ -5641,7 +5656,6 @@ const BooklistApp = (function() {
     strips.forEach((s) => { if (s.bar) s.pieces.push({ x: minX, w: maxX - minX, y: s.y, h: s.h, bar: true }); });
     BookUtils.cutJigsawSeams(strips, BookUtils.seededRandom((options.jigsawSeed || 1) * 7919 + n * 131), u);
 
-    const barStyles = { ...styles, bgSideMarginPx: 0 };
     // Every cover is drawn whole in its own rectangle, and the puzzle is cut
     // as seams on top. A tab is an outline over whatever it sits on, so it
     // shows the neighbouring cover (or the bar) rather than hiding it; filling
