@@ -178,7 +178,7 @@ section('typed on the tri-fold', async (page, base, check, covers) => {
   await loadBooklist(page, await saveBooklist(page));
   await still('after saving and loading the file');
   await page.evaluate(() => BooklistApp.enterTourMode());
-  check(J(await boxes(page)) === '[40,35,25,20]', 'the tour runs with the bifold\'s starting sizes', J(await boxes(page)));
+  check(J(await boxes(page)) === '[20,22,17,14]', 'the tour runs with the tri-fold\'s starting sizes', J(await boxes(page)));
   await page.evaluate(() => BooklistApp.exitTourMode());
   await settle(page, 400);
   await still('after the tour');

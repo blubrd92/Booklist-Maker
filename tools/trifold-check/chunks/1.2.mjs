@@ -75,7 +75,7 @@ try {
     check(await marker(page) === 'trifold' && await checkedRadio(page) === 'trifold',
       'undo restores the previous format', `marker ${await marker(page)}, radio ${await checkedRadio(page)}`);
 
-    // The tour runs in the bifold and gives the format back.
+    // The tour runs in the user's format (since 10.2) and gives it back.
     const during = await page.evaluate(async () => {
       await BooklistApp.enterTourMode();
       return {
@@ -83,7 +83,7 @@ try {
         disabled: Array.from(document.querySelectorAll('input[name="booklist-format"]')).every(r => r.disabled),
       };
     });
-    check(during.marker === 'bifold', 'the tour runs in the bifold', `got ${during.marker}`);
+    check(during.marker === 'trifold', 'the tour runs in the tri-fold', `got ${during.marker}`);
     check(during.disabled, 'the switch is locked during the tour');
     const after = await page.evaluate(async () => {
       await BooklistApp.exitTourMode();

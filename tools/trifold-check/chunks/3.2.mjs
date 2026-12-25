@@ -18,7 +18,7 @@
  *     back
  *   - where the tri-fold is unavailable, a tri-fold file shows its bifold
  *     logo and Save keeps the tri-fold one
- *   - the tour blanks the box in the bifold and its exit restores the
+ *   - the tour blanks the box and its exit restores the
  *     format, both logos and the fallback, even after the tour wrote its
  *     sample logo straight into the uploader
  *   - branded (stubbed library config): the library logo is the bifold's,
@@ -280,7 +280,7 @@ try {
     'a delete that reaches the fallback leaves the bifold logo alone', `branding is A ${saved.images.branding === A}`);
 
   /* ---------------------------------------------------------------- */
-  /* Tour round trip: blank bifold box, then both logos back           */
+  /* Tour round trip: a blank box, then both logos back           */
   /* ---------------------------------------------------------------- */
   // enterTourMode blanks the logos and the tour writes its sample logo
   // straight into the uploader (tour.js applyTourBranding), behind the
@@ -297,8 +297,8 @@ try {
     const entered = await page.evaluate(() => BooklistApp.enterTourMode());
     await settle(page, 300);
     m = await readLogo(page);
-    check(entered && await shownFormat(page) === 'bifold' && !m.hasImage && !m.fallback && !m.hintShown,
-      `tour (${label}): entering shows the bifold with an empty logo box`,
+    check(entered && await shownFormat(page) === 'trifold' && !m.hasImage && !m.fallback && !m.hintShown,
+      `tour (${label}): entering shows an empty logo box in the tri-fold`,
       `entered ${entered}, format ${await shownFormat(page)}, hasImage ${m.hasImage}, fallback ${m.fallback}`);
     await page.evaluate(() => {
       const img = document.querySelector('#branding-uploader img');

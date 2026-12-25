@@ -2246,3 +2246,107 @@ export function coverShowing({ W, H, zoneTop, zoneBottom, tilt, cells }, count, 
   }));
   return { shown, missing: shown.filter(v => v < 0.03).length, least: Math.min(...shown), whole: shown.filter(v => v > 0.995).length, beside, apart };
 }
+
+/**
+ * Load a list with everything of its own, with its cover drawn and one step
+ * to undo ("By" became "Por"): 18 titles in the tri-fold or 13 in the
+ * bifold, both logos, both formats' counts, wrap, header sizes and list
+ * type (none of them a default), and a description with both its drafts.
+ */
+export async function loadFullList(page, format = 'trifold') {
+  const base = await saveBooklist(page);
+  const covers = await jacketCovers(page, Array.from({ length: 18 }, (_, i) => [2 / 3, 1, 0.71][i % 3]));
+  const [logo, logo3, extra] = await makeSolidCovers(page, ['#246', '#a40', '#383']);
+  const s = listState(base, covers, { format, count: format === 'trifold' ? 18 : 13, qr: true, logo: true, wrap: false, description: () => 'A short description.', byline: appByline });
+  s.ui.descriptionWrap = { bifold: true, trifold: false };
+  Object.assign(s.ui, { collageCoverCount: 16, collageCoverCountTrifold: 18, coverTitle: 'Winter\nReads', collageLayout: 'masonry', qrCodeUrl: 'https://example.org/list', qrCodeText: 'Scan me' });
+  s.meta.listName = 'My own list';
+  s.styles.coverTitle.lines[0].sizePt = 44;
+  s.styles.title.sizePt = 17;
+  s.styles.coverTitle.trifoldSizesPt = { simple: null, lines: [26, null, null] };
+  s.styles.trifoldListStyles = { title: { sizePt: 14 }, author: {}, desc: { font: "'Georgia', serif", italic: true } };
+  s.books[0].drafts = { long: 'The long draft of the two, for the bifold.', short: 'The short draft.' };
+  s.books[0].description = s.books[0].drafts[format === 'trifold' ? 'short' : 'long'];
+  s.images.branding = logo;
+  s.images.brandingTrifold = logo3;
+  // Three, so 13 bifold titles fill its 16 covers.
+  s.extraCollageCovers = [1, 2, 3].map(n => ({ id: `extra-${n}`, coverData: extra }));
+  s.books.forEach((b, i) => { b.includeInCollage = i < 18 && !b.isBlank; });
+  await loadBooklist(page, s);
+  await page.evaluate(() => BooklistApp.generateCoverCollage());
+  await waitForCoverSize(page, format === 'trifold' ? 1913 : 3000, 4800);
+  await page.evaluate(() => { document.getElementById('byline-prefix-select').value = 'Por'; document.getElementById('apply-byline-prefix-btn').click(); });
+  await settle(page, 700);
+}
+
+/** The saved list without its time of saving, to compare before and after. */
+export const savedList = async page => {
+  const s = await saveBooklist(page);
+  delete s.savedAt;
+  return s;
+};
+
+/** Where two saved lists differ, as "path: before -> after". */
+export const listDifferences = (a, b, at = '') => {
+  const [x, y] = [a, b].map(v => String(JSON.stringify(v)));
+  if (x === y) return [];
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return [`${at}: ${x.slice(0, 60)} -> ${y.slice(0, 60)}`];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k => listDifferences(a[k], b[k], `${at}.${k}`));
+};
+
+/** Answer Open Library for the tour: one small cover for every ID, two search results. */
+export async function stubTourLookups(page) {
+  const [png] = await makeSolidCovers(page, ['#357']);
+  const body = Buffer.from(png.split(',')[1], 'base64');
+  await page.route(/openlibrary\.org\//, route => (route.request().url().includes('covers.')
+    ? route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body })
+    : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ numFound: 2, docs: [1, 2].map(n => ({ key: `/works/OL${n}W`, title: `Discworld ${n}`, author_name: ['Terry Pratchett'], cover_i: n })) }) })));
+}
+
+/**
+ * Take the tour by its buttons, the full one or a `section` (its title), and
+ * return what every step showed. `until` stops after that many steps with
+ * the tour still open; `onStep(page, step)` runs on each.
+ */
+export async function takeTour(page, { section = null, until = Infinity, onStep = null } = {}) {
+  await page.addStyleTag({ content: '.tour-spotlight, .tour-panel { transition: none !important; }' });
+  await page.evaluate(() => document.getElementById('tour-button').click());
+  await page.waitForFunction(() => document.querySelector('.tour-full-btn'));
+  await page.evaluate(section => (section
+    ? Array.from(document.querySelectorAll('.tour-section-card')).find(c => c.querySelector('h3').textContent === section)
+    : document.querySelector('.tour-full-btn')).click(), section);
+  const steps = [];
+  let last = '';
+  while (steps.length < until) {
+    const state = await page.waitForFunction(last => {
+      const panel = document.querySelector('.tour-panel');
+      if (!document.body.classList.contains('tour-active')) return { done: true };
+      const text = panel && panel.querySelector('.tour-panel-message').textContent;
+      if (!panel || !panel.classList.contains('visible') || panel.classList.contains('tour-panel-loading') || !text || text === last) return false;
+      return { text };
+    }, last, { timeout: 30000 }).then(h => h.jsonValue());
+    if (state.done) break;
+    last = state.text;
+    await page.waitForTimeout(60);
+    const step = await page.evaluate(() => {
+      const rect = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      const spot = document.querySelector('.tour-spotlight');
+      const switchBox = document.querySelector('.format-group');
+      return {
+        section: document.querySelector('.tour-panel-section').textContent,
+        counter: document.querySelector('.tour-step-counter').textContent,
+        text: document.querySelector('.tour-panel-message').textContent,
+        format: document.getElementById('preview-area').dataset.format,
+        switchOff: Array.from(document.querySelectorAll('input[name="booklist-format"]')).every(r => r.disabled),
+        panel: rect(document.querySelector('.tour-panel')),
+        spot: spot.classList.contains('no-target') ? null : rect(spot),
+        switchBox: switchBox.getClientRects().length ? rect(switchBox) : null,
+        win: [window.innerWidth, window.innerHeight],
+      };
+    });
+    if (onStep) await onStep(page, step);
+    steps.push(step);
+    if (steps.length < until) await page.evaluate(() => document.querySelector('.tour-next-btn').click());
+  }
+  return steps;
+}

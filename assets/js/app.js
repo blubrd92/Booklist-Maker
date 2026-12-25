@@ -9740,8 +9740,8 @@ const BooklistApp = (function() {
   }
 
   /**
-   * Locked during the tour, which always runs in the bifold, and while a
-   * PDF is being made (updateExportLocks). Either can end while the other
+   * Locked during the tour, which keeps the format it started in, and while
+   * a PDF is being made (updateExportLocks). Either can end while the other
    * is still on, so both ends call this rather than enabling the switch.
    */
   function updateFormatControlLock() {
@@ -12828,12 +12828,13 @@ const BooklistApp = (function() {
     _isRestoring = true; // Also suppress side-effects during the blank reset
     dropFormatCoverRebuild(); // exitTourMode's applyState starts it again
 
-    // 5. Reset to blank. The tour always runs in the bifold; the user's
-    // format (and wrap settings and cover counts) are in the backup and
-    // come back with it in exitTourMode.
+    // 5. Reset to blank, in the format on screen: the tour runs in it. The
+    // user's wrap settings and cover counts are in the backup and come back
+    // in exitTourMode, with the format itself (it can be a tri-fold where
+    // only the bifold can show).
     _descriptionWrap = BookUtils.readDescriptionWrap(null);
     _coverCounts = BookUtils.readCoverCounts(null);
-    setFormatState(CONFIG.DEFAULT_FORMAT);
+    setFormatState(getFormat());
     updateFormatControlLock();
     initializeBooklist();
 

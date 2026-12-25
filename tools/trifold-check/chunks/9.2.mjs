@@ -186,7 +186,7 @@ section('changed on the tri-fold', async (page, base, check) => {
   await loadBooklist(page, file);
   await still('after saving and loading the file');
   await page.evaluate(() => BooklistApp.enterTourMode());
-  check(J(await readListStyleBoxes(page)) === J(BIFOLD), 'the tour runs with the bifold\'s starting styles', J(await readListStyleBoxes(page)));
+  check(J(await readListStyleBoxes(page)) === J(start), 'the tour runs with the tri-fold\'s starting styles', J(await readListStyleBoxes(page)));
   await page.evaluate(() => BooklistApp.exitTourMode());
   await settle(page, 400);
   await still('after the tour');

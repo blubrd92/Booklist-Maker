@@ -56,7 +56,8 @@ for the owner".
   marks without rendering; `setFormat(v)` is the switch path and calls
   `renderBooklist()`: extend it when switching needs more re-rendering.
 - `applyState` calls `setFormatState` before its render; `enterTourMode`
-  forces bifold before its blank reset and `exitTourMode`'s `applyState`
+  records the format on screen before its blank reset (bifold always, until
+  10.2) and `exitTourMode`'s `applyState`
   restores. `BookUtils.resolveFormat(value, available)` -> `{saved, shown}`.
 - Acceptance helpers added to lib.mjs: `saveBooklist(page)` (parsed Save
   download) and `loadBooklist(page, state)` (through the Load input).
@@ -617,9 +618,8 @@ for the owner".
   launch; only checks that say "without ?trifold=1" / "without the tri-fold"
   may fail then (1.2, 3.2, 4.1, 4.3, 6.1, 6.2, 6.3, CP-B.1). check:bifold was
   19/19 with it on.
-- 8.1.mjs walks the real tour by its Next button and compares the whole saved
-  list before and after. A tour step added or reworded needs no change there
-  unless it carries a `formatNote`.
+- (The full tour is walked in 10.2.mjs since 10.2; 8.1 keeps the reload in the
+  middle and the tour where the tri-fold is not offered.)
 - A click made with `el.click()` pushes no undo step on controls that use
   `bindPreChangeCapture` (they listen for the press). Use a control that calls
   `pushUndo` itself, or a real mouse click.
@@ -731,6 +731,23 @@ for the owner".
   wait), how long 18 titles take, and the hourly cap, which every library
   shares: 300 is about 16 runs of 18 an hour. Raise `GLOBAL_HOURLY_CAP` in the
   Script Properties before `CONFIG.DRAFT_RUN_AT_ONCE`.
+
+## 10.2
+
+- **The five added titles' cover IDs come from Open Library's records**
+  (English editions, matched by title and author). The pictures were not
+  seen: covers.openlibrary.org sends them on to archive.org, which is
+  blocked here. A title with an empty `cover_ids` gets a drawn stand-in
+  cover and one sentence about it; that path has no check now that none is
+  empty.
+- `takeTour`, `loadFullList`, `savedList`, `listDifferences` and
+  `stubTourLookups` are in lib.mjs. `takeTour` follows the panel's text, so two
+  steps in a row must not say the same thing.
+- A step added to the tour changes 36 in 10.2.mjs.
+- 1.2, 3.2, 6.1, 6.2, 6.3 and 9.2 asserted a tour in the bifold; they now
+  assert the tri-fold's own blank start.
+- Compared with 10.1 where the tri-fold is not offered, all 35 bifold steps are
+  the same at 1440 and 390 px: text, spotlight, panel and the preview's markup.
 
 ## 11.2
 

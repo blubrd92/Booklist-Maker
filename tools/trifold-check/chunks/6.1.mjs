@@ -417,7 +417,7 @@ try {
     await page.evaluate(() => BooklistApp.enterTourMode());
     await release(page);
     c = await readFrontCover(page);
-    check(await format(page) === 'bifold' && !c.hasImage, 'the tour started during the redraw keeps its empty cover', `${await format(page)} ${brief(c)}`);
+    check(await format(page) === 'trifold' && !c.hasImage, 'the tour started during the redraw keeps its empty cover', `${await format(page)} ${brief(c)}`);
     await page.evaluate(() => BooklistApp.exitTourMode());
     await waitForCoverSize(page, 1913, 4800).catch(() => {});
     c = await readFrontCover(page);

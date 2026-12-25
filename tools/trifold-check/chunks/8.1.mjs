@@ -6,11 +6,9 @@
  *
  *   1. launching shows exactly the page the chunk scripts test: the same
  *      markup as the unlaunched `?trifold=1`; without either, no switch
- *   2. the whole tour, on a computer and a phone, from a tri-fold list that
- *      has everything of its own: every step in the bifold, its target on
- *      screen, its panel inside the window; the tri-fold sentences only
- *      where the switch shows; afterwards the list saves exactly as it was,
- *      Undo included; also when the page is reloaded in the middle
+ *   2. the tour reloaded in the middle brings a tri-fold list back exactly;
+ *      where the tri-fold is not offered, the tour never mentions it (every
+ *      step in both formats is 10.2.mjs)
  *   3. a phone at 390 and 360 px, Quick Add to PDF: the switch, 18 titles,
  *      the edit sheet, the fit warning, cover counts, header sizes, all six
  *      layouts, and nothing wider than the screen on the way
@@ -23,16 +21,15 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  LONG_DESCRIPTION, SAMPLE_TITLES, TOOL_DIR, appByline, capturePdf, countPdfPages, jacketCovers, launchBrowser, listState,
-  loadBooklist, makeSolidCovers, measurePreviewFit, openApp, readFrontCover, readTitlePanels, saveBooklist, serveRepo, settle,
-  waitForCoverSize,
+  LONG_DESCRIPTION, SAMPLE_TITLES, TOOL_DIR, appByline, capturePdf, countPdfPages, jacketCovers, launchBrowser, listDifferences,
+  listState, loadBooklist, loadFullList, makeSolidCovers, measurePreviewFit, openApp, readFrontCover, readTitlePanels, saveBooklist,
+  savedList, serveRepo, settle, stubTourLookups, takeTour,
 } from '../lib.mjs';
 
 const REVIEW = join(TOOL_DIR, 'out', 'review');
 mkdirSync(REVIEW, { recursive: true });
 const PLAIN = '/index.html';
 const W = 1913, H = 4800;
-const NOTES = [/Format switch .* up to 20 titles; it is off during the tour\./, /A tri-fold cover needs 15\./, /A tri-fold cover needs 15 starred titles\./, /On a tri-fold the choices are 15 and 18,/];
 
 const on = await serveRepo(8781, { launched: true });
 const off = await serveRepo(8780, { launched: false });
@@ -70,126 +67,17 @@ section('launching', async check => {
 });
 
 /* ---------------------------------------------------------------- 2 */
-/** A tri-fold list with everything of its own, its cover drawn, and one step to undo. */
-async function fullTrifold(page) {
-  const base = await saveBooklist(page);
-  const covers = await jacketCovers(page, Array.from({ length: 18 }, (_, i) => [2 / 3, 1, 0.71][i % 3]));
-  const [logo, logo3, extra] = await makeSolidCovers(page, ['#246', '#a40', '#383']);
-  const s = listState(base, covers, { count: 18, qr: true, logo: true, wrap: false, description: () => 'A short description.', byline: appByline });
-  s.ui.descriptionWrap = { bifold: true, trifold: false };
-  Object.assign(s.ui, { collageCoverCount: 16, collageCoverCountTrifold: 18, coverTitle: 'Winter\nReads', collageLayout: 'masonry', qrCodeUrl: 'https://example.org/list', qrCodeText: 'Scan me' });
-  s.meta.listName = 'My tri-fold';
-  s.styles.coverTitle.trifoldSizesPt = { simple: null, lines: [26, null, null] };
-  s.images.branding = logo;
-  s.images.brandingTrifold = logo3;
-  s.extraCollageCovers = [{ id: 'extra-one', coverData: extra }];
-  s.books.forEach((b, i) => { b.includeInCollage = i < 18; });
-  await loadBooklist(page, s);
-  await page.evaluate(() => BooklistApp.generateCoverCollage());
-  await waitForCoverSize(page, W, H);
-  // One undo step: "By" becomes "Por" on every author line.
-  await page.evaluate(() => { document.getElementById('byline-prefix-select').value = 'Por'; document.getElementById('apply-byline-prefix-btn').click(); });
-  await settle(page, 700);
-}
-const savedList = async page => {
-  const s = await saveBooklist(page);
-  delete s.savedAt;
-  return s;
-};
-const differences = (a, b, at = '') => {
-  if (J(a) === J(b)) return [];
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return [`${at}: ${String(J(a)).slice(0, 60)} -> ${String(J(b)).slice(0, 60)}`];
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k => differences(a[k], b[k], `${at}.${k}`));
-};
-/** Take the full tour by its Next button; what every step showed. */
-async function takeTour(page, { until = Infinity } = {}) {
-  await page.evaluate(() => document.getElementById('tour-button').click());
-  await page.waitForFunction(() => document.querySelector('.tour-full-btn'));
-  await page.evaluate(() => document.querySelector('.tour-full-btn').click());
-  const steps = [];
-  let last = '';
-  while (steps.length < until) {
-    const state = await page.waitForFunction(last => {
-      const panel = document.querySelector('.tour-panel');
-      if (!document.body.classList.contains('tour-active')) return { done: true };
-      const text = panel && panel.querySelector('.tour-panel-message').textContent;
-      if (!panel || !panel.classList.contains('visible') || panel.classList.contains('tour-panel-loading') || !text || text === last) return false;
-      return { text };
-    }, last, { timeout: 30000 }).then(h => h.jsonValue());
-    if (state.done) break;
-    last = state.text;
-    await page.waitForTimeout(450); // the panel's and spotlight's own move
-    steps.push(await page.evaluate(() => {
-      const rect = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
-      const spot = document.querySelector('.tour-spotlight');
-      const switchBox = document.querySelector('.format-group');
-      return {
-        counter: document.querySelector('.tour-step-counter').textContent,
-        text: document.querySelector('.tour-panel-message').textContent,
-        format: document.getElementById('preview-area').dataset.format,
-        switchOff: Array.from(document.querySelectorAll('input[name="booklist-format"]')).every(r => r.disabled),
-        panel: rect(document.querySelector('.tour-panel')),
-        spot: spot.classList.contains('no-target') ? null : rect(spot),
-        switchBox: switchBox.getClientRects().length ? rect(switchBox) : null,
-        win: [window.innerWidth, window.innerHeight],
-      };
-    }));
-    if (/Format switch/.test(last)) await page.screenshot({ path: join(REVIEW, `8.1-tour-${(await page.viewportSize()).width}.png`) });
-    if (steps.length < until) await page.evaluate(() => document.querySelector('.tour-next-btn').click());
-  }
-  return steps;
-}
-async function stubOutside(page) {
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  await page.route(/openlibrary\.org\//, route => (route.request().url().includes('covers.')
-    ? route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: png })
-    : route.fulfill({ contentType: 'application/json', body: J({ numFound: 2, docs: [1, 2].map(n => ({ key: `/works/OL${n}W`, title: `Discworld ${n}`, author_name: ['Terry Pratchett'], cover_i: n })) }) })));
-}
-
-for (const [where, viewport] of [['computer', { width: 1600, height: 1000 }], ['phone', { width: 390, height: 844 }]]) {
-  section(`tour, ${where}`, async check => {
-    const { context, page, errors } = await openApp(browser, on.origin, { path: PLAIN, viewport });
-    await stubOutside(page);
-    await fullTrifold(page);
-    const before = await savedList(page);
-    const firstAuthor = () => page.evaluate(() => document.querySelector('#inside-left-panel .author-field').innerText.slice(0, 4));
-    const steps = await takeTour(page);
-    check(steps.length >= 30, `${where}: the full tour runs to its end (${steps.length} steps)`, J(steps.map(s => s.counter)));
-    check(steps.every(s => s.format === 'bifold' && s.switchOff), `${where}: every step is in the bifold with the switch off`, J(steps.filter(s => s.format !== 'bifold' || !s.switchOff).map(s => s.counter)));
-    const out = steps.filter(s => s.panel[0] < 0 || s.panel[1] < 0 || s.panel[2] > s.win[0] || s.panel[3] > s.win[1]);
-    check(!out.length, `${where}: every step's panel is inside the window`, J(out.map(s => [s.counter, s.panel])));
-    const lost = steps.filter(s => s.spot && (s.spot[2] <= 0 || s.spot[3] <= 0 || s.spot[0] >= s.win[0] || s.spot[1] >= s.win[1] || s.spot[2] - s.spot[0] < 8 || s.spot[3] - s.spot[1] < 8));
-    check(!lost.length, `${where}: every spotlight is on screen`, J(lost.map(s => [s.counter, s.spot])));
-    check(NOTES.every(n => steps.filter(s => n.test(s.text)).length === 1), `${where}: the four tri-fold sentences each appear once`, J(steps.map(s => s.text).filter(t => /tri-fold/i.test(t))));
-    const here = steps.find(s => NOTES[0].test(s.text));
-    check(here && here.switchBox && (here.panel[2] <= here.switchBox[0] || here.panel[0] >= here.switchBox[2] || here.panel[3] <= here.switchBox[1] || here.panel[1] >= here.switchBox[3]),
-      `${where}: the step about the switch leaves it in view`, J(here && [here.panel, here.switchBox]));
-    check(!steps.some(s => /—/.test(s.text)), `${where}: no em dashes`);
-    await settle(page, 1200);
-    check(await formatOf(page) === 'trifold' && await page.evaluate(() => !document.querySelector('input[name="booklist-format"]').disabled), `${where}: back in the tri-fold, the switch on again`);
-    const diff = differences(before, await savedList(page));
-    check(!diff.length, `${where}: the list saves exactly as before the tour (titles, stars, both logos, sizes, counts, cover)`, diff.slice(0, 6).join(' | '));
-    const kept = await firstAuthor();
-    await page.evaluate(() => document.getElementById('btn-undo').click());
-    await settle(page, 500);
-    const undone = await firstAuthor();
-    check(kept === 'Por ' && /^By/.test(undone) && await formatOf(page) === 'trifold', `${where}: Undo still undoes the last change made before the tour`, `${kept} -> ${undone}`);
-    check(!errors.length, `${where}: no page errors`, errors.join(' | '));
-    await context.close();
-  });
-}
-
 section('tour, reloaded in the middle', async check => {
   const { context, page, errors } = await openApp(browser, on.origin, { path: PLAIN });
-  await stubOutside(page);
-  await fullTrifold(page);
+  await stubTourLookups(page);
+  await loadFullList(page);
   const before = await savedList(page);
   await takeTour(page, { until: 14 });
   page.on('dialog', d => d.accept());
   await page.reload();
   await page.waitForFunction(() => document.getElementById('preview-area').dataset.format === 'trifold', null, { timeout: 10000 }).catch(() => {});
   await settle(page, 1500);
-  const diff = differences(before, await savedList(page));
+  const diff = listDifferences(before, await savedList(page));
   check(await formatOf(page) === 'trifold' && !diff.length, 'a reload in the middle of the tour brings the tri-fold list back exactly', `${await formatOf(page)} ${diff.slice(0, 5).join(' | ')}`);
   check(!errors.length, 'reload: no page errors', errors.join(' | '));
   await context.close();
@@ -197,7 +85,7 @@ section('tour, reloaded in the middle', async check => {
 
 section('tour, not launched', async check => {
   const { context, page } = await openApp(browser, off.origin, { path: PLAIN });
-  await stubOutside(page);
+  await stubTourLookups(page);
   const steps = await takeTour(page);
   check(steps.length >= 30 && !steps.some(s => /tri-?fold|Format switch/i.test(s.text)), 'with the flag off the tour never mentions the tri-fold', J(steps.map(s => s.text).filter(t => /tri-?fold|Format/i.test(t))));
   await context.close();

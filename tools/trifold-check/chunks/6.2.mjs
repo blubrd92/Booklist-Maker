@@ -282,7 +282,7 @@ section('18 survives', async (page, base, check, covers) => {
   await still('after saving and loading the file');
   await page.evaluate(() => BooklistApp.enterTourMode());
   const tour = await controls(page);
-  check(J(tour.counts) === '[12,16,20]' && J(tour.checked) === '[12]', 'the tour runs with the bifold\'s 12', J(tour));
+  check(J(tour.counts) === '[15,18]' && J(tour.checked) === '[15]', 'the tour starts from the tri-fold\'s 15, not the list\'s 18', J(tour));
   await page.evaluate(() => BooklistApp.exitTourMode());
   await settle(page, 400);
   await still('after the tour');

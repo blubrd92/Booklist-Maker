@@ -194,7 +194,8 @@ setting, adapted to the narrow cover rather than squeezed onto it.
   existing UI conventions, logged in `DECISIONS.md` and reviewed at the
   stage 2 checkpoint. If it lands in the header, it needs a
   `MOBILE_MENU_CONTROLS` entry.
-- The tour always runs in bifold and restores the user's format afterwards.
+- The tour runs in the format the user is in and gives everything back
+  afterwards (O19; until chunk 10.2 it always ran in the bifold).
 
 ## 9. Out of scope
 
