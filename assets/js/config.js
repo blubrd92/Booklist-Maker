@@ -102,6 +102,11 @@
     //   share of the space between its covers, by cover count (missing =
     //   1, all equal). The tri-fold's six rows of 18 leave more width over
     //   than they can use (DECISIONS.md A31).
+    // - classicNoHeaderAspect: with no header, Classic's rows close up over
+    //   the title bar's place and covers may grow as tall as this width /
+    //   height (2:3, a book's own shape) to fill the page (DECISIONS.md
+    //   A35). null = the bifold, which leaves the bar's margins empty, as
+    //   it always has.
     // - coversStandOnShelf: with shelves on and Stretch off, whether a
     //   square or wide cover stands on its shelf (A31). The bifold centers
     //   it above the shelf, as it always has.
@@ -165,6 +170,7 @@
         keepsUploadOnCountChange: false,
         classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
         classicSideShare: {},
+        classicNoHeaderAspect: null,
         coversStandOnShelf: false,
         honeycomb: { linePt: 6, phases: 4 },
         jigsaw: { maxRows: 7, apart: false },
@@ -214,6 +220,7 @@
         keepsUploadOnCountChange: true,
         classicGrids: { 15: [3, 5], 18: [3, 6] },
         classicSideShare: { 18: 0.6 },
+        classicNoHeaderAspect: 2 / 3,
         coversStandOnShelf: true,
         honeycomb: { linePt: 4, phases: 24 },
         jigsaw: { maxRows: 10, apart: true },

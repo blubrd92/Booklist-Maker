@@ -42,6 +42,15 @@ It was checked both ways when it was built: two consecutive runs were 19/19
 identical, and a planted 3 px change to the print-mode padding failed exactly
 the four inside-page print and PDF captures and nothing else.
 
+## Before and after launch
+
+`check:bifold` runs the site with `CONFIG.TRIFOLD_ENABLED` as committed. The
+chunk scripts always get it off, whatever config.js says, because they check
+both what `?trifold=1` turns on and that nothing shows without it; launching
+therefore breaks none of them. `CHECK_LAUNCHED=1` in front of either serves it
+on, to rehearse the launched site (checks that say "without ?trifold=1" then
+fail, by design). `chunks/8.1.mjs` always tests the launched site.
+
 ## print-kit.mjs
 
 The Checkpoint C print kit (chunk 5.1): three PDFs made with the real

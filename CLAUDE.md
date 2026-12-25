@@ -54,34 +54,89 @@ they match. Unlike `sri`, it needs no network.
 leaves a hash that no longer matches and the browser will refuse to load the
 resource. Both commands need network access to cdnjs.
 
-## Tri-fold format (in progress)
+## Formats: bifold and tri-fold
 
-A tri-fold format is being built by agents, chunk by chunk, on the `trifold`
-branch, which is merged into `main` only when the owner approves the final
-checkpoint (launch).
-On `main` it stays behind `CONFIG.TRIFOLD_ENABLED` (off on booklister.org
-until the owner launches it).
-To try it before then (`BookUtils.isTrifoldAvailable`): on localhost and
-127.0.0.1, add `?trifold=1` (only that; `check:bifold` and the chunk scripts
-rely on it). On a `*.pages.dev` preview, use the Tri-fold switch in the
-preview chip's panel, which is remembered in this browser and survives
-library switches; `?trifold=1` / `?trifold=0` override it for one load, and
-the `trifold` branch's own alias (`trifold.<project>.pages.dev`) starts on
-when nothing is remembered. Production hosts ignore all of it.
-Everything about it lives in `docs/trifold/`: `SPEC.md` (what, all owner
-decisions), `PLAN.md` (chunks and the progress ledger), `DECISIONS.md`,
-`NOTES.md`, and `mockup.html`. `_config.yml` excludes `docs/` from the GitHub
-Pages build, so none of it is published on booklister.org (Cloudflare preview
-builds still carry it). Run it with `/trifold`
-(`.claude/skills/trifold/`), which drives the `trifold-implementer`,
-`trifold-verifier` and `trifold-reviewer` agents in `.claude/agents/`.
+A list prints as a **bifold** (up to 15 titles) or a **tri-fold** (up to 20:
+three panels a side, four titles a panel), switched in the preview toolbar
+(`#format-control`). `CONFIG.TRIFOLD_ENABLED` decides whether the tri-fold is
+offered; while it is `false`, production hosts show no trace of it and render
+a tri-fold file as a bifold without losing anything in it. Launching is that
+flag plus `npm run stamp`; the steps, and why pulling it back means the flag
+and never a revert, are in `docs/trifold/PLAN.md`, "Checkpoint E: launch".
 
-**`npm run check:bifold` must stay 19/19 identical after any change to shared
-rendering code** (title blocks, panels, back cover, collage, print mode, PDF
-export), tri-fold work or not. It builds two real lists and compares screen,
-print-mode, PDF and cover images pixel for pixel. Never pass `--update`
-without the owner's approval; see `tools/trifold-check/README.md`.
-This section is folded into the rest of CLAUDE.md when the format launches.
+**To try it while the flag is off** (`BookUtils.isTrifoldAvailable`): on
+localhost and 127.0.0.1 add `?trifold=1`. On a `*.pages.dev` preview use the
+Tri-fold switch in the preview chip's panel, remembered in this browser;
+`?trifold=1` / `?trifold=0` override it for one load, and the `trifold`
+branch's own alias starts on when nothing is remembered.
+
+**What someone changing the code must know:**
+
+- **`CONFIG.FORMATS` is the one source of every size, limit, count and option
+  that differs between formats** (each field is explained there). Read it
+  through `BookUtils` (`getPageLayout`, `getTitlePanels`, `getMaxBooks`,
+  `getTitleBlockLayout`, `getBackPanelLayout`...) or
+  `CONFIG.FORMATS[getFormat()]`. `applyPageLayout()` turns it into inline
+  sizes and CSS variables; styles.css still holds the bifold's literal
+  numbers, and tests tie the two together. A "the bifold does it differently"
+  case is a field there, not an `if` on the format's name.
+- **`getFormat()` is the format on screen.** `_savedFormat` is only what Save
+  writes back (it can be `'trifold'` where that cannot show). Switch with
+  `setFormat()`; `setFormatState()` alone records without re-rendering.
+- **Every list holds 20 slots; walk `getFormatBooks()`, not `myBooklist`,**
+  for anything that stars, counts, transforms or gathers covers. Titles past
+  the format's slots are hidden, never changed or dropped. Stars and extra
+  covers are shared by both formats, so a list can hold more stars than its
+  cover count: draw the first `count`.
+- **Each format keeps its own** logo (`_brandingLogos`, written through
+  `setBrandingLogo`), cover count (`_coverCounts`), wrap choice
+  (`_descriptionWrap`) and cover header sizes (`renderHeaderSizes`,
+  `captureHeaderSizes`). The matching control shows the current format's
+  value only, so never read the other format's from the page.
+- **Saved fields**: `ui.format`, `ui.descriptionWrap`,
+  `ui.collageCoverCountTrifold`, `styles.coverTitle.trifoldSizesPt`,
+  `images.brandingTrifold` and `images.brandingTrifoldIsLibraryDefault`.
+  Missing ones read as the bifold or the default, so old files open unchanged.
+- **Panels a format does not use stay in the page, `hidden`**
+  (`#flap-panel`, `#inside-middle-panel`). Sortable must refuse them
+  (`onMove`), and nothing may give them an id rule with `display`.
+- **The front cover follows the switch.** One the app made is redrawn in the
+  new shape (`switchCoverFormat`), an uploaded one never is. Anything new that
+  puts something in the front cover box calls `dropFormatCoverRebuild()`
+  first; to cancel a cover being drawn call `discardCollageInFlight()`.
+- **Collage layouts on the narrow page have their own planners**
+  (`BookUtils.planMasonry`, `planStaggered`, `planTilted`, and options for
+  `planHoneycomb` and `planJigsaw`), turned on by fields in `FORMATS`. A
+  `null` or empty field is the bifold's original drawing code, which must not
+  change.
+- **Descriptions wrap under the cover box** through one class,
+  `.wraps-description` on `.list-item` (on by default for the tri-fold).
+- **The fit warning** (`checkPanelFit`) outlines a panel whose text is too
+  tall and names it in the toolbar. It measures what prints (unfilled prompts
+  left out), runs only where the tri-fold is available, and must never size
+  the toolbar row or reach the PDF.
+- **While a PDF is being made**, whatever replaces the whole list is locked:
+  `updateExportLocks()` for controls, `refuseDuringExport()` for actions.
+- **The tour runs in the bifold** and gives the user's format back. A step's
+  optional `formatNote` adds a sentence only where the format switch shows.
+
+**Checks.** `npm run check:bifold` must stay 19/19 identical after any change
+to shared rendering code (title blocks, panels, back cover, collage, print
+mode, PDF export), tri-fold work or not; never pass `--update` without the
+owner's approval. `npm run check:trifold` runs one acceptance script per
+chunk; they need Chromium and can run three at a time. Every chunk script gets
+config.js with the flag off, whatever the file says, so launching does not
+break them; `CHECK_LAUNCHED=1` rehearses the launched site with any of them
+(checks that say "without ?trifold=1" then fail, by design). See
+`tools/trifold-check/README.md`.
+
+**History and open ideas** live in `docs/trifold/`: `SPEC.md` (what, with the
+owner's decisions), `DECISIONS.md` (every other choice, with its numbers),
+`PLAN.md` (chunks and ledger), `NOTES.md` (traps, chunk by chunk). **Every
+suggestion waiting for the owner is in one list: NOTES.md, "Suggested for the
+owner".** `_config.yml` keeps `docs/` off the GitHub Pages build (Cloudflare
+previews still carry it). `/trifold` (`.claude/skills/trifold/`) runs further
+chunks with the agents in `.claude/agents/`.
 
 ## Architecture
 
@@ -134,7 +189,7 @@ assets/
   js/
     config.js                   CONFIG constants (loaded first as global)
     book-utils.js               BookUtils shared pure functions (loaded second)
-    app.js                      Core application logic (IIFE, ~12,800 lines)
+    app.js                      Core application logic (IIFE, ~13,400 lines)
     folio.js                    Animated cat mascot companion
     tour.js                     Guided tour system
     preview-helper.js           IIFE. Cloudflare Pages preview-only mode-picker
@@ -163,7 +218,8 @@ assets/
                                 `CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY`); a flip
                                 saves and reloads, the chip label adds
                                 "· tri-fold" when on, and library switches
-                                keep it. See the Tri-fold section.
+                                keep it. See "Formats: bifold and
+                                tri-fold".
     analytics.js                IIFE. Injects the Cloudflare Web Analytics
                                 beacon (cookieless page-view counting).
                                 Self-gates to `booklister.org` /
@@ -624,6 +680,7 @@ Supports three collage cover counts: 12 (standard), 16 (4×4), and 20 (extended)
 - Tilted: 16-count has its own `getImageForCell` branches: vertical offset uses a 12-count-style column-group pattern (4-title groups, period-3 row offset), horizontal centre uses a doubled 6-row pattern adapted from 20-count, and horizontal non-centre shares the sequential pattern with 20-count plus a period-3 column offset. The final `% totalImages` wrap is a defensive safety net, not something any branch relies on. These patterns are the bifold's; the tri-fold's Tilted is dealt by one rule for any count, `BookUtils.planTilted` (`CONFIG.FORMATS[f].tiltedCoverShare`)
 - **Every cover must load or nothing is drawn.** The grids size themselves from how many images arrived, so a partial set used to leave a hole (or drop a 12 to a smaller grid). `generateCoverCollage` now refuses when any cover fails, names the titles in the notification, and leaves the existing front cover in place
 - Layout drawing functions still iterate `images[imageIndex++]` (Classic, Bookshelf) or use `step % imageCount` cycling (Masonry, Staggered) — the loops are count-agnostic; only the grid dimension ternaries change per count
+- With no header, Classic and Bookshelf close up on the tri-fold (`classicNoHeaderAspect`); the bifold leaves the title bar's margins empty
 
 ### State Persistence
 - `serializeState()` writes `ui.jigsawSeed` (the Jigsaw cut; `applyState` defaults a missing value to 1, so older saves get the default cut)
@@ -670,6 +727,8 @@ Animated SVG cat companion with state-based animations and contextual quips.
 Guided tour with 6 sections: Getting Started, Search & Add Books, Your Booklist, Front Cover, Customize & Style, Export & Finish. (Step counts drift as steps are added, so don't cache a total here.)
 
 **Conditional steps come in matched pairs.** A step may carry a `condition()`; `showCurrentStep()` skips it when that returns false. The "Your Booklist" section uses this for a mutually exclusive pair occupying one slot, both gated on the `drafterEnabled()` helper at the top of `tour.js`: the **Magic button** step when the AI drafter is available, and a **write-the-description-yourself** step (spotlighting `.description-field`, mentioning that pasted text is stripped to plain text) when it isn't. The pair keeps the section the same length everywhere instead of the public tool coming up a step short. If you add another conditional step, prefer a pair over a bare skip, and keep the alternatives exhaustive.
+
+**The tour runs in the bifold** whatever the user's format, and gives it back on exit. A step may carry a `formatNote()` returning one sentence, added to its text only where the preview toolbar offers the tri-fold; a step that states a bifold number (12 covers) needs one.
 
 **Step counting is condition-aware.** `currentStepIndex` indexes the raw `steps` array, but every user-facing count goes through `isStepVisible` / `visibleStepCount` / `visibleStepOffset`. Counting the raw array both overstates the total and leaves a hole in the numbering (the public tool used to read "3 / 7" and jump straight to "5 / 7"). These helpers feed the panel's step counter, the section-picker card counts, and the full-tour total. Anything that *walks or seeks* steps still uses raw indices.
 
@@ -907,7 +966,7 @@ Seven test files cover the pure / DOM-light surfaces of the codebase:
 - `tests/extension-sort.test.js` — the extension popup's sort comparators
 - `tests/trifold-check.test.js` — `check:bifold -- --only=<name>` fails when no capture has that name
 
-Roughly 640 test cases total across the seven files. Exact counts drift as utilities are added; check `npm run test` output rather than relying on a number cached here.
+Roughly 900 test cases total across the seven files. Exact counts drift as utilities are added; check `npm run test` output rather than relying on a number cached here.
 
 `app.js` is not tested directly due to its heavy DOM dependency and IIFE encapsulation. The strategy is to push as much logic as possible out of `app.js` and into `book-utils.js` (or `config.js` for constants) where it can be tested in isolation.
 
@@ -922,7 +981,7 @@ This project uses IIFEs with globals — there are no ES6 imports to signal cros
 - **Before adding a utility function**, check `book-utils.js` — it may already exist. `BookUtils` has functions for cover validation, starred book filtering, cover counting, URL building, and collage readiness checks.
 - **Before adding or using a constant**, check `config.js` — it may already be in `CONFIG`. Layout dimensions, cover limits, timing values, API URLs, placeholder URLs, and font lists all live there.
 - **Before adding inline logic in `app.js`**, consider whether it belongs in `book-utils.js` as a shared, testable function instead.
-- **Before writing a new function**, search `app.js` for existing functions that do the same thing. At ~12,800 lines, it's easy to miss what's already there.
+- **Before writing a new function**, search `app.js` for existing functions that do the same thing. At ~13,400 lines, it's easy to miss what's already there.
 
 ### Never Hardcode These Values
 
@@ -1079,6 +1138,8 @@ When editing one file, check these related files:
 | `CONFIG.BYLINE_PREFIXES` | `book-utils.js` (`getBylinePrefixWords`/`getBylineOpenerWords`/`stripBylinePrefix`/`setBylinePrefix`/`getBylineLanguage` all read it), the drafter's output language (each entry's `language` is sent with every Magic button request, so a new word needs one, and `privacy.html` / `terms.html` describe the field), `app.js` `initBylinePrefixSelect()` (one option per entry) and `getAiDescription`'s author parse (strips the same words), `tests/config.test.js` (shape, no-duplicates, and the surname-particle guard on `opener`). Adding a word ships a new option and teaches the drafter parse in the same commit, which is the whole reason it is one list. **Decide `opener` deliberately**: on means the word may be matched mid-line as the tail of `Edited by` / `Escrito por`, and a surname particle with it on deletes the author's first name |
 | The cover header's sizes (`#cover-font-size`, `#line-N-size`) | The boxes show the shown format's sizes. `styles.coverTitle.simple` / `.lines` always hold the bifold's; the tri-fold's typed ones are in `styles.coverTitle.trifoldSizesPt` (null: in proportion to the bifold's, `BookUtils.getHeaderSizes`). In `app.js` go through `captureHeaderSizes()` / `renderHeaderSizes()`. Starting sizes are `CONFIG.FORMATS[f].headerSizesPt`, and the bifold's must match index.html (config test) |
 | `getCoverTitleStyles()` output shape in `app.js` | `buildLookTitleStyles()` in `app.js` — the looks-preview twin that must produce the same field names for `drawTitleBarAt` |
+| `CONFIG.FORMATS` (any size, limit, count or per-format option) | `styles.css` and `index.html` where they still hold the bifold's literal numbers (config tests tie them), `BookUtils`' format helpers, the tour's `formatNote` sentences and bifold wording (12 / 16 / 20 covers), `tools/trifold-check/chunks/` (they assert the numbers), and the counts named on `about.html` / `extension.html`. Changing a bifold entry needs the owner's word and a new baseline |
+| `#format-control`, `#flap-panel`, `#inside-middle-panel`, `#fit-warning`, `#description-wrap-toggle`, or `TRIFOLD_ENABLED: true/false` as written in `config.js` | `tools/trifold-check/lib.mjs` and its chunk scripts (`configWithFlag` rewrites that exact text), `tour.js` (`formatsOffered` reads `#format-control`), `preview-helper.js` |
 | CSS class names or IDs | `app.js` (DOM queries), `tour.js` (spotlight targets), `styles.css` |
 | Folio states or reactions | `folio.js` (definitions), `app.js` (triggers), `tour.js` (tour narration) |
 | BooklistApp public API | `tour.js` (calls `enterTourMode`, `exitTourMode`, `applyState`, `generateCoverCollage`, `updateBackCoverVisibility`, `resetZoom`, `fitToWidth`, `showMobileViewFor`) |

@@ -507,9 +507,39 @@ sizes from 6.3.
 ### Checkpoint E: launch
 The owner turns on `CONFIG.TRIFOLD_ENABLED`. Not an agent's call. The
 review page must also say:
-- **To pull the tri-fold after launch, set the flag back to false. Never
-  revert the code**: today's version cuts a 20-title list to 15 on its first
-  edit and drops its tri-fold logo (tested both ways).
+- **To pull the tri-fold after launch, set the flag back to false (and run
+  `npm run stamp`). Never revert the code**: today's version cuts a 20-title
+  list to 15 on its first edit and drops its tri-fold logo (tested both ways).
 - Add tri-fold logos to real libraries only after the new admin console is
   live, and refresh open admin tabs: today's console erases the field when a
   library is saved.
+
+**The steps** (rehearsed in 8.1 with the flag on: tests, both checks, tour,
+phone, preview chip):
+1. In `assets/js/config.js` set `TRIFOLD_ENABLED: true` (and drop the comment
+   above it that says not to).
+2. `npm run stamp`. The flag is inside a file whose address carries its
+   content hash; without this, browsers keep the old copy and the tests fail.
+3. `npm run lint && npm run test && npm run check:bifold && npm run
+   check:trifold`, all passing. No check or test needs editing.
+4. Merge `trifold` into `main` and push. Every host launches at once,
+   branded libraries included.
+5. The owner rewrites the sentences below. The pages are in the first person,
+   so these are proposals; nothing breaks if they wait.
+
+**Sentences that stop being true at launch:**
+
+| Where | Today | Proposed |
+|---|---|---|
+| index.html, `<meta name="description">` (search results) | "...builds cover collages, exports a bifold PDF." | "...builds cover collages, exports a print-ready bifold or tri-fold PDF." |
+| about.html, first paragraph | "You pick titles, arrange them on a two-page bifold, generate a cover collage..." | "You pick titles, arrange them on a bifold or a tri-fold, generate a cover collage..." |
+| about.html, How it works | "The output is an 11"x8.5" landscape bifold at 600 DPI. Print it double-sided, fold it in half, and you have a finished booklist." | "The output is an 11"x8.5" landscape sheet at 600 DPI. Print it double-sided, fold it in half (or in thirds for a tri-fold), and you have a finished booklist." |
+| about.html, How it works | "Booklister does one thing: two-page bifold booklists for library displays." | "Booklister does one thing: folded booklists for library displays, as a bifold with up to 15 titles or a tri-fold with up to 20." |
+| about.html, About Folio | "Booklister makes folios, so naming the mascot after the format felt right." | "Booklister started out making folios, so naming the mascot after the format felt right." |
+| extension.html, Multiple titles | "...since most published lists run longer than the 13-15 slots on a Booklister booklist." | "...since most published lists run longer than a Booklister booklist, which holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold." |
+| for-libraries.html, What a branded instance includes | "You would need to provide a logo image for your library with a min resolution of 3000 x 900 px so that it prints at high quality." | Add after it: "If you plan to make tri-folds, a second version at 1900 x 900 px fits their narrower panel better." |
+| README.md, PDF export | "...folded into a bifold brochure (back cover + front cover on one side, two inside panels on the other)" | "...folded into a bifold or tri-fold brochure" |
+
+Still true as they are: the "Why I built it" paragraph (it says what the owner
+wanted then), the social share image (it shows a bifold), the First 13 / 14 /
+15 buttons on extension.html, contact, privacy and terms.

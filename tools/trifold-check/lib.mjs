@@ -21,7 +21,7 @@
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
@@ -34,11 +34,26 @@ const MIME = {
   '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain',
 };
 
+/** config.js's text with CONFIG.TRIFOLD_ENABLED set to `launched`. */
+export function configWithFlag(text, launched) {
+  const flag = /TRIFOLD_ENABLED: (true|false)/;
+  if (!flag.test(text)) throw new Error('config.js: TRIFOLD_ENABLED not found');
+  return text.replace(flag, `TRIFOLD_ENABLED: ${launched}`);
+}
+
 /**
  * Serve the repo root on 127.0.0.1. Resolves to { server, origin }.
  * CHECK_PORT moves check:bifold off 8732, so two checkouts can run it at once.
+ *
+ * config.js is served with CONFIG.TRIFOLD_ENABLED off, whatever the file
+ * says, because the chunk scripts check both what `?trifold=1` turns on and
+ * that nothing shows without it: launching must not break them.
+ * `launched: true` serves it on, `null` as committed (check:bifold). The
+ * environment variable CHECK_LAUNCHED=1 (or 0) overrides all of them, to
+ * rehearse a launch with any script.
  */
-export function serveRepo(port = Number(process.env.CHECK_PORT) || 8732) {
+export function serveRepo(port = Number(process.env.CHECK_PORT) || 8732, { launched = false } = {}) {
+  const flag = process.env.CHECK_LAUNCHED ? process.env.CHECK_LAUNCHED === '1' : launched;
   const server = createServer((req, res) => {
     let rel = decodeURIComponent(req.url.split('?')[0]);
     if (rel.endsWith('/')) rel += 'index.html';
@@ -48,7 +63,8 @@ export function serveRepo(port = Number(process.env.CHECK_PORT) || 8732) {
       return;
     }
     res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
-    res.end(readFileSync(file));
+    const asIs = flag === null || relative(REPO_ROOT, file) !== join('assets', 'js', 'config.js');
+    res.end(asIs ? readFileSync(file) : configWithFlag(readFileSync(file, 'utf8'), flag));
   });
   return new Promise((ok, fail) => {
     server.once('error', fail);

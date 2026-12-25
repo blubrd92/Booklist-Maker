@@ -521,8 +521,8 @@ describe('CONFIG.FORMATS', () => {
     return Number(decl[1]);
   }
 
-  it('the flag ships off and the default format is the bifold', () => {
-    expect(C().TRIFOLD_ENABLED).toBe(false);
+  it('the flag is on or off (launching flips it) and the default format is the bifold', () => {
+    expect(typeof C().TRIFOLD_ENABLED).toBe('boolean');
     expect(C().DEFAULT_FORMAT).toBe('bifold');
     expect(Object.keys(FORMATS()).sort()).toEqual(['bifold', 'trifold']);
   });
@@ -664,6 +664,11 @@ describe('CONFIG.FORMATS', () => {
           expect(share).toBeLessThanOrEqual(1);
         }
         expect(typeof fmt().coversStandOnShelf).toBe('boolean');
+        // Classic's covers are 3:4; with no header they may only grow taller.
+        if (fmt().classicNoHeaderAspect !== null) {
+          expect(fmt().classicNoHeaderAspect).toBeGreaterThan(0.5);
+          expect(fmt().classicNoHeaderAspect).toBeLessThanOrEqual(0.75);
+        }
       });
 
       it('Honeycomb and Jigsaw have their settings', () => {
@@ -687,6 +692,7 @@ describe('CONFIG.FORMATS', () => {
       expect(B().honeycomb).toEqual({ linePt: 6, phases: 4 });
       expect(B().jigsaw).toEqual({ maxRows: 7, apart: false });
       expect(B().classicSideShare).toEqual({});
+      expect(B().classicNoHeaderAspect).toBe(null);
       expect(B().coversStandOnShelf).toBe(false);
     });
 

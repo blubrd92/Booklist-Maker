@@ -35,7 +35,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { URL } from 'node:url';
 import {
-  REPO_ROOT, bookEntry, dispatchLibraryConfig, launchBrowser, loadBooklist, makeSolidCovers,
+  REPO_ROOT, bookEntry, configWithFlag, dispatchLibraryConfig, launchBrowser, loadBooklist, makeSolidCovers,
   openApp, readLogo, reloadDraft, saveBooklist, searchFor, serveRepo, settle, stubOpenLibrary,
   uploadGenerated,
 } from '../lib.mjs';
@@ -140,10 +140,7 @@ async function previewContext({ launched = false } = {}) {
     if (!file.startsWith(REPO_ROOT) || !existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = readFileSync(file);
     if (path.endsWith('/config.js')) {
-      const flag = /TRIFOLD_ENABLED: (true|false)/;
-      const text = body.toString('utf8');
-      if (!flag.test(text)) throw new Error('config.js: TRIFOLD_ENABLED not found');
-      body = text.replace(flag, `TRIFOLD_ENABLED: ${launched}`);
+      body = configWithFlag(body.toString('utf8'), launched);
     }
     return route.fulfill({ status: 200, contentType: TYPES[extname(file)] || 'application/octet-stream', body });
   });

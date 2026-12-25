@@ -4147,7 +4147,7 @@ const BooklistApp = (function() {
   function drawLayoutClassic(ctx, canvas, images, styles, shouldStretch, options = {}) {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
-    const position = options.titleBarPosition || 'classic';
+    let position = options.titleBarPosition || 'classic';
 
     // `margin` is the gap around the title bar. Mutable so the 16-count
     // rescue below can grow it to absorb leftover vertical space.
@@ -4176,13 +4176,19 @@ const BooklistApp = (function() {
     // Clear it - we'll redraw at correct position
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvasWidth, bgH + 1);
+
+    // No header: one run of rows down the whole page, with no room left for
+    // a bar (it is drawn at the bottom, with nothing in it).
+    const { classicNoHeaderAspect } = CONFIG.FORMATS[getFormat()];
+    const closeUp = !bgH && !!classicNoHeaderAspect;
+    if (closeUp) { position = 'bottom'; rowsAbove = numRows; rowsBelow = 0; }
     
     // Calculate actual number of vGutters used
     const numVGutters = (position === 'top' || position === 'bottom') ? (numRows - 1) : 
                         (rowsAbove > 0 ? rowsAbove - 1 : 0) + (rowsBelow > 0 ? rowsBelow - 1 : 0);
     
     // Calculate available space
-    const marginCount = (position === 'top' || position === 'bottom') ? 1 : 2;
+    const marginCount = closeUp ? 0 : (position === 'top' || position === 'bottom') ? 1 : 2;
     const totalVerticalSpace = canvasHeight - bgH - marginCount * margin;
     
     // Gutter ratios
@@ -4232,6 +4238,10 @@ const BooklistApp = (function() {
         slotHeight = slotWidth / bookAspect;
       }
     }
+
+    // Rows as wide as the page allows leave height over, with no bar to take
+    // it: covers grow taller first, then the rows move apart.
+    if (closeUp) slotHeight = Math.min(slotHeightFromVertical, slotWidth / classicNoHeaderAspect);
 
     // Calculate actual gutters
     let vGutter = slotHeight * vGutterRatio;
@@ -4330,7 +4340,7 @@ const BooklistApp = (function() {
   function drawLayoutBookshelf(ctx, canvas, images, styles, shouldStretch, options = {}) {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
-    const position = options.titleBarPosition || 'classic';
+    let position = options.titleBarPosition || 'classic';
     
     const shelfLineWidth = 6 * (CONFIG.PDF_DPI / 72);
     const shelfColor = '#5D4037';
@@ -4363,6 +4373,11 @@ const BooklistApp = (function() {
     // Clear it - we'll redraw at correct position
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvasWidth, bgH + 1);
+
+    // No header: no room left for a bar (see drawLayoutClassic).
+    const { classicNoHeaderAspect } = CONFIG.FORMATS[getFormat()];
+    const closeUp = !bgH && !!classicNoHeaderAspect;
+    if (closeUp) { position = 'bottom'; rowsAbove = numRows; rowsBelow = 0; }
     
     // All rows have shelves underneath
     const numShelves = numRows;
@@ -4373,7 +4388,7 @@ const BooklistApp = (function() {
                         (rowsAbove > 0 ? rowsAbove - 1 : 0) + (rowsBelow > 0 ? rowsBelow - 1 : 0);
     
     // Calculate available space
-    const marginCount = (position === 'top' || position === 'bottom') ? 1 : 2;
+    const marginCount = closeUp ? 0 : (position === 'top' || position === 'bottom') ? 1 : 2;
     const totalVerticalSpace = canvasHeight - bgH - marginCount * margin - totalShelfHeight;
     
     // Gutter ratios
@@ -4410,6 +4425,7 @@ const BooklistApp = (function() {
         slotHeight = slotWidth / bookAspect;
       }
     }
+    if (closeUp) slotHeight = Math.min(slotHeightFromVertical, slotWidth / classicNoHeaderAspect);
 
     let vGutter = slotHeight * vGutterRatio;
     const hGutter = (canvasWidth - numCols * slotWidth) / (numCols - 1 + 2 * sideShare);
@@ -8901,7 +8917,14 @@ const BooklistApp = (function() {
     _brandingShowsFallback = pick.fallback;
     uploader.classList.toggle('is-fallback', pick.fallback);
     const hint = uploader.querySelector('.branding-fallback-hint');
-    if (hint) hint.hidden = !pick.fallback;
+    if (hint) {
+      hint.hidden = !pick.fallback;
+      // The uploader's name replaces its contents for a screen reader, so
+      // the hint is tied to it as its description.
+      hint.id = 'branding-fallback-hint';
+      if (pick.fallback) uploader.setAttribute('aria-describedby', hint.id);
+      else uploader.removeAttribute('aria-describedby');
+    }
   }
 
   /** Make src the current format's own logo (null removes it) and show it. */

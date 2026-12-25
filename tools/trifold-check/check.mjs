@@ -63,7 +63,7 @@ async function run() {
     console.log(`bifold check: FAILED, no capture's name contains "${ONLY}". Names: ${names.join(', ')}`);
     return 1;
   }
-  const { server, origin } = await serveRepo();
+  const { server, origin } = await serveRepo(undefined, { launched: null });
   const browser = await launchBrowser();
   const chromiumVersion = browser.version();
   const captures = {};          // name -> PNG buffer

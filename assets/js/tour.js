@@ -22,6 +22,9 @@
        prepare   - optional function to set up the view (open tabs, scroll, etc.)
        padding   - optional extra px around spotlight (default 8)
        condition - optional; step is skipped when it returns false
+       formatNote - optional function giving one sentence, added to the text
+                    only where the preview toolbar offers the tri-fold. The
+                    tour itself always runs in the bifold.
      ---------------------------------------------------------------- */
 
   /**
@@ -38,6 +41,13 @@
   function drafterEnabled() {
     // Same test as isDrafterAvailable() in app.js: gated instances only.
     return !!(window.LIBRARY_CONFIG && !window.LIBRARY_CONFIG.disableAutodrafter && window.LIBRARY_REQUIRES_AUTH === true);
+  }
+
+  // The format switch ships hidden; init() in app.js shows it where the
+  // tri-fold is available.
+  function formatsOffered() {
+    const control = document.getElementById('format-control');
+    return !!control && !control.hidden;
   }
 
   const SECTION_ORDER = [
@@ -98,6 +108,10 @@
         {
           target: '#list-name-input',
           text: "And right up here, give your booklist a name. It becomes the PDF filename when you export, so make it descriptive. You can change it anytime.",
+          formatNote: function() {
+            return 'The Format switch ' + (isPhoneLayout() ? 'below it' : 'nearby') + ' turns the list into a tri-fold, with room for up to '
+              + CONFIG.FORMATS.trifold.maxBooks[0] + ' titles; it is off during the tour.';
+          },
           state: 'idle',
           prepare: function() {
             const mainContent = document.querySelector('.main-content');
@@ -204,6 +218,7 @@
         },
         {
           target: '#inside-left-panel .list-item:first-child .star-button',
+          formatNote: function() { return 'A tri-fold cover needs ' + CONFIG.FORMATS.trifold.defaultCoverCount + '.'; },
           text: "The star icon marks a book for the front cover collage. Star at least 12 books if you want to create one. This sample list already has 12 starred.",
           phoneSheet: true,
           phoneTarget: '#book-edit-star-btn',
@@ -372,6 +387,9 @@
         {
           target: '.collage-cover-count-group',
           text: "Pick 12, 16, or 20 covers for the cover collage. The 16 and 20 modes open extra cover slots below where you can add supplementary images.",
+          formatNote: function() {
+            return 'On a tri-fold the choices are ' + CONFIG.FORMATS.trifold.coverCounts.join(' and ') + ', and every cover comes from your list.';
+          },
           state: 'evaluating',
           prepare: function() {
             openSidebarTab('tab-front-cover');
@@ -1396,7 +1414,8 @@
   }
 
   function stepText(step) {
-    return (step.phoneText && isPhoneLayout()) ? step.phoneText : step.text;
+    const text = (step.phoneText && isPhoneLayout()) ? step.phoneText : step.text;
+    return (step.formatNote && formatsOffered()) ? text + ' ' + step.formatNote() : text;
   }
 
   function showCurrentStep() {

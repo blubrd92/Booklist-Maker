@@ -11,7 +11,10 @@
  *   2. covers at least SPEC.md 7's 0.89 in (15) and 0.74 in (18) wide; the
  *      two side margins alike, at 18 narrower than the space between covers
  *   3. Stretch on fills every place in the grid, off keeps each cover's shape
- *   4. one shelf under every row, the page's full width, and every cover
+ *   4. with no header the rows are evenly spaced down the whole page, with
+ *      no hole where the title bar would be, and every bar position gives
+ *      the same cover (8.1, A35)
+ *   5. one shelf under every row, the page's full width, and every cover
  *      stands on it, square and wide ones with Stretch off too
  * And: the bifold keeps its own spacing and shelves.
  *
@@ -28,8 +31,10 @@ const W = 1913, H = 4800, DPI = 600;
 const HEADERS = ['Staff Picks', 'Staff Picks\nWinter Reading', "Women's History Month\nBiographies and Memoirs\nMarch 2027",
   'Novelas en español\npara el verano\nBiblioteca Pública\nJunio y julio'];
 const LOOKS = [['classic', 1], ['top', 0], ['center', 3], ['lower', 2], ['bottom', 1]];
-/** Without a header: the sixth look, not on the sheet. */
-const NO_HEADER = ['classic', -1];
+/** Without a header, where the bar would be: every place. One of them is on the sheet. */
+const NO_HEADER = LOOKS.map(([bar]) => [bar, -1]);
+/** With no header the rows close up (A35): no wider a gap than this, and covers between 2:3 and 3:4. */
+const NO_HEADER_GAP = 100;
 const SHELF = '#5d4037';
 const ROWS = { 15: 5, 18: 6 };
 const WIDTH_IN = { 15: 0.89, 18: 0.74 };
@@ -54,7 +59,7 @@ function faults(r, n, { shelves, stretch, noBar }) {
     if (p.x < -0.5 || p.y < -0.5 || p.x + p.w > W + 0.5 || p.y + p.h > H + 0.5) wrong.push(`title ${i + 1} runs off the page`);
     if (p.y < bar.y + bar.h && p.y + p.h > bar.y) wrong.push(`title ${i + 1} is under the bar`);
     pics.slice(i + 1).forEach((q, k) => { if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) wrong.push(`titles ${i + 1} and ${i + k + 2} overlap`); });
-    const a = stretch ? 0.75 : aspectOf(i);
+    const a = !stretch ? aspectOf(i) : noBar ? Math.min(0.75, Math.max(2 / 3, p.w / p.h)) : 0.75;
     if (Math.abs(p.w / p.h / a - 1) > 0.02) wrong.push(`title ${i + 1} is ${(p.w / p.h).toFixed(2)} wide to high, want ${a.toFixed(2)}`);
   });
   // A square or wide cover is as wide as its place in the grid, stretched or not.
@@ -76,10 +81,20 @@ function faults(r, n, { shelves, stretch, noBar }) {
     if (s.x > 0.5 || s.x + s.w < W - 0.5) wrong.push(`shelf ${k + 1} spans ${Math.round(s.x)} to ${Math.round(s.x + s.w)}`);
     if (s.y < bar.y + bar.h && s.y + s.h > bar.y) wrong.push(`shelf ${k + 1} is under the bar`);
   });
+  if (noBar) {
+    // Where each row stands (its shelf, or its covers' middles) steps evenly;
+    // Stretch on shows the gaps themselves.
+    const at = rows.map((row, k) => (shelves ? shelfRects.slice().sort((a, b) => a.y - b.y)[k].y : row[0].y + row[0].h / 2));
+    const steps = at.slice(1).map((y, k) => y - at[k]);
+    if (Math.max(...steps) - Math.min(...steps) > 2) wrong.push(`rows step by ${steps.map(Math.round)}`);
+    const gaps = rows.slice(1).map((row, k) => row[0].y - (rows[k][0].y + rows[k][0].h) - (shelves ? 50 : 0));
+    if (stretch && Math.max(...gaps) > NO_HEADER_GAP) wrong.push(`${gaps.map(Math.round)} px between rows`);
+  }
   // The first and last things on the page touch its edges.
   const top = Math.min(bar.y, ...pics.map(p => p.y));
   const end = Math.max(bar.y + bar.h, ...(shelves ? shelfRects.map(s => s.y + s.h) : pics.map(p => p.y + p.h)));
-  if (!near(top, 0) || !near(end, H)) wrong.push(`content from ${Math.round(top)} to ${Math.round(end)}`);
+  const room = noBar ? 3 : 1; // an unstretched 2:3 cover's own rounding
+  if (!near(top, 0, room) || !near(end, H, room)) wrong.push(`content from ${Math.round(top)} to ${Math.round(end)}`);
   return wrong;
 }
 
@@ -96,14 +111,19 @@ async function run({ n, shelves, out }) {
     for (const stretch of [true, false]) {
       const bad = [];
       const sizes = [];
-      for (const [bar, lines] of [...LOOKS, NO_HEADER]) {
+      const bare = new Set();
+      for (const [bar, lines] of [...LOOKS, ...NO_HEADER]) {
         const r = await drawCover(page, { layout: 'classic', shelves, stretch, bar, header: HEADERS[lines] || '', thumb: 200 });
         const why = faults(r, n, { shelves, stretch, noBar: lines < 0 });
         if (why.length) bad.push(`bar ${bar}, ${lines + 1} lines: ${why.slice(0, 3).join('; ')}`);
         sizes.push(Math.max(...r.pics.map(p => p.w)) / DPI);
-        if (lines >= 0) tiles[`${n}${shelves ? ' shelves' : ''}${stretch ? '' : ' unstretched'} ${bar}`] = r.thumb;
+        if (lines < 0) {
+          bare.add(JSON.stringify(r.pics.map(p => [p.x, p.y, p.w, p.h].map(Math.round))));
+          tiles[`${n}${shelves ? ' shelves' : ''}${stretch ? '' : ' unstretched'} no header`] = r.thumb;
+        } else tiles[`${n}${shelves ? ' shelves' : ''}${stretch ? '' : ' unstretched'} ${bar}`] = r.thumb;
       }
-      check(out, !bad.length, `${n} covers, shelves ${shelves ? 'on' : 'off'}, Stretch ${stretch ? 'on' : 'off'}: right at all five bar positions, 1 to 4 header lines and none; covers ${Math.min(...sizes).toFixed(2)} to ${Math.max(...sizes).toFixed(2)} in wide`, bad.join(' | '));
+      if (bare.size !== 1) bad.push(`no header: ${bare.size} different covers from the five bar positions`);
+      check(out, !bad.length, `${n} covers, shelves ${shelves ? 'on' : 'off'}, Stretch ${stretch ? 'on' : 'off'}: right at all five bar positions, 1 to 4 header lines, and closed up at all five with none; covers ${Math.min(...sizes).toFixed(2)} to ${Math.max(...sizes).toFixed(2)} in wide`, bad.join(' | '));
     }
     check(out, !errors.length, `${n} covers, shelves ${shelves ? 'on' : 'off'}: no page errors`, errors.join(' | '));
   } catch (err) {
@@ -136,7 +156,7 @@ try {
   jobs.forEach(({ out }) => console.log(out.join('\n')));
   const { page } = await openApp(browser, origin);
   await coverSheet(page, [15, 18].flatMap(n => [['', ' unstretched'], [' shelves', ' shelves unstretched']].flatMap(kinds =>
-    kinds.flatMap(kind => LOOKS.map(([bar]) => `${n}${kind} ${bar}`)).map((label, i) => ({ label, thumb: tiles[label], row: i === 0 })))).filter(t => t.thumb),
+    kinds.flatMap(kind => [...LOOKS, ['no header']].map(([bar]) => `${n}${kind} ${bar}`)).map((label, i) => ({ label, thumb: tiles[label], row: i === 0 })))).filter(t => t.thumb),
   join(TOOL_DIR, 'out', 'review', '7.1-classic.png'));
   check(last, true, 'contact sheet: tools/trifold-check/out/review/7.1-classic.png');
   console.log(last.join('\n'));

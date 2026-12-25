@@ -2,7 +2,10 @@
 
 What the next chunk needs to know: surprises, traps found in the code,
 invariants a chunk established. Newest last. Keep each note to a few lines
-and name the chunk. Folded into CLAUDE.md in chunk 8.1.
+and name the chunk. What anyone changing the code needs was folded into
+CLAUDE.md ("Formats: bifold and tri-fold") in chunk 8.1; this file keeps the
+detail. Everything offered to the owner is in one list at the end, "Suggested
+for the owner".
 
 ## From planning
 
@@ -603,6 +606,21 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - `check:bifold` deletes every PNG directly in `out/`, so 7.4.mjs saves its
   sheet in `out/review/`.
 
+## 8.1
+
+- `serveRepo(port, { launched })` rewrites `TRIFOLD_ENABLED` as it serves
+  config.js: off by default, on with `launched: true`, as committed with
+  `null` (check.mjs). `CHECK_LAUNCHED=1 node .../chunks/<id>.mjs` rehearses a
+  launch; only checks that say "without ?trifold=1" / "without the tri-fold"
+  may fail then (1.2, 3.2, 4.1, 4.3, 6.1, 6.2, 6.3, CP-B.1). check:bifold was
+  19/19 with it on.
+- 8.1.mjs walks the real tour by its Next button and compares the whole saved
+  list before and after. A tour step added or reworded needs no change there
+  unless it carries a `formatNote`.
+- A click made with `el.click()` pushes no undo step on controls that use
+  `bindPreChangeCapture` (they listen for the press). Use a control that calls
+  `pushUndo` itself, or a real mouse click.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
@@ -633,7 +651,11 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 
 ## Suggested for the owner
 
-Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
+The one list of ideas and leftovers waiting for the owner; nothing here is
+done, and nobody should do one unasked. What launching needs is not here: it
+is in PLAN.md, "Checkpoint E: launch".
+
+### Bifold behavior the chunks found and left alone
 
 - (2.1) After a title is deleted from the list, its search result's button
   goes back to "Add to List" but keeps `aria-label="Remove "<title>" from
@@ -682,16 +704,31 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   the shelf on the bifold** (on main too). The tri-fold stands them on it
   (A31); the same for the bifold is `coversStandOnShelf` in
   `CONFIG.FORMATS.bifold`.
+- (8.1) **On the bifold, a Classic cover with no header keeps the hole where
+  the title bar would be** (on main too): 0.14 in at Top and
+  Bottom and 0.28 in between rows at 12 and 20 covers, 0.6 to 0.75 in at 16.
+  The tri-fold closes it (A35); the same for the bifold is `classicNoHeaderAspect` in
+  `CONFIG.FORMATS.bifold`, though its rows then sit further apart.
+- (8.1) **The keyboard focus ring on the cover count buttons is cut off** (on
+  main too): the group hides everything outside itself, so tabbing to them
+  shows no ring. The format switch draws its ring inside the button instead;
+  one shared rule in styles.css would do both.
 
-## Owner suggestions from the December review (already on main; do not fix unasked)
-- (Fixed on main December 24, 2026: a title typed into an empty slot missing
-  from the PDF, additional covers lost on a drag, unfilled prompts printing,
-  Title Case after `¿` and `¡`.)
+- (8.1) **The upload boxes (covers, logo, front cover, QR code) cannot be
+  reached with the keyboard** (on main too): they are labels with a button's
+  role but no tab stop, around a hidden file input.
+
+### From the December review
 - A slot with only an author or a description counts as free, so the next
   Quick Add overwrites it.
 - "Alexie, Sherman; art by Ellen Forney" flips wrongly.
 - Escape does not cancel a drag; deleting a title by keyboard drops focus; a
   search result keeps its checkmark after its add is undone.
-- (Fixed on main December 24, 2026: the × removing the wrong additional
-  cover, straight drags by the handle, and a drag released over a greyed-out
-  star. chunks/CP-B.4.mjs pins the drags in both formats.)
+
+### New ideas from the tri-fold
+- (8.1) The Booklister Helper's "First 13 / 14 / 15" buttons stop short of a
+  tri-fold's 18 to 20. Adding 18 and 20 is an extension release (new version,
+  STORE_LISTING.md entry, `npm run build:store`).
+- (8.1) Nothing in the tool says how to fold a tri-fold (the left panel of
+  page 1 folds in first, so the front cover ends on top). One sentence in the
+  "PDF download started" message would do it.
