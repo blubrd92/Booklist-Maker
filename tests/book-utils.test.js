@@ -1931,6 +1931,124 @@ describe('getBylineOpenerWords', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Collage geometry: Tilted by cover count (the tri-fold's)
+// ---------------------------------------------------------------------------
+describe('BookUtils.planTilted', () => {
+  const W = 1913, H = 4800, GUTTER = 50;
+  const SHAPES = [2 / 3, 0.64, 1, 2 / 3, 4 / 3, 0.7, 2 / 3, 0.62];   // Stretch off: the covers' own
+  const ANGLES = [-45, -25, 0, 10, 45];
+  const at = { top: 0, classic: 0.25, center: 0.5, lower: 0.75, bottom: 1 };
+  const zone = (pos, bar = 560) => (pos === 'none' ? { zoneTop: 0, zoneBottom: 0 } : {
+    zoneTop: pos === 'top' ? 0 : (H - bar) * at[pos] - 67,
+    zoneBottom: pos === 'bottom' ? H : (H - bar) * at[pos] + bar + 67,
+  });
+  const plan = (n, pos, more = {}) => globalThis.BookUtils.planTilted({
+    width: W, height: H, ...zone(pos), tiltDegree: -25, offsetDirection: 'vertical', scale: 1, gutter: GUTTER,
+    share: globalThis.CONFIG.FORMATS.trifold.tiltedCoverShare, aspects: new Array(n).fill(2 / 3), ...more,
+  });
+  // The most any copy of each title shows.
+  const shown = ({ cells }, n) => Array.from({ length: n }, (_, t) => Math.max(0, ...cells.filter((c) => c.t === t).map((c) => c.vis)));
+  /** Pairs of visible copies of one title with no more than 1.5 gutters between them. */
+  const beside = ({ cells }, deg) => {
+    const rad = deg * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+    const seen = cells.filter((c) => c.vis > 0.03);
+    return seen.flatMap((a, i) => seen.slice(0, i).filter((b) => {
+      const dx = a.cx - b.cx, dy = a.cy - b.cy;
+      return a.t === b.t && Math.max(Math.abs(dx * cos + dy * sin) - (a.w + b.w) / 2, Math.abs(dy * cos - dx * sin) - (a.h + b.h) / 2) < 1.5 * GUTTER;
+    })).length;
+  };
+  const places = ['top', 'classic', 'center', 'lower', 'bottom', 'none'];
+
+  for (const n of [15, 18]) {
+    for (const offsetDirection of ['vertical', 'horizontal']) {
+      it(`${n} covers, ${offsetDirection} offset: every title shows, never beside itself, at any bar position and tilt`, () => {
+        places.forEach((pos, p) => ANGLES.forEach((tiltDegree, a) => {
+          // Alternate one shape and the covers' own, so both meet every bar position and tilt.
+          const aspects = Array.from({ length: n }, (_, i) => ((p + a) % 2 ? SHAPES[i % SHAPES.length] : 2 / 3));
+          const what = `${pos}, ${tiltDegree}`;
+          const made = plan(n, pos, { tiltDegree, offsetDirection, aspects });
+          expect(Math.min(...shown(made, n)), what).toBeGreaterThanOrEqual(0.85);
+          expect(beside(made, tiltDegree), what).toBe(0);
+        }));
+      }, 30000);
+    }
+    it(`${n} covers: Cover Size 50 shows every title whole, 110 none less than 60 %`, () => {
+      for (const offsetDirection of ['vertical', 'horizontal']) {
+        for (const tiltDegree of [-45, 0, 45]) {
+          const small = plan(n, 'classic', { tiltDegree, offsetDirection, scale: 0.5 });
+          const large = plan(n, 'classic', { tiltDegree, offsetDirection, scale: 1.1 });
+          expect(Math.min(...shown(small, n))).toBeGreaterThan(0.99);
+          expect(Math.min(...shown(large, n))).toBeGreaterThan(0.6);
+          expect(beside(small, tiltDegree) + beside(large, tiltDegree)).toBe(0);
+        }
+      }
+    }, 30000);
+  }
+
+  it('one copy of every title with its gutters takes the share it is given', () => {
+    for (const offsetDirection of ['vertical', 'horizontal']) {
+      const aspects = SHAPES.concat(SHAPES.slice(0, 7));
+      const { size } = plan(15, 'center', { offsetDirection, aspects });
+      const area = aspects.reduce((sum, a) => sum + (size + GUTTER) * ((offsetDirection === 'vertical' ? size / a : size * a) + GUTTER), 0);
+      const { zoneTop, zoneBottom } = zone('center');
+      expect(area / (W * (H - zoneBottom + zoneTop))).toBeCloseTo(globalThis.CONFIG.FORMATS.trifold.tiltedCoverShare, 3);
+    }
+  });
+
+  it('Cover Size scales the covers and is held to 50 to 110 %', () => {
+    const { size } = plan(15, 'classic');
+    expect(plan(15, 'classic', { scale: 0.8 }).size).toBeCloseTo(size * 0.8, 6);
+    expect(plan(15, 'classic', { scale: 3 }).size).toBeCloseTo(size * 1.1, 6);
+    expect(plan(15, 'classic', { scale: 0.1 }).size).toBeCloseTo(size * 0.5, 6);
+  });
+
+  it('covers keep their shapes and each line reads through the list in order', () => {
+    const aspects = Array.from({ length: 15 }, (_, i) => SHAPES[i % SHAPES.length]);
+    // Tilt 0 and a vertical offset: a line is a column, one x.
+    const { cells, size } = plan(15, 'classic', { tiltDegree: 0, aspects });
+    cells.forEach((c) => { expect(c.w).toBe(size); expect(c.w / c.h).toBeCloseTo(aspects[c.t], 6); });
+    const columns = new Map();
+    cells.forEach((c) => { const x = Math.round(c.cx); columns.set(x, (columns.get(x) || []).concat(c)); });
+    expect(columns.size).toBeGreaterThan(2);
+    columns.forEach((column) => {
+      column.sort((a, b) => a.cy - b.cy).slice(1).forEach((c, i) => {
+        expect(c.t).toBe((column[i].t + 1) % 15);
+        expect(c.cy - c.h / 2 - (column[i].cy + column[i].h / 2)).toBeCloseTo(GUTTER, 6);
+      });
+    });
+  });
+
+  it('vis is the share left showing in one piece', () => {
+    // Untilted, against the page's edges and the bar, by hand.
+    const { zoneTop, zoneBottom } = zone('classic');
+    const { cells } = plan(15, 'classic', { tiltDegree: 0 });
+    const over = (lo, hi, from, to) => Math.max(0, Math.min(hi, to) - Math.max(lo, from));
+    cells.forEach((c) => {
+      const x = over(c.cx - c.w / 2, c.cx + c.w / 2, 0, W);
+      const y = Math.max(over(c.cy - c.h / 2, c.cy + c.h / 2, 0, zoneTop), over(c.cy - c.h / 2, c.cy + c.h / 2, zoneBottom, H));
+      expect(c.vis).toBeCloseTo(x * y / (c.w * c.h), 6);
+    });
+  });
+
+  it('the same input gives the same plan', () => {
+    expect(plan(18, 'lower')).toEqual(plan(18, 'lower'));
+  });
+
+  it('odd shapes, a bar over the whole page and one cover still give a plan', () => {
+    const banner = Array.from({ length: 15 }, (_, i) => (i === 3 ? 3 : i === 9 ? 0.35 : NaN));
+    for (const offsetDirection of ['vertical', 'horizontal']) {
+      const made = plan(15, 'classic', { aspects: banner, offsetDirection });
+      expect(Math.min(...shown(made, 15))).toBeGreaterThan(0.6);
+      expect(beside(made, -25)).toBe(0);
+    }
+    const { size } = plan(15, 'top', { zoneTop: 0, zoneBottom: H });
+    expect(size).toBeGreaterThan(100);
+    expect(plan(1, 'classic').cells.length).toBeGreaterThan(0);
+    expect(plan(0, 'classic').cells).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Collage geometry: Honeycomb and Jigsaw
 // ---------------------------------------------------------------------------
 

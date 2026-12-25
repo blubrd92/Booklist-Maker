@@ -97,6 +97,11 @@
     //   format's follow the bifold's in the proportion these two entries
     //   set until one is typed there (BookUtils.getHeaderSizes). The
     //   tri-fold's were measured at its 1913 px (DECISIONS.md A29).
+    // - tiltedCoverShare: Tilted at 100% Cover Size draws covers whose
+    //   whole set, one of each title with its gutters, takes this share of
+    //   the page beside the title bar (BookUtils.planTilted; measured in
+    //   DECISIONS.md A34). null = the bifold's own patterns in app.js,
+    //   hand-tuned for 12, 16 and 20 covers.
     // - wrapDescriptionDefault: whether descriptions flow under the cover
     //   box by default (each format remembers its own setting).
     FORMATS: {
@@ -134,6 +139,7 @@
         keepsUploadOnCountChange: false,
         classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
         headerSizesPt: { simple: 40, lines: [35, 25, 20] },
+        tiltedCoverShare: null,
         wrapDescriptionDefault: false,
       },
       trifold: {
@@ -176,6 +182,7 @@
         keepsUploadOnCountChange: true,
         classicGrids: { 15: [3, 5], 18: [3, 6] },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
+        tiltedCoverShare: 0.6,
         wrapDescriptionDefault: true,
       },
     },

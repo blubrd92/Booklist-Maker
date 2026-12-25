@@ -761,6 +761,11 @@ describe('CONFIG.FORMATS', () => {
       expect(T().headerSizesPt).toEqual({ simple: 20, lines: [22, 17, 14] });
     });
 
+    it('Tilted: the tri-fold sizes covers by share of the page, the bifold keeps its patterns (measured, decision A34)', () => {
+      expect(T().tiltedCoverShare).toBe(0.6);
+      expect(B().tiltedCoverShare).toBeNull();
+    });
+
     it('panel names: flap, back, front cover; inside left, inside middle, inside right', () => {
       expect(panels(T()).map((p) => [p.id, p.name])).toEqual([
         ['flap-panel', 'flap'], ['back-cover-panel', 'back'], ['front-cover-panel', 'front cover'],
