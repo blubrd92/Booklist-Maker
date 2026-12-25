@@ -622,6 +622,31 @@ for the owner".
   `bindPreChangeCapture` (they listen for the press). Use a control that calls
   `pushUndo` itself, or a real mouse click.
 
+## 9.1
+
+- `tools/trifold-check/type-study.mjs` measures any title / author /
+  description type (`measureCandidates`: length allowed, one-line author
+  lines, characters per line, gaps) and prints sheets (`buildSheets`); the
+  invented words are in `type-study-text.mjs` (`fitDescription(marked, max)`
+  gives a whole blurb at any length). For 9.3, add the pick to `SHEETS` or
+  `OTHERS` to re-measure it. No app change.
+- It draws Georgia as **Gelasio** (Google's font with Georgia's exact letter
+  widths, loaded under Georgia's name in the test page only), so titles wrap
+  as with real Georgia. Every other script still gets Liberation Serif,
+  which is narrower: 22 of the study's 60 titles take two lines, not 19.
+- Google Fonts does load here now, unlike "From planning" says. A web font
+  arrives late: load it (`document.fonts.load`) before measuring.
+- For 9.4: worth doing with any sheet. Share of 18-title lists that keep
+  10 px in all four full panels, every description at the length: sheet 3
+  (the type to build with, O22) 100% at 265 and 72% at 295 characters with
+  the invented titles, 90% and 10% with 20 real ones; sheet 2 100 / 85 and
+  86 / 5. So a short draft of at most 265 characters is what fits.
+- The script writes `results-numbers.md`; `results.md` (the owner's page
+  text) is by hand from it and goes stale on a re-run.
+- 9.1.mjs's first sheet must be the tool's starting type on the tri-fold:
+  when 9.3 changes that, update `SHEETS` or that check. run-chunks.mjs now
+  runs `CP-F` scripts after stage 9 and `CP-G` after stage 11.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
