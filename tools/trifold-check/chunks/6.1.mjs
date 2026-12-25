@@ -606,7 +606,7 @@ try {
     const c = await readFrontCover(page);
     check(await format(page) === 'trifold' && c.src === p1.src, 'afterwards the same cover is still there', brief(c));
     const said = await notice(page);
-    check(said.startsWith('PDF download started.') && !said.includes('front cover'), 'and the finishing message has nothing to say about it', said);
+    check(said.startsWith('PDF download started.') && !said.includes('The front cover'), 'and the finishing message has nothing to say about it', said);
   });
 
   const exportIdle = page => page.waitForFunction(() => !document.getElementById('export-pdf-button').disabled);

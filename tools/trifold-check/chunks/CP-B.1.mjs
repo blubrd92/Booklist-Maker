@@ -38,7 +38,7 @@ const J = JSON.stringify;
 
 const TRIFOLD = '/index.html?trifold=1';
 const TOL = 0.5; // CONFIG.FIT_WARNING_TOLERANCE_PX
-const EXPORT_DONE = 'PDF download started. Print at Default or Actual Size scaling for best quality.';
+const EXPORT_DONE = 'PDF download started. Print at Default or Actual Size scaling for best quality. Fold the front cover in last, so it ends on top.';
 
 // Measured on main (25930cc), Text & Styling tab, px: each style box's
 // height and the row under them (this environment's fonts).
@@ -295,7 +295,7 @@ try {
     one.books[0].description = 'Short.'; one.books[1].description = 'Short.';
     await load(one);
     done = await exportNote();
-    check(done === EXPORT_DONE, 'export with nothing tight: the message is main\'s', done);
+    check(done === EXPORT_DONE, 'export with nothing tight: only the message and how to fold', done);
 
     // 5a. Blank slots: three titles and a blank in the inside left, larger
     // description type. The blocks that print fit; with the blank they do not.

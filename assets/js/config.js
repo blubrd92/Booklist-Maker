@@ -133,6 +133,10 @@
     //   the page beside the title bar (BookUtils.planTilted; measured in
     //   DECISIONS.md A34). null = the bifold's own patterns in app.js,
     //   hand-tuned for 12, 16 and 20 covers.
+    // - foldHint: how to fold it, added to the "PDF download started"
+    //   message. '' = the bifold, which needs no telling. It names the
+    //   front cover, not left or right, because those swap when the sheet
+    //   is turned over (DECISIONS.md A38).
     // - wrapDescriptionDefault: whether descriptions flow under the cover
     //   box by default (each format remembers its own setting).
     FORMATS: {
@@ -178,6 +182,7 @@
         staggered: null,
         headerSizesPt: { simple: 40, lines: [35, 25, 20] },
         tiltedCoverShare: null,
+        foldHint: '',
         wrapDescriptionDefault: false,
       },
       trifold: {
@@ -228,6 +233,7 @@
         staggered: { minRows: 4, maxCost: 0.6 },
         headerSizesPt: { simple: 20, lines: [22, 17, 14] },
         tiltedCoverShare: 0.6,
+        foldHint: 'Fold the front cover in last, so it ends on top.',
         wrapDescriptionDefault: true,
       },
     },

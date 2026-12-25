@@ -3230,6 +3230,11 @@ describe('BookUtils hidden-title messages', () => {
     expect(BookUtils.getCollageFormat(0, 0)).toBe(null);
   });
 
+  it('formatRoomierNote names the format that holds more, or nothing', () => {
+    expect(BookUtils.formatRoomierNote('bifold')).toBe('A tri-fold holds up to 20.');
+    expect(BookUtils.formatRoomierNote('trifold')).toBe('');
+  });
+
   it('formatNoEmptySlots says titles are hidden, or nothing when none are', () => {
     const f = BookUtils.formatNoEmptySlots;
     expect(f({ hidden: 0, seen: 0, other: 'trifold' })).toBe('');

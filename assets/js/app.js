@@ -7395,12 +7395,16 @@ const BooklistApp = (function() {
       return;
     }
 
+    // Said wherever the paste is too long for this format and another holds more.
+    const roomier = _trifoldAvailable ? BookUtils.formatRoomierNote(getFormat()) : '';
+    const roomierNote = roomier && ' ' + roomier;
+
     const blanks = [];
     for (let i = 0; i < myBooklist.length; i++) {
       if (myBooklist[i].isBlank && i < MAX_BOOKS) blanks.push(i);
     }
     if (blanks.length === 0) {
-      setError(noEmptySlotsMessage('No empty title slots. Remove a title first or turn off the QR / branding toggles.'));
+      setError(noEmptySlotsMessage('No empty title slots. Remove a title first or turn off the QR / branding toggles.' + roomierNote));
       return;
     }
 
@@ -7477,11 +7481,12 @@ const BooklistApp = (function() {
       const addedIdx = new Set(valid.slice(0, toAdd).map(function(v) { return v.idx; }));
       textarea.value = BookUtils.removeQuickAddRows(textarea.value, addedIdx, parsed.headerSkipped);
       let msg = 'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.';
-      if (overflow > 0) msg += ' ' + overflow + ' didn’t fit (no more empty slots).';
+      const showRoomier = overflow > 0 && !!roomierNote;
+      if (overflow > 0) msg += ' ' + overflow + ' didn’t fit (no more empty slots).' + roomierNote;
       if (skipped > 0) msg += ' ' + skipped + ' skipped (missing Title or Author).';
       msg += headerNote + truncNote;
       msg += ' The rows that weren’t added are still in the box.';
-      showNotification(msg, 'info');
+      showNotification(msg, 'info', true, showRoomier ? CONFIG.NOTIFICATION_DURATION_LONG_MS : null);
     }
   }
 
@@ -8389,7 +8394,7 @@ const BooklistApp = (function() {
       // failed, or had too few covers) prints as it is; say so at the end.
       const coverNote = _trifoldAvailable
         ? BookUtils.formatCoverExportNotice({ format: getFormat(), madeFor: getMadeCoverFormat() }) : '';
-      const notes = [coverNote, tightPanels].filter(Boolean).map(note => ' ' + note).join('');
+      const notes = [CONFIG.FORMATS[getFormat()].foldHint, coverNote, tightPanels].filter(Boolean).map(note => ' ' + note).join('');
       
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({

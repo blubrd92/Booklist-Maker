@@ -673,6 +673,11 @@ describe('CONFIG.FORMATS', () => {
         }
       });
 
+      it('its folding hint is a sentence or empty, and never says left or right', () => {
+        expect(fmt().foldHint).toMatch(/^$|^[A-Z].*\.$/);
+        expect(fmt().foldHint).not.toMatch(/left|right/i);
+      });
+
       it('Honeycomb and Jigsaw have their settings', () => {
         expect(fmt().honeycomb.linePt).toBeGreaterThan(0);
         expect(fmt().honeycomb.phases).toBeGreaterThanOrEqual(4);
@@ -696,6 +701,7 @@ describe('CONFIG.FORMATS', () => {
       expect(B().classicSideShare).toEqual({});
       expect(B().classicNoHeaderAspect).toBe(null);
       expect(B().coversStandOnShelf).toBe(false);
+      expect(B().foldHint).toBe('');
     });
 
     it('header starting sizes are the size boxes\' values in index.html', () => {

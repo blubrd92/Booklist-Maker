@@ -736,9 +736,12 @@ https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT
   search result keeps its checkmark after its add is undone.
 
 ### New ideas from the tri-fold
-- (8.1) **Pasting 18 titles into a bifold list says 5 didn't fit** and never
-  mentions that the tri-fold holds them; closing Quick Add then drops those
-  rows.
+- (CP-E.1) **Closing Quick Add drops the rows that didn't fit.** The message
+  now says a tri-fold holds up to 20, but to switch, the user has to close the
+  window, and opening it again empties the box. Pasting the whole list again
+  would add the first titles twice. Keeping leftover rows in the box until
+  they are added or deleted would close the gap (`openQuickAddModal` clears
+  it).
 - (8.1) **On phones the format switch is only in the Preview view**, while a
   new visitor starts in Edit, so they may not find it before adding titles.
 - (8.1) **The switch makes the toolbar taller at some window widths**, so the
@@ -749,6 +752,3 @@ https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT
 - (8.1) The Booklister Helper's "First 13 / 14 / 15" buttons stop short of a
   tri-fold's 18 to 20. Adding 18 and 20 is an extension release (new version,
   STORE_LISTING.md entry, `npm run build:store`).
-- (8.1) Nothing in the tool says how to fold a tri-fold (the left panel of
-  page 1 folds in first, so the front cover ends on top). One sentence in the
-  "PDF download started" message would do it.

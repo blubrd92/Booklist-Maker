@@ -1669,6 +1669,19 @@
     },
 
     /**
+     * Where a paste has more titles than `format` holds: the roomiest
+     * format that holds more, "A tri-fold holds up to 20." '' when none does.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {string}
+     */
+    formatRoomierNote: function(format) {
+      const self = this;
+      const room = function(key) { return self.getMaxBooks(key, 0); };
+      const best = Object.keys(CONFIG.FORMATS).reduce(function(a, b) { return room(b) > room(a) ? b : a; }, format);
+      return best === format ? '' : 'A ' + CONFIG.FORMATS[best].label.toLowerCase() + ' holds up to ' + room(best) + '.';
+    },
+
+    /**
      * The tri-fold logo a loaded state gives the list. Normally the one
      * it carries: null there means the user deleted it. A state from
      * before the tri-fold has no `brandingTrifold` key at all; if its
