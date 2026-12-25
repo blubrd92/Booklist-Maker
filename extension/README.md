@@ -16,10 +16,10 @@ A small browser extension that captures a title record from a BiblioCommons libr
 ### Curated list with per-title selection
 
 1. Open any BiblioCommons list page (URL contains `/v2/list/`), e.g. staff picks or themed reading lists.
-2. Click the toolbar icon. The popup opens on the **Capture** tab showing every title on the list with a checkbox, cover thumbnail, title, author, and call number.
-3. Pick the titles you want. All titles are checked by default. Use the **All** and **None** buttons for quick presets, or the **First** buttons, which pick as many titles as a booklist holds: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold. Or check/uncheck individual rows.
+2. Click the toolbar icon. The popup opens on the **Capture** tab showing every title on the list with a checkbox, cover thumbnail, title, author, and call number. BiblioCommons shows a list 20 titles at a time, so on a longer list the extension presses the page's own **Show next 20 items** button while the popup is open, and the titles join the popup as they load ("Loading 40 of 100…"). You can pick and capture at any time; closing the popup or capturing stops the loading. After 10 presses (200 more titles) it waits for you to click **Load more**, and if the page doesn't answer it says so and offers **Try again**, or asks you to reload the page if its button is gone.
+3. Pick the titles you want. The first 20 titles are checked to begin with, which is every title on a shorter list; the rest of a long list comes in unchecked. Use the **All** and **None** buttons for quick presets (after **All**, titles still loading come in checked too), or the **First** buttons, which pick as many titles as a booklist holds: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold. Or check/uncheck individual rows.
 4. Optionally pick a **Sort** order: **List order** (the curator's order, the default), **Title** (ignores leading The/A/An), **Author (last name)**, or **Call number** (lettered numbers like FIC ahead of Dewey, numerically ordered). The sort drives both the rows you see and the order of the captured TSV, so the list pastes into Booklister already arranged. The First N presets pick the first N of the current sort. Sort resets to List order each time the popup opens. Note the sort uses the call number listed on the list page; the captured call number is later refined per branch and can occasionally differ.
-5. Click **Capture N titles**. The popup closes and the extension captures the selected titles, fetching their per-branch call numbers and covers in parallel. Takes ~5-10 seconds for 13 titles.
+5. Click **Capture N titles**. The popup closes and the extension captures the selected titles, fetching their per-branch call numbers and covers in parallel. Takes ~5-10 seconds for 13 titles, about a minute for every 100.
 6. A multi-row TSV is copied to your clipboard. Paste into Booklister's Quick Add → Multiple titles tab.
 
 > **Why per-title selection?** Most curated BiblioCommons lists run 20-50+ titles, but a Booklister booklist holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold. Pre-selecting the right subset on the BiblioCommons side saves you from picking and trimming inside Booklister later.
@@ -81,12 +81,14 @@ If the availability API can't be reached for any reason, the extension falls bac
 
 ## What it does NOT collect or transmit
 
-The extension makes two network calls per capture, both to public-facing services your library's catalog already uses:
+The extension makes two network calls per captured title, both to public-facing services your library's catalog already uses:
 
 1. `/v2/libraries/{library}/bibs/{bib}/availability` on `gateway.bibliocommons.com`, the same request your catalog page itself makes when you click "Availability by location."
 2. The cover image from whichever cover provider your library's catalog uses (commonly `*.syndetics.com` or `*.hoopladigital.com`), the same image your catalog page embeds in the title's record.
 
-Both calls go directly from your browser to those services. Nothing is sent to Booklister or to any server I control.
+On a list longer than 20 titles it also presses the page's own button for more, and the page then loads them exactly as if you had pressed it.
+
+All of this goes directly from your browser to those services. Nothing is sent to Booklister or to any server I control.
 
 There is no analytics. No tracking. The TSV row goes from the page directly to your clipboard, in the browser, locally.
 
@@ -103,6 +105,7 @@ There is no analytics. No tracking. The TSV row goes from the page directly to y
 
 - **BiblioCommons-only**, on purpose. Adding adapters for other catalog systems would be a separate extension or a separate adapter file.
 - **Search results pages** (`/search?...`) are not supported. Search results don't carry per-title call numbers in the page state, so capture quality would be much worse than the record / list flows. Use single-record or list-page capture instead.
+- **Web links on a list** are skipped: a BiblioCommons list can hold links to web pages, which have no record to capture.
 - **Brittle to BiblioCommons redesigns.** They run a single SaaS codebase, so this is rare in practice (~1-2 times a year), but selectors / API shapes may need a refresh occasionally.
 
 ## License

@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 
 export const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(TOOL_DIR, '..', '..');
@@ -1732,6 +1732,158 @@ export async function openHelperPopup(browser, origin, { bibs, font = 'Inter' })
   await page.waitForSelector('#capture-list:not(.hidden)');
   return { page, errors };
 }
+
+/* Runs in the page: browser.* for the popup and the content script, joined
+   by a BroadcastChannel the way the browser joins them. Everything that
+   crosses it is kept in window.__sent. window.close() ends its ports, as a
+   popup closing does, and sets window.__closed. */
+function HELPER_BRIDGE(side) {
+  const wire = new window.BroadcastChannel('helper');
+  const handlers = {}, listeners = { message: [], connect: [] }, ports = {}, waiting = {};
+  let next = 0;
+  const event = list => ({ addListener: fn => list.push(fn) });
+  const post = m => { window.__sent.push(m); wire.postMessage({ from: side, ...m }); };
+  const makePort = (id, name) => {
+    const port = ports[id] = { name, message: [], closed: [], open: true };
+    port.api = {
+      name, onMessage: event(port.message), onDisconnect: event(port.closed),
+      postMessage: msg => { if (!port.open) throw new Error('disconnected port'); post({ kind: 'port', id, msg }); },
+      disconnect: () => { if (port.open) { port.open = false; post({ kind: 'end', id }); } },
+    };
+    return port;
+  };
+  handlers.ask = m => listeners.message.forEach(fn => fn(m.msg, {}, reply => post({ kind: 'answer', id: m.id, msg: reply })));
+  handlers.answer = m => { waiting[m.id]?.(m.msg); delete waiting[m.id]; };
+  handlers.connect = m => listeners.connect.forEach(fn => fn(makePort(m.id, m.name).api));
+  handlers.port = m => { if (ports[m.id]?.open) ports[m.id].message.forEach(fn => fn(m.msg)); };
+  handlers.end = m => { const p = ports[m.id]; if (p?.open) { p.open = false; p.closed.forEach(fn => fn()); } };
+  wire.onmessage = ({ data }) => { if (data.from !== side) handlers[data.kind](data); };
+  const endPorts = () => Object.values(ports).forEach(p => p.api.disconnect());
+  window.__sent = [];
+  window.close = () => { window.__closed = true; endPorts(); };
+  window.addEventListener('pagehide', endPorts);
+  const get = async d => d, set = async () => {};
+  window.browser = {
+    tabs: {
+      query: async () => [{ id: 1, url: 'https://example.bibliocommons.com/v2/list/display/1/2' }],
+      sendMessage: (_tab, msg) => new Promise(done => { const id = `${side}${next++}`; waiting[id] = done; post({ kind: 'ask', id, msg }); }),
+      connect: (_tab, { name }) => { const id = `${side}${next++}`; const port = makePort(id, name); post({ kind: 'connect', id, name }); return port.api; },
+    },
+    runtime: {
+      onMessage: event(listeners.message), onConnect: event(listeners.connect),
+      // The background script's one job here: covers as data URLs.
+      sendMessage: async msg => { (window.__covers ??= []).push(msg.url); return { ok: true, dataUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }; },
+    },
+    storage: { sync: { get, set }, local: { get, set, remove: set }, onChanged: event([]) },
+  };
+}
+
+/**
+ * The extension's real content script on a stub BiblioCommons list page,
+ * and its real popup beside it. `titles`: [{ bibId, title, subTitle, author,
+ * callNumber }], a null standing for a web link; the page holds the first 20
+ * in its embedded data and as cards, and its button adds 20 cards at a time.
+ * `claims` is the number of items it says it has. What a press does is
+ * window.__answer(addCards) on the page: `delay` ms and then the cards,
+ * unless a test replaces it. window.__presses has the time of each press,
+ * window.__copied what reached the clipboard, and `gateway` counts holdings
+ * requests ({ asked, atOnce }). openPopup({ font }) can be called again.
+ */
+export async function openHelperOnList(browser, { titles, claims = titles.length, ranked = true, delay = 300 }) {
+  // Every request is answered below; the dead proxy keeps Chromium's own early
+  // connections from reaching the real site.
+  const context = await browser.newContext({ viewport: { width: 1000, height: 800 }, proxy: { server: 'http://127.0.0.1:9' } });
+  const site = 'https://example.bibliocommons.com';
+  const errors = [];
+  context.on('weberror', e => errors.push(e.error().message));
+  const gateway = { asked: [], atOnce: 0 };
+  let open = 0;
+  const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const card = (t, i) => `<li class="item" data-key="item${i}"><h2 class="item__title"><a class="item__title-link" href="${t ? `/v2/record/${t.bibId}` : 'https://example.org/reading'}">${ranked ? `${i + 1}. ` : ''}${xml(t ? t.title : 'A web page')}</a></h2>${t ? `<p class="item__subtitle">${xml(t.subTitle || '')}</p><a class="author-link">${xml(t.author)}</a><span class="item__additional-print-info">Somewhere : A Press, 2020 — ${xml(t.callNumber)}</span><img class="cp-jacket-cover" alt="" src="https://covers.test/index.aspx?isbn=${t.bibId}&amp;issn=/MC.GIF">` : ''}</li>`;
+  const first = titles.slice(0, 20);
+  const state = { list: {
+    items: first.map((t, i) => ({ itemId: `item${i}`, metadataId: t ? t.bibId : null, type: t ? 'bib' : 'web' })),
+    bibsByMetadataId: Object.fromEntries(first.filter(Boolean).map(t => [t.bibId, { title: t.title, subtitle: t.subTitle || '', authors: [t.author], callNumber: t.callNumber, imageUrl: `https://covers.test/index.aspx?isbn=${t.bibId}&issn=/LC.JPG` }])),
+    pagination: { count: claims, limit: 20, pages: Math.ceil(claims / 20), page: 1 },
+    list: { isRanked: ranked },
+  } };
+  // As on the site, but with words in another language: only data-key counts.
+  const listPage = `<!DOCTYPE html><title>List</title><script type="application/json" data-iso-key="_0">${JSON.stringify(state).replace(/</g, '\\u003c')}</script>
+    <ol class="items">${first.map(card).join('')}</ol><div class="pagination">${claims > 20 ? '<p>20/' + claims + '</p><button data-key="load-more">Mostrar 20 más</button>' : ''}</div>
+    <script>{
+      const later = ${JSON.stringify(titles.slice(20).map((t, i) => card(t, i + 20))).replace(/</g, '\\u003c')};
+      const list = document.querySelector('.items'), button = document.querySelector('button');
+      window.__presses = [];
+      window.__answer = add => setTimeout(add, ${delay});
+      const add = () => { list.insertAdjacentHTML('beforeend', later.splice(0, 20).join('')); if (list.children.length >= ${claims}) button.remove(); };
+      button?.addEventListener('click', () => { window.__presses.push(Date.now()); window.__answer(add); });
+    }</script>`;
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'gateway.bibliocommons.com') {
+      const bibId = url.pathname.split('/')[5];
+      gateway.asked.push(bibId);
+      gateway.atOnce = Math.max(gateway.atOnce, ++open);
+      await new Promise(done => setTimeout(done, 60));
+      open--;
+      return route.fulfill({ json: { entities: { bibItems: { a: { callNumber: `HELD ${bibId}`, local: true, availability: { statusType: 'AVAILABLE' } } } } }, headers: { 'Access-Control-Allow-Origin': site, 'Access-Control-Allow-Credentials': 'true' } });
+    }
+    if (url.origin !== site) return route.fulfill({ status: 404, body: '' });
+    if (url.pathname.startsWith('/v2/list/')) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: listPage });
+    if (url.pathname.endsWith('browser-polyfill.min.js')) return route.fulfill({ contentType: 'text/javascript', body: `(${HELPER_BRIDGE})('popup')` });
+    const file = join(REPO_ROOT, 'extension', url.pathname);
+    return existsSync(file) ? route.fulfill({ contentType: `${MIME[extname(file)]}; charset=utf-8`, body: readFileSync(file) }) : route.fulfill({ status: 404, body: '' });
+  });
+
+  const list = await context.newPage();
+  await list.goto(`${site}/v2/list/display/1/2`);
+  await list.evaluate(() => { window.navigator.clipboard.writeText = async text => { window.__copied = text; }; });
+  await list.addScriptTag({ content: `(${HELPER_BRIDGE})('page')` });
+  await list.addScriptTag({ path: join(REPO_ROOT, 'extension', 'content.js') });
+  const openPopup = async ({ font = 'Inter' } = {}) => {
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 440, height: 600 });
+    await popup.goto(`${site}/popup/popup.html`);
+    await popup.addStyleTag({ content: `body { font-family: "${font}", sans-serif !important; }` });
+    await popup.waitForSelector('#capture-list:not(.hidden)');
+    return popup;
+  };
+  return { context, list, openPopup, gateway, errors };
+}
+
+/** What the extension's popup shows on a list page. `picked` holds row numbers from 0. */
+export const readHelperList = popup => popup.evaluate(() => {
+  const shown = id => { const el = document.getElementById(id); return el.offsetWidth ? el.textContent : ''; };
+  const rows = [...document.querySelectorAll('#list .row')];
+  return {
+    titles: rows.map(r => r.querySelector('.title').textContent),
+    picked: rows.flatMap((r, i) => (r.querySelector('input').checked ? [i] : [])),
+    status: shown('load-status'), button: shown('load-more'),
+    count: shown('selected-count'), capture: shown('capture-list-btn'),
+  };
+});
+
+/**
+ * How the popup's control rows sit: per row the px to spare inside the
+ * popup, how far its parts are off one line, and the tallest part; then how
+ * far the page scrolls sideways, the popup's and the list's height, and one
+ * title's.
+ */
+export const measureHelperPopup = popup => popup.evaluate(() => {
+  const box = el => el.getBoundingClientRect();
+  return {
+    rows: [...document.querySelectorAll('.toolbar')].map(bar => {
+      const parts = [...bar.querySelectorAll('button, select, .toolbar-label, .first-n-format, .selected-count, .load-status')].filter(el => el.offsetWidth).map(box);
+      const mid = parts.map(r => (r.top + r.bottom) / 2);
+      return { spare: box(bar).right - 16 - Math.max(...parts.map(r => r.right)), offLine: Math.max(...mid) - Math.min(...mid), tallest: Math.max(...parts.map(r => r.height)) };
+    }),
+    select: box(document.getElementById('sort-select')).width,
+    sideways: document.documentElement.scrollWidth - 440,
+    height: document.body.offsetHeight,
+    list: document.getElementById('list').clientHeight,
+    row: document.querySelector('.row').offsetHeight,
+  };
+});
 
 /** Number of pages in a PDF file's bytes (page objects, not the /Pages tree). */
 export function countPdfPages(pdfBytes) {

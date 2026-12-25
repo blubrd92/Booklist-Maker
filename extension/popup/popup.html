@@ -181,6 +181,7 @@
     }
     .sort-toolbar select {
       flex: 1;
+      min-width: 0;
       padding: 5px 8px;
       font-size: 12px;
       font-family: inherit;
@@ -190,6 +191,13 @@
       border-radius: 5px;
       cursor: pointer;
     }
+    .load-status {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .load-status:empty { display: none; }
     .sort-toolbar select:focus-visible {
       outline: none;
       border-color: var(--primary);
@@ -499,6 +507,11 @@
           <option value="author">Author (last name)</option>
           <option value="callnumber">Call number</option>
         </select>
+        <!-- A list longer than 20 titles, while the page loads the rest:
+             how far it is, and a button when it stopped. Empty and gone
+             for a list that is all there. -->
+        <span class="load-status" id="load-status" role="status"></span>
+        <button id="load-more" class="hidden" type="button"></button>
       </div>
       <div class="toolbar continues">
         <button id="select-all" type="button">All</button>

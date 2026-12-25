@@ -627,15 +627,40 @@ for the owner".
 - **The extension is at 1.2.0 in the repo and 1.1.0 in the stores.** It goes
   up with the launch or after it, never before: its notes say Booklister
   makes tri-folds. `extension.html` already describes the new buttons, so
-  uploading at the launch keeps the two together. If 11.1 is done by then, its
-  note joins the 1.2.0 entry in `STORE_LISTING.md`.
+  uploading at the launch keeps the two together. 11.1 is in
+  the same version.
 - `openHelperPopup(browser, origin, { bibs, font })` in lib.mjs drives the
   real popup on a stubbed list page; what it sends is in `window.__sent`.
-- The popup is 593 px tall and browsers cap it at 600, so progress or error
-  text for 11.1 has to share a row (All / None / count has about 190 px
-  free) or take height from the list.
+- The popup is 593 px tall and browsers cap it at 600, so anything new has to
+  share a row or take height from the list. The Sort row is taken by 11.1's
+  loading status; All / None / count has about 190 px free.
 - `npm run build:store` serves on port 8732, like `check:bifold`: do not run
   both at once.
+
+## 11.1
+
+- `openHelperOnList(browser, { titles, claims, delay })` in lib.mjs runs the
+  real content script on a stub list page with the real popup beside it, ports
+  included; `openHelperPopup` (11.2) has a popup alone with canned titles.
+- **Not seen on the live site**, because it refuses list pages from here: how
+  the page looks while a load is running or has failed, a card for a web link,
+  and what address a card's cover has (the saved copy had local file names).
+  Ask the owner to try the unpacked extension on the 100-title list before the
+  upload: all 100 should arrive in about ten seconds, with covers. "Showing 99
+  of 100" at the end is normal: the site counts an item it shows no card for.
+  "Reload page." should appear only after a press that brought nothing.
+- **For the owner to decide before the upload: one sentence in privacy.html**
+  (not edited here). Its Helper section says the extension copies a title to
+  the clipboard and "That is the entire extent of what it does." It now also
+  presses a button on the page, which makes the page ask the library's catalog
+  for more. Proposed instead of that sentence: "On a list longer than 20
+  titles, it also presses the page's own button for showing more while its
+  popup is open, so your catalog loads the rest of the list just as if you had
+  pressed it yourself. That is the entire extent of what it does." The dates at
+  the top of the page change with it.
+- `tests/fixtures/bibliocommons-long-list.html` is that page trimmed to what
+  the reader needs; its comment says which parts are ours. Never commit the
+  saved page itself: it names a staff account.
 
 ## For Checkpoint B
 

@@ -67,7 +67,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 9.4 | Drafts in two lengths | todo | needs: CP-F, and the owner's current Apps Script source |
 | 10.1 | Quick Add can draft every title it adds | todo | |
 | 10.2 | The tour in either format | todo | |
-| 11.1 | Extension: lists longer than 20 titles | todo | needs: pages 1 and 2 of a long list, saved by the owner (the site refuses list pages from here) |
+| 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | todo | |
 
@@ -590,9 +590,8 @@ the rest, one row at a time, with the rules above.
 tests, so they can run in a worktree beside any other row. Everything else
 edits `app.js`; run those one after another.
 
-**Ask the owner once, at the start of the session**, for the two things only
-they have: the current Apps Script source (9.4) and two saved pages of a
-BiblioCommons list with more than 20 titles (11.1). Carry on with the other rows meanwhile.
+**From the owner**, both received on December 25: the current Apps Script
+source (9.4) and a saved BiblioCommons list with more than 20 titles (11.1).
 
 **Left out on purpose**: the call number on its own line (O20); a character
 counter for people who write their own descriptions (offered, not wanted
@@ -737,20 +736,18 @@ seconds between requests and disallows `/v2/availability/`.
 - Asked for by a librarian who could not select past the first 20. The popup
   shows only what the page's own data holds (`extractListBibs` reads
   `state.list.items`), so later titles are never offered.
-- First find out how a long list loads the rest, from a real one: page
-  numbers in the address, or a "load more" request. The page state has
-  `list.pagination` and `list.isFetchingItems` beside `list.items` (empty on
-  `/v2/lists`, so their shape is unknown). Needs page 1 and page 2 saved by
-  the owner ("Webpage, HTML Only", from a private window so no account data
-  is in them), and page 2's address. A public example with 100 titles:
-  https://marinet.bibliocommons.com/v2/list/display/634175747/2575243609
-  **Do not guess the format.**
-- Then the popup offers every title, in list order, loading the rest itself,
-  with progress and what to do if a page fails. Sort, All, None and the First
-  N buttons work on the whole list. Keep the gateway calls gentle
-  (`mapWithConcurrency`). No new permissions if it can be avoided.
-- **Accept**: unit tests on saved pages (titles replaced if they hold
-  anything personal), a list of 20 or fewer behaves as today.
+- How a long list loads the rest, from page 1 of a 100-title list the owner
+  saved after pressing its button twice: there are no page addresses. The page
+  ends in "Show next 20 items" (`button[data-key="load-more"]`), which adds 20
+  cards; the embedded JSON keeps the first 20 (`list.pagination` is `{count,
+  limit, pages, page}`). The request behind the button is not in the file, so
+  it is **pressed, not imitated**. Page 2 turned out not to be needed.
+- The popup offers every title, in list order, loading the rest itself, with
+  progress and what to do if a load fails. Sort, All, None and the First N
+  buttons work on the whole list. Keep the gateway calls gentle
+  (`mapWithConcurrency`). No new permissions.
+- **Accept**: unit tests on the saved page, trimmed; a list of 20 or fewer
+  behaves as today.
 
 ### 11.2 Buttons for the tri-fold's counts
 - First 13 / 14 / 15 gain **18 / 19 / 20**, grouped and labeled by format.
