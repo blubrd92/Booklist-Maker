@@ -68,7 +68,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 10.1 | Quick Add can draft every title it adds | todo | |
 | 10.2 | The tour in either format | todo | |
 | 11.1 | Extension: lists longer than 20 titles | todo | needs: pages 1 and 2 of a long list, saved by the owner (the site refuses list pages from here) |
-| 11.2 | Extension: buttons for the tri-fold's counts | todo | Released with or after the launch. |
+| 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | todo | |
 
 ## Rules for every chunk
@@ -551,7 +551,11 @@ phone, preview chip):
    by taking either side and running `npm run stamp`, then rerun step 4.
 6. Merge `trifold` into `main` and push. Every host launches at once,
    branded libraries included.
-7. The sentences below are already in the pages; nothing to do.
+7. Upload Booklister Helper 1.2.0 to the three stores the same day
+   (`npm run package:extension`, `npm run build:store`, notes in
+   `extension/STORE_LISTING.md`). `extension.html` describes its new buttons
+   from the moment of the merge, and the stores' reviews take a while.
+8. The sentences below are already in the pages; nothing to do.
 
 **Sentences that stop being true at launch.** The owner said to update
 them (December 25, 2026), so they are already changed on `trifold` and go live
@@ -565,14 +569,15 @@ with the merge:
 | about.html, How it works | "Booklister does one thing: two-page bifold booklists for library displays." | "Booklister does one thing: folded booklists for library displays, as a bifold with up to 15 titles or a tri-fold with up to 20." |
 | about.html, About Folio | "Booklister makes folios, so naming the mascot after the format felt right." | "Booklister started out making folios, so naming the mascot after the format felt right." |
 | extension.html, Multiple titles | "...since most published lists run longer than the 13-15 slots on a Booklister booklist." | "...since most published lists run longer than a Booklister booklist, which holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold." |
+| extension.html, Multiple titles (11.2) | "...First N controls (the First N selector picks 13, 14, or 15)..." | "...or the First buttons, which pick as many titles as a booklist holds: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold." |
 | for-libraries.html, What a branded instance includes | "You would need to provide a logo image for your library with a min resolution of 3000 x 900 px so that it prints at high quality." | Add after it: "If you plan to make tri-folds, a second version at 1900 x 900 px fits their narrower panel better." |
 | extension/README.md, line 25 | "...but a Booklister booklist has 13-15 slots." | "...but a Booklister booklist holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold." |
 | README.md, Cover collage | "auto-generated front cover from 12, 16, or 20 starred books, in four layouts (Classic, Masonry, Staggered, Tilted) with a customizable title bar" | "auto-generated front cover from your starred titles (12, 16, or 20 covers on a bifold, 15 or 18 on a tri-fold), in six layouts (Classic, Honeycomb, Jigsaw, Masonry, Staggered, Tilted) with a customizable title bar" |
 | README.md, PDF export | "...folded into a bifold brochure (back cover + front cover on one side, two inside panels on the other)" | "...folded into a bifold or tri-fold brochure" |
 
 Still true as they are: the "Why I built it" paragraph (it says what the owner
-wanted then), the social share image (it shows a bifold), the First 13 / 14 /
-15 buttons on extension.html, contact, privacy and terms.
+wanted then), the social share image (it shows a bifold), contact, privacy
+and terms.
 
 # Round two (owner decision O19, December 25, 2026)
 

@@ -26,7 +26,8 @@
       color: var(--text);
       background: var(--bg);
       width: 440px;
-      max-height: 560px;
+      /* Browsers cap a popup at 600px tall. */
+      max-height: 593px;
       margin: 0;
       display: flex;
       flex-direction: column;
@@ -148,26 +149,35 @@
       border-color: var(--primary);
       box-shadow: 0 0 0 3px var(--primary-soft);
     }
-    /* "First [13][14][15]" group: a small "First" label followed by
-       three number buttons. Buttons inherit the regular .toolbar button
-       styling; this group just tightens their spacing and adds the
-       shared label so the trio reads as one control. */
+    /* The capture controls are three rows that read as one block: only
+       the last one carries the bottom border. One row could not hold
+       both formats' numbers (about 505px of the 408px there is). */
+    .toolbar.continues {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .toolbar + .toolbar { padding-top: 8px; }
+    /* "First:", then one group of number buttons per format, labeled
+       with the format's name. The numbers are how many titles each
+       format holds; the format names use the same words as Booklister's
+       own Format switch. */
     .first-n-group {
       display: inline-flex;
       align-items: center;
       gap: 4px;
+    }
+    .first-n-group + .first-n-group { margin-left: 10px; }
+    .first-n-format {
+      font-size: 12px;
+      font-weight: 500;
+      padding-right: 2px;
+      white-space: nowrap;
     }
     .toolbar-label {
       font-size: 11px;
       font-weight: 500;
       color: var(--text-muted);
       padding-right: 2px;
-    }
-    /* Sort row sits above the selection toolbar; borderless bottom so
-       the two toolbars read as one control block. */
-    .sort-toolbar {
-      padding-bottom: 0;
-      border-bottom: none;
     }
     .sort-toolbar select {
       flex: 1;
@@ -476,7 +486,7 @@
 
     <!-- List mode: pick titles from a BiblioCommons list page -->
     <div id="capture-list" class="hidden">
-      <div class="toolbar sort-toolbar">
+      <div class="toolbar sort-toolbar continues">
         <label class="toolbar-label" for="sort-select">Sort:</label>
         <!-- Sort is a per-capture mode (resets to List order each time
              the popup opens; not persisted). It drives BOTH the visible
@@ -490,16 +500,29 @@
           <option value="callnumber">Call number</option>
         </select>
       </div>
-      <div class="toolbar">
+      <div class="toolbar continues">
         <button id="select-all" type="button">All</button>
-        <span class="first-n-group">
-          <span class="toolbar-label" aria-hidden="true">First</span>
+        <button id="select-none" type="button">None</button>
+        <span class="selected-count" id="selected-count" aria-live="polite"></span>
+      </div>
+      <!-- How many titles each format holds: with the QR code and the
+           logo, with one of them, with neither. Same numbers as maxBooks
+           in Booklister's CONFIG.FORMATS (tests/extension-popup.test.js
+           fails if the two part ways). -->
+      <div class="toolbar">
+        <span class="toolbar-label" aria-hidden="true">First:</span>
+        <span class="first-n-group" role="group" aria-label="Bifold">
+          <span class="first-n-format" aria-hidden="true">Bifold</span>
           <button class="first-n-btn" data-n="13" type="button" aria-label="Select first 13 titles">13</button>
           <button class="first-n-btn" data-n="14" type="button" aria-label="Select first 14 titles">14</button>
           <button class="first-n-btn" data-n="15" type="button" aria-label="Select first 15 titles">15</button>
         </span>
-        <button id="select-none" type="button">None</button>
-        <span class="selected-count" id="selected-count" aria-live="polite"></span>
+        <span class="first-n-group" role="group" aria-label="Tri-fold">
+          <span class="first-n-format" aria-hidden="true">Tri-fold</span>
+          <button class="first-n-btn" data-n="18" type="button" aria-label="Select first 18 titles">18</button>
+          <button class="first-n-btn" data-n="19" type="button" aria-label="Select first 19 titles">19</button>
+          <button class="first-n-btn" data-n="20" type="button" aria-label="Select first 20 titles">20</button>
+        </span>
       </div>
       <div id="list"></div>
       <div class="capture-footer">
