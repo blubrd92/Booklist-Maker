@@ -1934,9 +1934,10 @@
      * @param {number} o.share - CONFIG.FORMATS[f].tiltedCoverShare
      * @param {number} o.gutter
      * @param {number[]} o.aspects - width / height of each cover, in list order
-     * @returns {{size: number, cells: Array}} size: the covers' width in
+     * @returns {{size: number, cells: Array, work: number}} size: the covers' width in
      *   columns, height in rows. cells: { t (title index), cx, cy, w, h, vis },
-     *   vis being the largest share of the cover left showing in one piece
+     *   vis being the largest share of the cover left showing in one piece.
+     *   work: what the search cost (see CONFIG.TILTED_SEARCH_LIMIT)
      */
     planTilted: function(o) {
       const W = o.width, H = o.height, g = o.gutter;
@@ -1944,7 +1945,8 @@
       const vertical = o.offsetDirection !== 'horizontal';
       const aspects = o.aspects.map(function(a) { return a > 0 && isFinite(a) ? a : 2 / 3; });
       const n = aspects.length;
-      if (!n) return { size: 0, cells: [] };
+      if (!n) return { size: 0, cells: [], work: 0 };
+      let work = 0;
       const rad = o.tiltDegree * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
       const scale = Math.max(0.5, Math.min(1.1, o.scale || 1));
 
@@ -1973,8 +1975,8 @@
       const halfY = len.map(function(l) { return (Math.abs(uy) * l + Math.abs(vy) * size) / 2; });
 
       // Share of a cover inside the page between two heights.
-      const shareWithin = function(cx, cy, l, top, bottom) {
-        if (bottom <= top) return 0;
+      const shareWithin = function(cx, cy, l, hy, top, bottom) {
+        if (bottom <= top || cy + hy <= top || cy - hy >= bottom) return 0;
         let pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(c) {
           const a = c[0] * l / 2, b = c[1] * size / 2;
           return [cx + ux * a + vx * b, cy + uy * a + vy * b];
@@ -2005,15 +2007,16 @@
       const lineAt = function(across, from) {
         let shows = false;
         const starts = aspects.map(function(_, first) {
-          const cells = [], best = new Array(n).fill(0);
+          const cells = [], best = new Float64Array(n);
           const put = function(t, along) {
+            work++;
             const cx = W / 2 + ux * along + vx * across, cy = H / 2 + uy * along + vy * across;
             const hx = halfX[t], hy = halfY[t];
             if (cx + hx <= 0 || cx - hx >= W || cy + hy <= 0 || cy - hy >= H) return;
             const whole = cx >= hx && cx + hx <= W
               && ((cy >= hy && cy + hy <= zoneTop) || (cy - hy >= zoneBot && cy + hy <= H));
             const vis = whole ? 1
-              : Math.max(shareWithin(cx, cy, len[t], 0, zoneTop), shareWithin(cx, cy, len[t], Math.max(0, zoneBot), H));
+              : Math.max(shareWithin(cx, cy, len[t], hy, 0, zoneTop), shareWithin(cx, cy, len[t], hy, Math.max(0, zoneBot), H));
             cells.push({ t: t, cx: cx, cy: cy, w: vertical ? size : len[t], h: vertical ? len[t] : size, vis: vis });
             if (vis > best[t]) best[t] = vis;
             if (vis > 0) shows = true;
@@ -2047,12 +2050,15 @@
 
       // Placements to try, in sixth steps across and along the lines. One
       // that shows every title whole with its copies apart ends the search
-      // (small covers usually get it at once).
+      // (small covers usually get it at once). So does spending the search's
+      // limit, counted in covers placed and lines compared rather than in
+      // time, so that the same list always gets the same cover. Only a title
+      // bar over well past half the page gets there.
       const PHASES = 6, PERFECT = 4 * 0.97 + 1;
       let winner = null;
       for (let pa = 0; pa < PHASES; pa++) {
         for (let pl = 0; pl < PHASES; pl++) {
-          if (winner && winner.score > PERFECT - 0.01) break;
+          if (winner && (winner.score > PERFECT - 0.01 || work >= CONFIG.TILTED_SEARCH_LIMIT)) break;
           const lines = [];
           const m = Math.ceil((reachAcross + size / 2) / pitch) + 1;
           for (let l = -m; l <= m; l++) {
@@ -2063,24 +2069,33 @@
           }
           // The least visible title counts most (past 97% it reads as
           // whole), then how whole the titles are on average.
-          const showing = function(pick) {
+          const mostShown = function(pick, except) {      // of each title, leaving out line `except`
+            const most = new Float64Array(n);
+            work += lines.length;
+            for (let i = 0; i < lines.length; i++) {
+              if (i === except) continue;
+              const best = lines[i][pick[i]].best;
+              for (let t = 0; t < n; t++) if (best[t] > most[t]) most[t] = best[t];
+            }
+            return most;
+          };
+          const showing = function(most, best) {
             let worst = 1, sum = 0;
             for (let t = 0; t < n; t++) {
-              let v = 0;
-              for (let i = 0; i < lines.length; i++) v = Math.max(v, lines[i][pick[i]].best[t]);
-              worst = Math.min(worst, v);
+              const v = best && best[t] > most[t] ? best[t] : most[t];
+              if (v < worst) worst = v;
               sum += v;
             }
             return Math.min(worst, 0.97) * 4 + sum / n;
           };
-          const known = new Map();
+          const known = new Float64Array(lines.length * linesNear * n * n).fill(-1);
           const crowded = function(pick) {
             let cost = 0;
             for (let i = 0; i < lines.length; i++) {
               for (let j = i + 1; j < lines.length && j <= i + linesNear; j++) {
-                const key = i + ',' + j + ',' + pick[i] + ',' + pick[j];
-                if (!known.has(key)) known.set(key, crowding(lines[i][pick[i]], lines[j][pick[j]]));
-                cost += known.get(key);
+                const at = ((i * linesNear + j - i - 1) * n + pick[i]) * n + pick[j];
+                if (known[at] < 0) { known[at] = crowding(lines[i][pick[i]], lines[j][pick[j]]); }
+                cost += known[at];
               }
             }
             return cost;
@@ -2089,7 +2104,7 @@
           for (let by = 1; by < Math.max(2, n); by++) {
             for (let first = 0; first < n; first++) {
               const pick = lines.map(function(_, i) { return (first + i * by) % n; });
-              staggers.push({ pick: pick, showing: showing(pick) });
+              staggers.push({ pick: pick, showing: showing(mostShown(pick)) });
             }
           }
           staggers.sort(function(a, b) { return b.showing - a.showing; });
@@ -2102,9 +2117,12 @@
             better = false;
             for (let i = 0; i < lines.length; i++) {
               let keep = pick[i];
+              const others = mostShown(pick, i);
               for (let t = 0; t < n; t++) {
                 pick[i] = t;
-                const v = showing(pick) - crowded(pick);
+                const shows = showing(others, lines[i][t].best);
+                if (shows <= score + 1e-9) continue;      // crowding only takes away
+                const v = shows - crowded(pick);
                 if (v > score + 1e-9) { score = v; keep = t; better = true; }
               }
               pick[i] = keep;
@@ -2114,7 +2132,7 @@
         }
       }
       const cells = winner.lines.reduce(function(all, line, i) { return all.concat(line[winner.pick[i]].cells); }, []);
-      return { size: size, cells: cells };
+      return { size: size, cells: cells, work: work };
     },
 
     // -----------------------------------------------------------------------

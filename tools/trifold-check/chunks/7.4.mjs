@@ -15,13 +15,16 @@
  *   4. the cover fills the page: no uncovered corner or strip
  *   5. the same settings draw the same cover
  *   6. the bifold's Tilted draws exactly what it did before this chunk
+ * Saves both counts at every bar position and offset on one sheet:
+ * tools/trifold-check/out/review/7.4-tilted-positions.png.
  */
 
 import {
   TILTED_DRAW_PROBE, bookEntry, coverHues, coverShowing, createCover, launchBrowser, loadBooklist, makeSolidCovers,
-  openApp, readDrawnCovers, saveBooklist, serveRepo, settle,
+  TOOL_DIR, coverSheet, frontCoverPng, jacketCovers, openApp, readDrawnCovers, saveBooklist, serveRepo, settle,
 } from '../lib.mjs';
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 
 const AT_ONCE = 4;
 const HUES = coverHues(20);
@@ -34,6 +37,7 @@ const IN = 600;
 
 let failures = 0;
 const queue = [];
+const pictures = {};   // cover count -> the covers for the sheet
 /** Queue a section: run(page, check, covers), in a page of its own, AT_ONCE at a time. */
 const section = (name, run, path = '/index.html?trifold=1') => queue.push({ name, run, path, out: [] });
 
@@ -91,13 +95,14 @@ const name = s => [s.pos || 'classic', s.dir || 'vertical', s.deg === undefined 
 /**
  * Draw each of these covers and check them together: no title missing or
  * beside itself, the least visible title at `least` or more, every corner
- * and edge of the page covered.
+ * and edge of the page covered. `pics` collects a picture of each.
  */
-async function checkCovers(page, check, covers, n, what, least, list) {
+async function checkCovers(page, check, covers, n, what, least, list, pics = null) {
   const seen = [];
   for (const s of list) {
     const drawn = await draw(page, covers, s);
     seen.push({ s, drawn, m: coverShowing(drawn, n) });
+    if (pics) pics.push({ label: `${n} ${name(s)}`, row: !pics.length, thumb: `data:image/png;base64,${(await frontCoverPng(page, 230, 577)).toString('base64')}` });
   }
   const bad = test => seen.filter(({ m, drawn }) => test(m, drawn)).map(({ s, m }) => `${name(s)}: ${m.missing} missing, least ${pct(m.least)}, ${m.beside} beside, ${m.apart.toFixed(2)} apart`).join(' | ');
   const worst = seen.reduce((a, b) => (b.m.least < a.m.least ? b : a));
@@ -125,10 +130,11 @@ function uncovered({ W, H, zoneTop, zoneBottom, tilt, cells }) {
 }
 
 for (const n of [15, 18]) {
-  section(`${n} covers, starting tilt and size`, async (page, check, covers, base) => {
+  section(`${n} covers, starting tilt and size`, async (page, check, _, base) => {
+    const covers = await jacketCovers(page, Array.from({ length: n }, (_, i) => ASPECTS[i % ASPECTS.length]));   // real titles, for the sheet
     await openList(page, base, covers, 'trifold', n);
     const list = POSITIONS.flatMap(pos => DIRECTIONS.map((dir, i) => ({ pos, dir, stretch: (POSITIONS.indexOf(pos) + i) % 2 === 0 })));
-    const seen = await checkCovers(page, check, covers, n, `${n} covers, every bar position and offset`, 0.9, list);
+    const seen = await checkCovers(page, check, covers, n, `${n} covers, every bar position and offset`, 0.9, list, pictures[n] = []);
     // Classic's covers are 0.89 in wide at 15 and 0.74 in at 18 (SPEC.md 7).
     const widths = seen.filter(x => x.s.stretch).map(x => x.drawn.cells[0].w / IN);
     const min = n === 15 ? 0.65 : 0.6;
@@ -199,6 +205,8 @@ try {
   const todo = queue.slice();
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (todo.length) await runSection(todo.shift()); }));
   queue.forEach(({ out }) => console.log(out.join('\n')));
+  const { page } = await openApp(browser, origin);
+  await coverSheet(page, [15, 18].flatMap(n => pictures[n] || []), join(TOOL_DIR, 'out', 'review', '7.4-tilted-positions.png'));
 } finally {
   await browser.close();
   server.close();

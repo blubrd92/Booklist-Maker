@@ -2031,6 +2031,31 @@ describe('BookUtils.planTilted', () => {
     });
   });
 
+  it('the search stops at its limit, counted in work done and not in time', () => {
+    const LIMIT = globalThis.CONFIG.TILTED_SEARCH_LIMIT;
+    const works = (bar, pos, scale, tiltDegree, offsetDirection = 'vertical') =>
+      plan(18, pos, { ...zone(pos, bar * H), scale, tiltDegree, offsetDirection }).work;
+    // An ordinary bar never gets there, so the limit changes nothing for it.
+    for (const bar of [0.06, 0.17, 0.3]) {
+      for (const scale of [0.5, 1, 1.05, 1.1]) {
+        for (const tiltDegree of [-25, 5, 40]) expect(works(bar, 'classic', scale, tiltDegree)).toBeLessThan(LIMIT);
+      }
+    }
+    // A bar over nearly the whole page does, and stops there: the placement
+    // under way is finished, one of 36.
+    const huge = [0.9, 0.97].flatMap((bar) => [0.5, 1].flatMap((scale) => ['vertical', 'horizontal'].map((dir) => works(bar, 'center', scale, -25, dir))));
+    expect(Math.max(...huge)).toBeGreaterThanOrEqual(LIMIT);
+    expect(Math.max(...huge)).toBeLessThan(LIMIT * 1.15);
+    // It is the limit that stops it: with a higher one the search goes on.
+    const cut = works(0.97, 'center', 0.5, -25);
+    globalThis.CONFIG.TILTED_SEARCH_LIMIT = Infinity;
+    try {
+      expect(works(0.97, 'center', 0.5, -25)).toBeGreaterThan(cut * 2);
+    } finally {
+      globalThis.CONFIG.TILTED_SEARCH_LIMIT = LIMIT;
+    }
+  }, 30000);
+
   it('the same input gives the same plan', () => {
     expect(plan(18, 'lower')).toEqual(plan(18, 'lower'));
   });

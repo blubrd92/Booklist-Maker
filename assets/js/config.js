@@ -32,6 +32,12 @@
     // Collage generation
     MIN_COVERS_FOR_COLLAGE: 12,
     MAX_COVERS_FOR_COLLAGE: 20,
+    // The most work BookUtils.planTilted spends looking for the best Tilted
+    // cover, in covers placed plus lines compared (it finishes the placement
+    // it is on). A title bar of up to 30% of the page needs 250,000 or less
+    // at every setting measured; without a limit one filling the page took
+    // up to 1.2 million. Too low a limit changes covers people already have.
+    TILTED_SEARCH_LIMIT: 300000,
 
     // Tri-fold format (docs/trifold/). Off on booklister.org until the
     // owner launches it; BookUtils.isTrifoldAvailable also accepts

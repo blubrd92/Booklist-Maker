@@ -589,14 +589,19 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   `tiltedCoverShare` (A34); everything after that line is the bifold's. All
   geometry is in `BookUtils.planTilted`, which also plans other counts (the
   Looks preview's 12 samples).
-- It tries every starting title of every line, so it costs 5 to 150 ms a cover
-  (more with a very tall header), against about half a second of drawing.
+- It tries every starting title of every line, so it costs up to about 100 ms a
+  cover, against about half a second of drawing. `CONFIG.TILTED_SEARCH_LIMIT`
+  ends the search by counted work, never by the clock, so a list always gets
+  the same cover. Title bars up to 60 % of the page came out unchanged;
+  lowering it below about 250,000 changes covers under ordinary headers.
 - lib.mjs: `TILTED_DRAW_PROBE` (openApp initScript) + `readDrawnCovers(page,
   covers)` + `coverShowing(drawn, count)`: where each cover was really drawn,
   how much of each title shows, copies side by side. For layouts that draw
   covers whole with the bar on top.
 - 7.4.mjs pins the bifold's Tilted draws for 12, 16 and 20 covers, taken at
   e05ed16. A deliberate change to `getImageForCell` needs new values.
+- `check:bifold` deletes every PNG directly in `out/`, so 7.4.mjs saves its
+  sheet in `out/review/`.
 
 ## For Checkpoint B
 
