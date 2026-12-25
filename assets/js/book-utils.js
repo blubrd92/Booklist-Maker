@@ -1736,6 +1736,56 @@
     },
 
     /**
+     * Under Quick Add's "Draft descriptions for these titles": what it uses.
+     * @param {number} count - titles this press of Add would draft; 0 when
+     *   the box has none yet
+     * @param {number} perDay - drafts a person usually has a day
+     * @returns {string}
+     */
+    formatDraftCost: function(count, perDay) {
+      return 'Uses ' + (count > 0 ? count : 'one') + ' of your drafts for today'
+        + (count > 0 ? '' : ' per title') + '. The usual limit is ' + perDay + ' a day.';
+    },
+
+    /**
+     * The line that shows a Quick Add drafting run is going.
+     * @param {Object} run
+     * @param {number} run.settled - titles finished, drafted or not
+     * @param {number} run.total
+     * @param {number} run.flying - titles being drafted now
+     * @param {boolean} run.stopped - no more will be asked for
+     * @returns {string}
+     */
+    formatDraftProgress: function(run) {
+      if (run.stopped) return 'Finishing the last ' + (run.flying === 1 ? 'one' : run.flying);
+      return 'Drafting ' + Math.min(run.settled + 1, run.total) + ' of ' + run.total;
+    },
+
+    /**
+     * What a Quick Add drafting run says when it ends; '' when every title
+     * it was for has gone from the list.
+     * @param {Object} run
+     * @param {number} run.done - drafted
+     * @param {number} run.failed - marked "[Description unavailable]"
+     * @param {number} run.left - left as they were, once it stopped
+     * @param {string} run.refusal - the drafter's own sentence, if that is
+     *   what stopped it
+     * @returns {string}
+     */
+    formatDraftRunResult: function(run) {
+      const total = run.done + run.failed + run.left;
+      if (!total) return '';
+      const of = run.done === total ? String(total) : run.done + ' of ' + total;
+      const parts = [
+        run.refusal || (run.left ? 'Stopped.' : ''),
+        'Drafted ' + of + (total === 1 ? ' description.' : ' descriptions.'),
+        run.failed ? run.failed + ' could not be drafted.' : '',
+        run.done ? 'Read ' + (run.done === 1 ? 'it' : 'them') + ' before you print.' : '',
+      ];
+      return parts.filter(Boolean).join(' ');
+    },
+
+    /**
      * What a finished export adds when the app-made front cover it printed
      * is still in the other format's shape; '' otherwise.
      * @param {Object} opts

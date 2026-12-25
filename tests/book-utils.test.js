@@ -3419,6 +3419,34 @@ describe('BookUtils.isLibraryLogo', () => {
   });
 });
 
+describe('Quick Add drafting run wording', () => {
+  it('formatDraftCost says how many drafts Add uses, or the rate before there are rows', () => {
+    expect(BookUtils.formatDraftCost(18, 100)).toBe('Uses 18 of your drafts for today. The usual limit is 100 a day.');
+    expect(BookUtils.formatDraftCost(1, 40)).toBe('Uses 1 of your drafts for today. The usual limit is 40 a day.');
+    expect(BookUtils.formatDraftCost(0, 100)).toBe('Uses one of your drafts for today per title. The usual limit is 100 a day.');
+  });
+
+  it('formatDraftProgress numbers the title being drafted, never past the total', () => {
+    const say = (settled, flying, stopped = false) => BookUtils.formatDraftProgress({ settled, total: 18, flying, stopped });
+    expect(say(0, 3)).toBe('Drafting 1 of 18');
+    expect(say(3, 3)).toBe('Drafting 4 of 18');
+    expect(say(18, 0)).toBe('Drafting 18 of 18');
+    expect(say(5, 2, true)).toBe('Finishing the last 2');
+    expect(say(6, 1, true)).toBe('Finishing the last one');
+  });
+
+  it('formatDraftRunResult counts what was drafted and why it ended', () => {
+    const say = (done, failed = 0, left = 0, refusal = '') => BookUtils.formatDraftRunResult({ done, failed, left, refusal });
+    expect(say(18)).toBe('Drafted 18 descriptions. Read them before you print.');
+    expect(say(1)).toBe('Drafted 1 description. Read it before you print.');
+    expect(say(16, 2)).toBe('Drafted 16 of 18 descriptions. 2 could not be drafted. Read them before you print.');
+    expect(say(5, 0, 13)).toBe('Stopped. Drafted 5 of 18 descriptions. Read them before you print.');
+    expect(say(0, 0, 18)).toBe('Stopped. Drafted 0 of 18 descriptions.');
+    expect(say(9, 0, 9, 'Limit reached.')).toBe('Limit reached. Drafted 9 of 18 descriptions. Read them before you print.');
+    expect(say(0)).toBe('');
+  });
+});
+
 describe('BookUtils.formatFitWarningShort', () => {
   it('is empty when every panel fits', () => {
     expect(BookUtils.formatFitWarningShort([])).toBe('');

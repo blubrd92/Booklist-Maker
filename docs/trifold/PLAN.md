@@ -65,7 +65,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
 | 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
 | 9.4 | Drafts in two lengths | done | Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
-| 10.1 | Quick Add can draft every title it adds | todo | |
+| 10.1 | Quick Add can draft every title it adds | done | A box in Multiple titles, off every time; 3 at a time, with progress and Stop at the foot of the preview. Not yet run against the real script (NOTES 10.1 says what to watch). A48, A49, A54, A55. |
 | 10.2 | The tour in either format | todo | |
 | 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |

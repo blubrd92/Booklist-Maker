@@ -860,6 +860,11 @@ body.has-library-config .header-credit {
   margin: 0;
   cursor: pointer;
 }
+.quick-add-draft-cost {
+  margin: 2px 0 0 19px; /* under the label's words, not its box */
+  font-size: 0.78rem;
+  color: var(--text-light);
+}
 .quick-add-error {
   margin: 10px 0 0;
   padding: 10px 12px;
@@ -1767,7 +1772,7 @@ input[type="color"]:hover {
    order, which leaves a live region in the body's flex column, where its
    1px height and -1px margins pull the page up 1px. The id keeps this
    one out of the flow, as .sr-only intends. */
-#fit-status { position: absolute; }
+#fit-status, #draft-run-status { position: absolute; }
 .toolbar:has(.toolbar-fit-warning:not([hidden])) .toolbar-hint { visibility: hidden; }
 
 /* --- PREVIEW AREA --- */
@@ -3630,6 +3635,47 @@ body.has-custom-qr #generate-qr-button:disabled {
 #reset-modal .modal-footer { justify-content: flex-end; }
 
 /* =========================================================================
+   Drafting run (Quick Add): the line with Stop, at the foot of the preview
+   between Folio (left) and the zoom controls (right). Over the sheet, never
+   in the page's flow, so the sheet does not move when it comes and goes;
+   under the modals (2000).
+   ========================================================================= */
+.draft-run:not([hidden]) {
+  position: fixed;
+  bottom: 44px; /* 32px footer + 12px gap */
+  left: calc(50% + 170px); /* the middle of what the 340px sidebar leaves */
+  transform: translateX(-50%);
+  z-index: 950; /* over Folio (900) */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: var(--secondary-color);
+  color: white;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-lg);
+  outline: none; /* focused only by app.js, as a place to Tab on from */
+}
+body:has(.sidebar.collapsed) .draft-run { left: 50%; }
+.draft-run-text { font-variant-numeric: tabular-nums; }
+.draft-run-stop {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: transparent;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.draft-run-stop:hover { background: rgba(255, 255, 255, 0.18); }
+.draft-run-stop:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.draft-run-stop[hidden] { display: none; }
+.draft-run:has(.draft-run-stop[hidden]) { padding: 10px 14px; }
+
+/* =========================================================================
    Zoom & Undo/Redo Controls (floating bottom-right toolbar)
    ========================================================================= */
 
@@ -3882,6 +3928,9 @@ body.has-custom-qr #generate-qr-button:disabled {
    two together.
    ========================================================================= */
 @media (min-width: 769px) and (max-width: 1100px) {
+  /* The opened zoom bar runs across the foot of the preview: the drafting
+     run's line goes over it. */
+  body:has(.zoom-controls:not(.collapsed)) .draft-run:not([hidden]) { bottom: 98px; }
   .zoom-controls {
     flex-direction: row;
     align-items: stretch;
@@ -4349,6 +4398,17 @@ body.has-custom-qr #generate-qr-button:disabled {
     max-width: calc(100vw - 16px);
     overflow-x: auto;
   }
+  /* The drafting run's line, just above the Edit/Preview bar, and above
+     the zoom bar when that is open across the bottom of the preview. */
+  .draft-run:not([hidden]) {
+    left: 50%;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  body[data-mobile-view="preview"]:has(.zoom-controls:not(.collapsed)) .draft-run:not([hidden]) {
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+  }
+  .draft-run-stop { min-height: 44px; padding: 4px 18px; }
+  .quick-add-draft-cost { margin-left: 30px; } /* beside the 24px box */
   .zoom-row { padding: 4px 3px; }
   .zoom-row + .zoom-row {
     border-top: none;

@@ -1218,9 +1218,16 @@ const BooklistApp = (function() {
   // The public tool always returns false here and never calls the
   // description backend automatically.
   function shouldAutoFetchDescription() {
-    if (!isDrafterAvailable()) return false;
-    if (window.LIBRARY_CONFIG.requireSourceText) return false;
-    return getAutoDescriptionPreference();
+    return canDraftUnasked() && getAutoDescriptionPreference();
+  }
+
+  /**
+   * Whether titles can be drafted without a press on each: auto-draft on
+   * add and Quick Add's drafting run. Not where the library wants every
+   * draft made from a pasted summary.
+   */
+  function canDraftUnasked() {
+    return isDrafterAvailable() && !window.LIBRARY_CONFIG.requireSourceText;
   }
 
   /**
@@ -1253,34 +1260,235 @@ const BooklistApp = (function() {
   const _descriptionBeforeDraft = new Map();
   const DRAFTING_PLACEHOLDER = "Drafting title description... May take a few minutes.";
   function stageDraftingPlaceholder(bookItem) {
-    if (!_descriptionBeforeDraft.has(bookItem.key)) {
+    // Whatever stands there now, never an older entry: a title typed over
+    // while it waited in a run still has the prompt noted from then.
+    if (bookItem.description !== DRAFTING_PLACEHOLDER) {
       _descriptionBeforeDraft.set(bookItem.key, { text: bookItem.description, format: getFormat() });
     }
     bookItem.description = DRAFTING_PLACEHOLDER;
+    // Asked for by hand now, so not by the run as well.
+    if (_draftRun) _draftRun.waiting = _draftRun.waiting.filter(key => key !== bookItem.key);
+  }
+
+  // How each title's last draft came out, by key: { description, format,
+  // drafts }. A title can be out of the list when its answer comes (deleted,
+  // or its add undone), and an undo step taken meanwhile holds
+  // "Drafting..."; when either comes back, it gets the answer from here.
+  const _draftOutcomes = new Map();
+
+  /** Whether a request for this title is on its way, or it waits its turn in a run. */
+  function isBeingDrafted(bookKey) {
+    return _pendingDescriptions.has(bookKey) || (!!_draftRun && _draftRun.waiting.includes(bookKey) && saysDrafting(bookKey));
+  }
+
+  /** Whether a title is in the list and nobody has typed over its "Drafting...". */
+  function saysDrafting(bookKey) {
+    return findTitle(bookKey)?.description === DRAFTING_PLACEHOLDER;
+  }
+
+  /**
+   * Replace a title's "Drafting..." with how the draft came out. Any other
+   * text stays: someone typed it meanwhile, or undid the press.
+   * @returns {boolean} whether the outcome went in
+   */
+  function putDraftOutcome(bookItem, { description, format, drafts }) {
+    if (!bookItem || bookItem.description !== DRAFTING_PLACEHOLDER) return false;
+    if (drafts !== undefined) bookItem.drafts = drafts;
+    bookItem.description = description;
+    // The format may have changed since the text was written.
+    if (format !== getFormat()) {
+      bookItem.description = BookUtils.getDescriptionForFormat(bookItem, getFormat());
+    }
+    return true;
   }
 
   /**
    * After a draft that produced nothing, put back the description the
    * title had before "Drafting...", or `fallback` when there was none
    * worth keeping (auto-draft on add, an empty slot, an earlier failure).
-   * Leaves the field alone if someone typed over "Drafting..." meanwhile.
    */
-  function restoreDescriptionAfterFailedDraft(bookItem, fallback) {
-    const { text: before, format } = _descriptionBeforeDraft.get(bookItem.key) || {};
-    _descriptionBeforeDraft.delete(bookItem.key);
-    if (bookItem.description !== DRAFTING_PLACEHOLDER) return;
+  function restoreDescriptionAfterFailedDraft(bookKey, fallback) {
+    const { text: before, format } = _descriptionBeforeDraft.get(bookKey) || {};
+    _descriptionBeforeDraft.delete(bookKey);
     const worthKeeping = typeof before === 'string' && before.trim() !== ''
       && before !== CONFIG.PLACEHOLDERS.description
       && before !== '[Description unavailable]'
       && before !== DRAFTING_PLACEHOLDER;
-    bookItem.description = worthKeeping ? before : fallback;
-    // Switched while this draft was on its way: what the switch would have done.
-    if (format && format !== getFormat()) {
-      bookItem.description = BookUtils.getDescriptionForFormat(bookItem, getFormat());
+    const outcome = { description: worthKeeping ? before : fallback, format };
+    _draftOutcomes.set(bookKey, outcome);
+    return putDraftOutcome(findTitle(bookKey), outcome);
+  }
+
+  /**
+   * A state just applied (undo, redo, a file, the browser's draft) can hold
+   * "Drafting..." for a title nothing is being drafted for any more: give it
+   * the answer that came, or the empty prompt.
+   */
+  function settleDraftingText() {
+    myBooklist.forEach(book => {
+      if (isBeingDrafted(book.key)) return;
+      putDraftOutcome(book, _draftOutcomes.get(book.key) || { description: CONFIG.PLACEHOLDERS.description });
+    });
+  }
+
+  function findTitle(bookKey) {
+    return myBooklist.find(b => b.key === bookKey);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drafting run: Quick Add's "Draft descriptions for these titles"
+  // (docs/trifold/PLAN.md 10.1). One at a time; titles added with the box
+  // ticked while one is going join it. Titles are held by key and looked up
+  // when needed, so deleting, moving, undoing or loading another list needs
+  // no word to the run: a title that is gone, or typed over, just stops
+  // counting. Each title goes through getAiDescription like a press of its
+  // Magic button.
+  //   waiting   keys not asked for yet, in list order
+  //   flying    keys asked for, by this run
+  //   done / failed / left   keys, by how they came out (left: put back as
+  //             they were); only those still in the list are counted
+  //   stopped   Stop, or a refusal (then `refusal` is the drafter's sentence):
+  //             nothing more is asked for, and what is on its way still lands
+  // ---------------------------------------------------------------------------
+  let _draftRun = null;
+
+  /** Put titles in the run, showing "Drafting..." on each. Call before rendering them, then pumpDraftRun(). */
+  function startDraftRun(books) {
+    if (!books.length) return;
+    if (!_draftRun) {
+      _draftRun = { waiting: [], flying: new Set(), done: [], failed: [], left: [], stopped: false, refusal: '', saidHalf: false };
+    }
+    Object.assign(_draftRun, { stopped: false, refusal: '' });
+    books.forEach(book => {
+      stageDraftingPlaceholder(book);
+      _draftRun.waiting.push(book.key);
+    });
+  }
+
+  /** Ask for the next titles, show where the run is, and end it when nothing is left. */
+  function pumpDraftRun() {
+    if (!_draftRun) return;
+    const run = _draftRun;
+    while (run.waiting.length && _pendingDescriptions.size < CONFIG.DRAFT_RUN_AT_ONCE) {
+      const key = run.waiting.shift();
+      if (!saysDrafting(key)) continue;
+      const book = findTitle(key);
+      const author = readDraftAuthor(book);
+      if (!author) { // its title or author was emptied while it waited
+        restoreDescriptionAfterFailedDraft(key, CONFIG.PLACEHOLDERS.description);
+        run.failed.push(key);
+        showDraftOutcome(key);
+        continue;
+      }
+      book.author = author;
+      run.flying.add(key);
+      getAiDescription(key, false, null, true);
+    }
+
+    const [done, failed, left] = [run.done, run.failed, run.left].map(keys => keys.filter(findTitle).length);
+    const waiting = run.waiting.filter(saysDrafting).length;
+    const flying = [...run.flying].filter(saysDrafting).length;
+    if (!waiting && !flying) {
+      _draftRun = null;
+      showDraftRun('');
+      const message = BookUtils.formatDraftRunResult({ done, failed, left, refusal: run.refusal });
+      if (!message) return;
+      showNotification(message, run.refusal || failed ? 'error' : left ? 'info' : 'success',
+        true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
+      if (window.folio && done) window.folio.react('nod');
+      return;
+    }
+    const settled = done + failed;
+    const total = settled + waiting + flying;
+    const text = BookUtils.formatDraftProgress({ settled, total, flying, stopped: run.stopped });
+    showDraftRun(text, run.stopped);
+    // Read out once on the way, not at every title.
+    if (!run.saidHalf && total > 5 && settled >= total / 2) {
+      run.saidHalf = true;
+      sayDraftRun(text);
     }
   }
 
-  function getAiDescription(bookKey, isTest = false, sourceText = null) {
+  /** Ask for no more: titles still waiting get their description back now. */
+  function stopDraftRun(refusal = '') {
+    const run = _draftRun;
+    if (!run) return;
+    const alreadyStopped = run.stopped;
+    run.stopped = true;
+    run.refusal = run.refusal || refusal;
+    run.waiting.splice(0).forEach(key => {
+      if (!restoreDescriptionAfterFailedDraft(key, CONFIG.PLACEHOLDERS.description)) return;
+      run.left.push(key);
+      showDraftOutcome(key);
+    });
+    debouncedSave();
+    pumpDraftRun();
+    if (_draftRun && !alreadyStopped) sayDraftRun('Stopped. ' + document.getElementById('draft-run-text').textContent + '.');
+  }
+
+  /**
+   * A request has ended, whoever asked for it: count it if it was the run's,
+   * and let the next one go.
+   * @param {string} result - 'done', 'failed' or 'left'
+   * @param {boolean} wentIn - false when the title is gone or was typed over
+   * @param {string} [refusal] - the drafter's sentence, if it declined
+   */
+  function noteDraftEnd(bookKey, result, wentIn, refusal) {
+    refreshDraftButton(bookKey);
+    if (_draftRun && _draftRun.flying.delete(bookKey)) {
+      if (wentIn) _draftRun[result].push(bookKey);
+      if (refusal) {
+        stopDraftRun(refusal);
+        return;
+      }
+    }
+    pumpDraftRun();
+  }
+
+  function showDraftOutcome(bookKey) {
+    updateDescriptionInPlace(bookKey);
+    refreshDraftButton(bookKey);
+  }
+
+  /** The line with Stop; '' puts it away. */
+  function showDraftRun(text, stopped = false) {
+    const box = document.getElementById('draft-run');
+    const stop = document.getElementById('draft-run-stop');
+    if (!box || !stop) return;
+    const hadFocus = box.contains(document.activeElement);
+    document.getElementById('draft-run-text').textContent = text;
+    box.hidden = !text;
+    stop.hidden = stopped;
+    if (!hadFocus) return;
+    // Hiding what is focused drops the keyboard's place in the page.
+    if (text) {
+      if (stopped) box.focus({ preventScroll: true });
+    } else {
+      const opener = document.getElementById('quickAddBtn');
+      opener?.focus({ preventScroll: true });
+      // Not focusable in another tab, or in a phone's Preview view (inert).
+      if (document.activeElement !== opener) document.querySelector('.main-content')?.focus({ preventScroll: true });
+    }
+  }
+
+  function sayDraftRun(text) {
+    const region = document.getElementById('draft-run-status');
+    if (region) region.textContent = text;
+  }
+
+  /** For what a run would spoil, or lose: true, with a notice, while one is going. */
+  function refuseDuringDraftRun(whatToDo) {
+    if (!_draftRun) return false;
+    showNotification('Descriptions are still being drafted. ' + whatToDo
+      + (_draftRun.stopped ? ' when the last ones are in.' : ' when they finish, or press Stop.'), 'info');
+    return true;
+  }
+
+  /**
+   * @param {boolean} [forRun] - asked by a drafting run, which speaks for
+   *   all its titles at the end: no notification or Folio for this one
+   */
+  function getAiDescription(bookKey, isTest = false, sourceText = null, forRun = false) {
     const bookItem = myBooklist.find(b => b.key === bookKey);
     if (!bookItem && !isTest) {
       console.error("Description fetch failed: Could not find book with key:", bookKey);
@@ -1336,6 +1544,7 @@ const BooklistApp = (function() {
     payload.configOverrides = effectiveConfig;
     
     _pendingDescriptions.add(bookKey);
+    _draftOutcomes.delete(bookKey);
 
     // The Apps Script drafts only for a signed-in member of a gated
     // library, proven by this Firebase ID token. It travels in the body,
@@ -1384,14 +1593,21 @@ const BooklistApp = (function() {
           showNotification(successMsg, "success");
         } else {
           // Both lengths are kept with the title, and the format on screen
-          // now (it may have changed since the press) shows its own.
-          bookItem.drafts = BookUtils.readDrafts({ long: data.description, short: data.shortDescription });
-          bookItem.description = data.description;
-          bookItem.description = BookUtils.getDescriptionForFormat(bookItem, getFormat());
-          updateDescriptionInPlace(bookKey);
-          debouncedSave();
+          // now (it may have changed since the press) shows its own. The
+          // title is looked up again: an undo rebuilds every title.
+          const outcome = {
+            description: data.description,
+            drafts: BookUtils.readDrafts({ long: data.description, short: data.shortDescription }),
+          };
+          _draftOutcomes.set(bookKey, outcome);
+          const wentIn = putDraftOutcome(findTitle(bookKey), outcome);
+          if (wentIn) {
+            updateDescriptionInPlace(bookKey);
+            debouncedSave();
+          }
           // Folio: description received, back to idle
-          if (window.folio) window.folio.setState('idle');
+          if (window.folio && !forRun) window.folio.setState('idle');
+          noteDraftEnd(bookKey, 'done', wentIn);
         }
       } else {
         throw new Error(data.error || 'Unknown error from description service.');
@@ -1400,13 +1616,16 @@ const BooklistApp = (function() {
     .catch(error => {
       _pendingDescriptions.delete(bookKey);
       if (error && error.drafterRefusal) {
-        if (bookItem) {
-          restoreDescriptionAfterFailedDraft(bookItem, CONFIG.PLACEHOLDERS.description);
+        const wentIn = !!bookItem && restoreDescriptionAfterFailedDraft(bookKey, CONFIG.PLACEHOLDERS.description);
+        if (wentIn) {
           updateDescriptionInPlace(bookKey);
           debouncedSave();
         }
-        showNotification(error.message, 'error');
-        if (window.folio) window.folio.setState('idle');
+        if (!forRun) {
+          showNotification(error.message, 'error');
+          if (window.folio) window.folio.setState('idle');
+        }
+        noteDraftEnd(bookKey, 'left', wentIn, error.message);
         return;
       }
       console.error('Full error object from getAiDescription:', error);
@@ -1420,15 +1639,20 @@ const BooklistApp = (function() {
       } else if (bookItem) {
         // A typed description survives a failed draft; only a title with
         // nothing worth keeping gets the "unavailable" marker.
-        restoreDescriptionAfterFailedDraft(bookItem, '[Description unavailable]');
-        showNotification(`Could not draft description for "${bookItem.title}": ${errorMessage}`, 'error');
-        updateDescriptionInPlace(bookKey);
-        debouncedSave();
-        // Folio: worried about fetch failure
-        if (window.folio) window.folio.celebrate({
-          reaction: 'wince', state: 'worried', event: 'fetch-failed',
-          reactionDelay: 500, returnAfter: 5500,
-        });
+        const wentIn = restoreDescriptionAfterFailedDraft(bookKey, '[Description unavailable]');
+        if (wentIn) {
+          updateDescriptionInPlace(bookKey);
+          debouncedSave();
+        }
+        if (!forRun) {
+          showNotification(`Could not draft description for "${bookItem.title}": ${errorMessage}`, 'error');
+          // Folio: worried about fetch failure
+          if (window.folio) window.folio.celebrate({
+            reaction: 'wince', state: 'worried', event: 'fetch-failed',
+            reactionDelay: 500, returnAfter: 5500,
+          });
+        }
+        noteDraftEnd(bookKey, 'failed', wentIn);
       }
     });
   }
@@ -1840,7 +2064,7 @@ const BooklistApp = (function() {
           // stays at the standard blank placeholder and the user writes
           // their own (or reaches for the wand button on demand).
           description: shouldAutoFetchDescription()
-            ? 'Drafting description... May take a few minutes.'
+            ? DRAFTING_PLACEHOLDER
             : CONFIG.PLACEHOLDERS.description,
           cover_ids: carouselState.allCoverIds,
           currentCoverIndex: carouselState.currentCoverIndex,
@@ -2289,9 +2513,9 @@ const BooklistApp = (function() {
       magicButton = document.createElement('button');
       magicButton.className = 'magic-button';
       magicButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>';
-      magicButton.title = 'Draft description. Shift+click to paste your own summary for the drafter to condense.';
+      magicButton.title = MAGIC_BUTTON_TITLE;
       magicButton.setAttribute('aria-label', 'Draft description for this title');
-      if (_pendingDescriptions.has(bookItem.key)) {
+      if (isBeingDrafted(bookItem.key)) {
         magicButton.disabled = true;
         magicButton.classList.add('disabled');
         magicButton.title = 'Drafting in progress\u2026';
@@ -2381,6 +2605,27 @@ const BooklistApp = (function() {
     return controlsDiv;
   }
   
+  const MAGIC_BUTTON_TITLE = 'Draft description. Shift+click to paste your own summary for the drafter to condense.';
+
+  /**
+   * A title's draft has ended: free the button a render during it drew
+   * disabled, and bring an open phone sheet up to date.
+   */
+  function refreshDraftButton(bookKey) {
+    const button = document.querySelector('.list-item[data-id="' + CSS.escape(bookKey) + '"] .magic-button');
+    if (button && !isBeingDrafted(bookKey)) {
+      button.disabled = false;
+      button.classList.remove('disabled');
+      button.title = MAGIC_BUTTON_TITLE;
+    }
+    if (!_bookBeingEdited || _bookBeingEdited.key !== bookKey) return;
+    const field = document.getElementById('book-edit-description');
+    if (field && field.value === _bookEditOriginals.description) {
+      field.value = _bookEditOriginals.description = _bookEditPrefill(_bookBeingEdited).description;
+    }
+    updateBookEditActions();
+  }
+
   /**
    * Updates a book's description field in the DOM without re-rendering the
    * entire booklist.  This avoids the white flash caused by tearing down and
@@ -2406,6 +2651,12 @@ const BooklistApp = (function() {
 
     if (isLoadingOrError) {
       descField.style.color = CONFIG.PLACEHOLDER_COLOR;
+    } else if (bookItem.description === CONFIG.PLACEHOLDERS.description) {
+      // The prompt again: as setupPlaceholderField shows it, which is
+      // cleared while the field has the caret.
+      const editing = document.activeElement === descField;
+      if (editing) descField.innerText = '';
+      descField.style.color = editing ? '' : CONFIG.PLACEHOLDER_COLOR;
     } else {
       // Clear inline color override so CSS variable from applyStyles() takes effect
       descField.style.color = '';
@@ -2421,11 +2672,47 @@ const BooklistApp = (function() {
     if (!isDrafterAvailable()) {
       return;
     }
-    if (_pendingDescriptions.has(bookItem.key)) {
+    if (isBeingDrafted(bookItem.key)) {
       showNotification('A description is already being drafted for this title.', 'info');
       return;
     }
     pushUndo('ai-description');
+    const currentAuthor = readDraftAuthor(bookItem);
+    if (!currentAuthor) {
+      showNotification('Please enter a Title and Author first.', 'error');
+      return;
+    }
+
+    // Update bookItem.author with parsed value for getAiDescription
+    bookItem.author = currentAuthor;
+
+    // Shift+click (or Cmd+click on Mac): open a modal to paste a
+    // summary for the drafter to condense, instead of searching.
+    // When requireSourceText is set, every click opens the modal.
+    if ((e && e.shiftKey) ||
+        (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.requireSourceText)) {
+      showSourceTextModal(bookItem);
+      return;
+    }
+
+    stageDraftingPlaceholder(bookItem);
+    updateDescriptionInPlace(bookItem.key);
+    debouncedSave();
+    // Folio: evaluating while fetching description. No auto-return —
+    // getAiDescription's success/failure handlers explicitly transition
+    // back to idle (or to worried on error).
+    if (window.folio) window.folio.celebrate({
+      reaction: 'perk', state: 'evaluating', event: 'description-fetching',
+      reactionDelay: 0, returnAfter: 0,
+    });
+    getAiDescription(bookItem.key);
+  }
+
+  /**
+   * The author the drafter is sent for a title, read from its author line
+   * as it stands; '' when the title or the author is missing.
+   */
+  function readDraftAuthor(bookItem) {
     const currentTitle = (bookItem.title || '').replace(/\u00a0/g, " ").trim();
 
     // Parse author from authorDisplay (lazy parsing for AI description)
@@ -2459,33 +2746,9 @@ const BooklistApp = (function() {
 
     if (!currentTitle || currentTitle === CONFIG.PLACEHOLDERS.title ||
         !currentAuthor || currentAuthor === CONFIG.PLACEHOLDERS.author) {
-      showNotification('Please enter a Title and Author first.', 'error');
-      return;
+      return '';
     }
-
-    // Update bookItem.author with parsed value for getAiDescription
-    bookItem.author = currentAuthor;
-
-    // Shift+click (or Cmd+click on Mac): open a modal to paste a
-    // summary for the drafter to condense, instead of searching.
-    // When requireSourceText is set, every click opens the modal.
-    if ((e && e.shiftKey) ||
-        (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.requireSourceText)) {
-      showSourceTextModal(bookItem);
-      return;
-    }
-
-    stageDraftingPlaceholder(bookItem);
-    updateDescriptionInPlace(bookItem.key);
-    debouncedSave();
-    // Folio: evaluating while fetching description. No auto-return —
-    // getAiDescription's success/failure handlers explicitly transition
-    // back to idle (or to worried on error).
-    if (window.folio) window.folio.celebrate({
-      reaction: 'perk', state: 'evaluating', event: 'description-fetching',
-      reactionDelay: 0, returnAfter: 0,
-    });
-    getAiDescription(bookItem.key);
+    return currentAuthor;
   }
 
   function showSourceTextModal(bookItem) {
@@ -2830,6 +3093,7 @@ const BooklistApp = (function() {
       if (hasAutoGeneratedCover()) generateCoverCollage();
     }
     debouncedSave();
+    pumpDraftRun(); // one title fewer, if it was in the run
   }
 
   function handleDeleteBook(bookItem, index) {
@@ -3107,6 +3371,10 @@ const BooklistApp = (function() {
       bookItem.description = e.target.innerText;
       syncEmptySlotFlag(e.target.closest('.list-item'), bookItem);
       debouncedSave();
+      if (_draftRun) { // typed over while it waited: its own again, and one fewer
+        refreshDraftButton(bookItem.key);
+        pumpDraftRun();
+      }
     };
     
     // Title and author share a wrapper so that, when the description
@@ -3148,13 +3416,11 @@ const BooklistApp = (function() {
                             bookItem.description.includes('Description unavailable') ||
                             bookItem.description.startsWith('error:');
     
-    if (!isLoadingOrError) {
-      setupPlaceholderField(descriptionField, CONFIG.PLACEHOLDERS.description, {
-        originalColor: getComputedStyle(descriptionField).color
-      });
-    } else {
-      descriptionField.style.color = CONFIG.PLACEHOLDER_COLOR;
-    }
+    // Always wired: "Drafting..." can turn back into the prompt in place.
+    setupPlaceholderField(descriptionField, CONFIG.PLACEHOLDERS.description, {
+      originalColor: getComputedStyle(descriptionField).color
+    });
+    if (isLoadingOrError) descriptionField.style.color = CONFIG.PLACEHOLDER_COLOR;
     
     return detailsDiv;
   }
@@ -7244,6 +7510,13 @@ const BooklistApp = (function() {
       multiError.hidden = true;
       multiError.textContent = '';
     }
+    // Off every time, rows left from last time or not: it spends drafts.
+    const draftRow = document.getElementById('quick-add-draft-row');
+    if (draftRow) {
+      draftRow.hidden = !canDraftUnasked();
+      document.getElementById('quick-add-draft').checked = false;
+      updateQuickAddDraftCost();
+    }
     const pasteStatus = document.getElementById('quick-add-paste-status');
     if (pasteStatus) {
       const n = leftover ? leftover.rows.length : 0;
@@ -7260,6 +7533,27 @@ const BooklistApp = (function() {
     // Focus on next tick so the modal is visible first (some browsers
     // refuse focus on display:none → flex transitions in the same tick).
     setTimeout(function() { if (titleInput) titleInput.focus(); }, 0);
+  }
+
+  /** The format's empty slots, in list order. */
+  function emptySlotIndexes() {
+    return myBooklist.map((_, i) => i).filter(i => myBooklist[i].isBlank && i < MAX_BOOKS);
+  }
+
+  /** How many drafts Add would use, under the drafting checkbox while it is ticked. */
+  function updateQuickAddDraftCost() {
+    const box = document.getElementById('quick-add-draft');
+    const line = document.getElementById('quick-add-draft-cost');
+    if (!box || !line) return;
+    line.hidden = !box.checked;
+    if (!box.checked) return;
+    const parsed = BookUtils.parseQuickAddTsv(document.getElementById('quick-add-multi-text').value, {
+      maxRows: CONFIG.QUICK_ADD_MAX_PASTE_ROWS,
+    });
+    const rows = parsed ? parsed.rows.filter(row => row.title && row.author).length : 0;
+    const perPerson = window.LIBRARY_CONFIG?.drafterDailyLimitPerPerson;
+    line.textContent = BookUtils.formatDraftCost(Math.min(rows, emptySlotIndexes().length),
+      Number.isInteger(perPerson) && perPerson >= 0 ? perPerson : CONFIG.DRAFTER_DAILY_LIMIT);
   }
 
   function closeQuickAddModal() {
@@ -7509,10 +7803,7 @@ const BooklistApp = (function() {
     const roomier = _trifoldAvailable ? BookUtils.formatRoomierNote(getFormat()) : '';
     const roomierNote = roomier && ' ' + roomier;
 
-    const blanks = [];
-    for (let i = 0; i < myBooklist.length; i++) {
-      if (myBooklist[i].isBlank && i < MAX_BOOKS) blanks.push(i);
-    }
+    const blanks = emptySlotIndexes();
     if (blanks.length === 0) {
       _quickAddLeftover = true;
       setError(noEmptySlotsMessage('No empty title slots. Remove a title first or turn off the QR / branding toggles.' + roomierNote));
@@ -7557,6 +7848,9 @@ const BooklistApp = (function() {
         includeInCollage: include,
       };
     }
+    const draftAsked = canDraftUnasked() && !!document.getElementById('quick-add-draft')?.checked;
+    const drafting = draftAsked && !isExportingPdf; // the PDF would print "Drafting..."
+    if (drafting) startDraftRun(blanks.slice(0, toAdd).map(i => myBooklist[i]));
 
     // A one-row paste is one title, not "a stack".
     if (window.folio) {
@@ -7568,8 +7862,12 @@ const BooklistApp = (function() {
     celebrateIfSlotsFull();
     renderBooklist();
     debouncedSave();
+    pumpDraftRun();
 
     // Build the outcome message.
+    const added = 'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.'
+      + (drafting ? ' Drafting ' + (toAdd === 1 ? 'its description.' : 'their descriptions.')
+        : draftAsked ? ' No descriptions drafted, because a PDF is being generated.' : '');
     const headerNote = parsed.headerSkipped ? ' Header row skipped.' : '';
     const truncNote = parsed.truncated
       ? ' Only the first ' + parsed.truncatedAt + ' rows were processed this time.'
@@ -7579,10 +7877,9 @@ const BooklistApp = (function() {
       // Plain success: close modal, success notification.
       _quickAddLeftover = false;
       closeQuickAddModal();
-      showNotification(
-        'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.' + headerNote,
-        'success'
-      );
+      // The window that had focus is gone; Tab goes on to Stop from here.
+      if (drafting) document.getElementById('draft-run')?.focus({ preventScroll: true });
+      showNotification(added + headerNote, 'success');
     } else {
       // Partial: stay open and trim ONLY the added rows out of the
       // textarea. What remains is exactly what still needs attention —
@@ -7595,7 +7892,8 @@ const BooklistApp = (function() {
       _quickAddLeftover = true;
       const pasteStatus = document.getElementById('quick-add-paste-status');
       if (pasteStatus) pasteStatus.textContent = ''; // its row count is out of date
-      let msg = 'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.';
+      updateQuickAddDraftCost(); // likewise
+      let msg = added;
       const showRoomier = overflow > 0 && !!roomierNote;
       if (overflow > 0) msg += ' ' + overflow + ' didn’t fit (no more empty slots).' + roomierNote;
       if (skipped > 0) msg += ' ' + skipped + ' skipped (missing Title or Author).';
@@ -8006,7 +8304,7 @@ const BooklistApp = (function() {
     const draftBtn = document.getElementById('book-edit-draft-btn');
     if (draftBtn) {
       draftBtn.hidden = !isDrafterAvailable();
-      draftBtn.disabled = isBlank || _pendingDescriptions.has(book.key);
+      draftBtn.disabled = isBlank || isBeingDrafted(book.key);
     }
     const deleteBtn = document.getElementById('book-edit-delete-btn');
     if (deleteBtn) deleteBtn.disabled = isBlank;
@@ -8066,6 +8364,7 @@ const BooklistApp = (function() {
     renderBooklist();
     debouncedSave();
     closeBookEditSheet();
+    pumpDraftRun(); // its "Drafting..." may be typed over
   }
 
   function bindBookEditSheetEvents() {
@@ -8236,12 +8535,16 @@ const BooklistApp = (function() {
       // stale error as the user edits.
       multiText.addEventListener('input', function() {
         updateQuickAddSubmitEnabled();
+        updateQuickAddDraftCost();
         if (multiError && !multiError.hidden) {
           multiError.hidden = true;
           multiError.textContent = '';
         }
       });
     }
+
+    document.getElementById('quick-add-draft')?.addEventListener('change', updateQuickAddDraftCost);
+    document.getElementById('draft-run-stop')?.addEventListener('click', () => stopDraftRun());
 
     // "Paste from clipboard" button (Multiple titles tab): reads the
     // clipboard and, if it parses as spreadsheet rows, imports directly
@@ -8425,6 +8728,7 @@ const BooklistApp = (function() {
 
   async function exportPdf() {
     if (isExportingPdf) return;
+    if (refuseDuringDraftRun('Generate the PDF')) return;
     // Fetch jsPDF + html2canvas on first export; say so plainly if the
     // CDN is unreachable rather than failing on an undefined global.
     try {
@@ -8435,6 +8739,7 @@ const BooklistApp = (function() {
       return;
     }
     if (isExportingPdf) return; // a second press landed while the libraries loaded
+    if (refuseDuringDraftRun('Generate the PDF')) return; // or a run started
     isExportingPdf = true;
     updateExportLocks();
     setLoading(elements.exportPdfButton, true, 'Generating...');
@@ -10035,9 +10340,11 @@ const BooklistApp = (function() {
         book.description = description;
       });
     }
+    settleDraftingText();
     
     handleLayoutChange();
     renderBooklist();
+    pumpDraftRun(); // some of its titles may have gone, or come back
     applyStyles();
     applyBlockCoverStyle();
     updateBackCoverVisibility();
@@ -12490,6 +12797,7 @@ const BooklistApp = (function() {
     if (_tourActive) return false;
     const blockedByExport = () => refuseDuringExport('Start the tour again when it finishes.');
     if (blockedByExport()) return false;
+    if (refuseDuringDraftRun('Start the tour')) return false;
 
     // 1. Capture current state (full serialization, images inline)
     const snapshot = serializeState();

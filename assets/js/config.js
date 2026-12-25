@@ -708,6 +708,16 @@
       MAX_RETRIES: 2,
     },
 
+    // Quick Add's "Draft descriptions for these titles": how many titles are
+    // drafted at once. The script's hourly cap covers every library together
+    // (300 by default), so a higher number spends it faster.
+    DRAFT_RUN_AT_ONCE: 3,
+
+    // The script's own default for how many drafts a person has a day, for
+    // the sentence that says what a run uses. A library's
+    // drafterDailyLimitPerPerson is shown in its place; the script decides.
+    DRAFTER_DAILY_LIMIT: 100,
+
     // The word target of the short description the script also writes for
     // the tri-fold (BookUtils.readDrafts keeps the pair). Sent beside
     // DRAFTER_DEFAULTS only where the tri-fold is available; without it the

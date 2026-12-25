@@ -713,6 +713,25 @@ for the owner".
 - **If Checkpoint F changes the 265**: `SHORT_DRAFT` in the script, the words
   in `CONFIG.DRAFTER_SHORT_TARGET`, and 9.4.mjs.
 
+## 10.1
+
+- A drafting run holds keys only. Anything that replaces or removes titles
+  outside `applyState` and `blankOutTitle` should call `pumpDraftRun()`, or
+  its line shows an old count until the next answer.
+- **10.2**: `enterTourMode` refuses during a run (it blanks the list, which
+  would end the run), so a tour never meets one.
+- `getAiDescription` finds the title by key when the answer comes. Before, an
+  undo of anything during a draft left "Drafting..." there for good (also in
+  the bifold), as did a reload, a file saved meanwhile and a failed auto-draft
+  on add; `settleDraftingText` and the one placeholder string cover them all.
+- 10.1.mjs holds every request until it is answered (`gated`), so what is in
+  flight is exact; copy that for anything about timing.
+- **With the real script, the owner should watch**: that three at once are
+  not refused as busy (the script serializes its counting, with a 10-second
+  wait), how long 18 titles take, and the hourly cap, which every library
+  shares: 300 is about 16 runs of 18 an hour. Raise `GLOBAL_HOURLY_CAP` in the
+  Script Properties before `CONFIG.DRAFT_RUN_AT_ONCE`.
+
 ## 11.2
 
 - **The extension is at 1.2.0 in the repo and 1.1.0 in the stores.** It goes
@@ -786,6 +805,18 @@ for the owner".
 The one list of ideas and leftovers waiting for the owner; nothing here is
 done, and nobody should do one unasked. What launching needs is not here: it
 is in PLAN.md, "Checkpoint E: launch".
+
+### Drafting every title Quick Add adds
+
+- (10.1) **terms.html (lines 121 and 133), privacy.html (line 88) and
+  for-libraries.html (line 83) describe a draft as a click on the wand**
+  (terms also names the auto-draft on add). A ticked box in Quick Add sends
+  the same things for up to 20 titles; a phrase in each would say so
+  ("or tick the box in Quick Add that drafts every title you add").
+- (10.1) "Paste from clipboard" adds at once, so whoever presses it first
+  never sees the drafting checkbox below it, nor the exact count. Moving the
+  two checkboxes above that button would fix it. Not done: it moves the
+  public tool's Title Case box too.
 
 ### Drafts in two lengths
 

@@ -937,6 +937,13 @@ describe('CONFIG drafted lengths', () => {
     expect(FORMATS.trifold.draftLength).toBe('short');
   });
 
+  it('a Quick Add drafting run asks for a few titles at a time, well under a day\'s drafts', () => {
+    const { DRAFT_RUN_AT_ONCE: atOnce, DRAFTER_DAILY_LIMIT: perDay, LIST_SLOTS } = globalThis.CONFIG;
+    expect(atOnce).toBe(3);
+    expect(perDay).toBe(100);
+    expect(LIST_SLOTS).toBeLessThan(perDay);
+  });
+
   it('asks for a short one below the long one, in keys of its own', () => {
     const { DRAFTER_DEFAULTS: long, DRAFTER_SHORT_TARGET: short } = globalThis.CONFIG;
     expect(Object.keys(short)).toEqual(['SHORT_TARGET_WORDS_MIN', 'SHORT_TARGET_WORDS_MAX']);
