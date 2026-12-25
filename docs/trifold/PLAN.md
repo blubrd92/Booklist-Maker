@@ -15,6 +15,9 @@ it). `mockup.html` is the visual reference.
 
 The runner keeps this table current: status is `todo`, `done`,
 `blocked: <why>`, and checkpoint rows read `waiting` or `approved <date>`.
+A note that says `needs:` names what a row waits for; the runner passes over
+it until that is there. Round two (stages 9 to 11) does not hold the launch:
+the owner can say "launch" at any point, whatever is done by then.
 One short note per row, for the next session. A chunk's commit is found with
 `git log --grep "Tri-fold <id>:"`.
 
@@ -56,6 +59,17 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-E | **Checkpoint E**: launch (owner turns the flag on) | waiting | Page: https://claude.ai/artifact/HtQXUPHES8c3tuhhpn1ppz. Nothing merges into `main` until the owner says launch. |
 | CP-E.1 | Two messages the owner asked for | done | A too-long paste says a tri-fold holds up to 20; a tri-fold's PDF message says how to fold it. A38. |
 | CP-E.2 | Quick Add keeps the rows that didn't fit | done | Closing the window no longer drops them, in both formats. A39. |
+| CP-E.3 | The page holds still | done | A paste no longer slides the sheet, and the empty title boxes are there from the first paint. Both formats. A41. |
+| 9.1 | Type study, on paper | todo | Round two starts here (O19). |
+| CP-F | **Checkpoint F**: owner prints the type study and picks | todo | Also settles A18 and CP-C. Only 9.3 and 9.4 wait for it. |
+| 9.2 | Each format keeps its own list text styles | todo | |
+| 9.3 | The chosen type, as the tri-fold's defaults | todo | needs: CP-F |
+| 9.4 | Drafts in two lengths | todo | needs: CP-F, and the owner's current Apps Script source |
+| 10.1 | Quick Add can draft every title it adds | todo | |
+| 10.2 | The tour in either format | todo | |
+| 11.1 | Extension: lists longer than 20 titles | todo | needs: a long list's address, or saved pages |
+| 11.2 | Extension: buttons for the tri-fold's counts | todo | Released with or after the launch. |
+| CP-G | **Checkpoint G**: round two, for the owner to try | todo | |
 
 ## Rules for every chunk
 
@@ -559,3 +573,180 @@ with the merge:
 Still true as they are: the "Why I built it" paragraph (it says what the owner
 wanted then), the social share image (it shows a bifold), the First 13 / 14 /
 15 buttons on extension.html, contact, privacy and terms.
+
+# Round two (owner decision O19, December 25, 2026)
+
+What the owner asked for once the tri-fold worked: type and description
+length tuned for its narrow panels, a tour that runs in either format, bulk
+drafting in Quick Add, and two extension updates. Built on `trifold` like
+the rest, one row at a time, with the rules above.
+
+**In parallel**: 11.1 and 11.2 touch only `extension/`, its page and its
+tests, so they can run in a worktree beside any other row. Everything else
+edits `app.js`; run those one after another.
+
+**Ask the owner once, at the start of the session**, for the two things only
+they have: the current Apps Script source (9.4) and a BiblioCommons list with
+more than 20 titles (11.1). Carry on with the other rows meanwhile.
+
+**Left out on purpose**: the call number on its own line (O20); a character
+counter for people who write their own descriptions (offered, not wanted
+yet); a "Shorten" button, because it would send the drafter text it is not
+sent today (O21).
+
+## Stage 9: type and length for the narrow panel
+
+The list text is still the bifold's (title Georgia 13 pt, author Calibri bold
+12, description Calibri 11) in a column of about 201 px instead of 360. The
+app's own "By Name - CALL" line usually takes two lines there, which is the
+main cause of crowding (A18). O3 kept the bifold's sizes until the owner had
+paper in hand; O19 reopens it.
+
+### 9.1 Type study, on paper
+- Measure, do not guess: for each candidate, characters per line, how many
+  of a realistic set of bylines fit on one line, and the longest description
+  that leaves the 10 px floor between four titles (the A18 cases). Candidates
+  come from `CONFIG.FONTS`: today's faces, and narrower or more economical
+  ones at the same size before any smaller size. **Shorten text or narrow the
+  face before shrinking type**: people read these standing at a display. No
+  candidate's description is under 10 pt.
+- Check that the font is really used in the PDF (this environment renders
+  Georgia as Liberation Serif and Calibri as Carlito; Google fonts do load).
+  Say on the page which faces will look different on the owner's machine.
+- Output: at most four sheets, same list, one candidate each, today's first,
+  each named on the sheet's margin-safe area, plus a page that shows them side
+  by side with their numbers and the description length each allows. Reuse
+  `print-kit.mjs`.
+- No app change.
+- **Accept**: the numbers come from a script in `chunks/9.1.mjs`; every sheet
+  shows zero overfull panels at its own description length.
+
+### Checkpoint F: the owner prints and picks
+Page with the PDFs, the numbers and a recommendation. It asks for one pick,
+answers A18 (how full is too full) and doubles as Checkpoint C's print test:
+folds, front to back alignment, QR codes. The build carries on with rows that
+do not need it.
+
+### 9.2 Each format keeps its own list text styles
+- The Title, Author and Description boxes (font, size, bold, italic, color,
+  line spacing, alignment) show and change the format on screen, like the
+  cover header sizes (A29). Until someone changes one on the tri-fold, it
+  follows the format's default from `CONFIG.FORMATS`.
+- Decide and log: whether a style changed on the bifold carries to the
+  tri-fold. Default: font family, color, bold and italic carry until changed
+  there; sizes and line spacing never do.
+- Old files and drafts open exactly as they did: styles saved without
+  tri-fold ones are the bifold's, and the tri-fold takes its defaults.
+- Touches `captureStyleGroups`, `applyStyles`, `serializeState`/`applyState`,
+  undo, the tour's blank reset, `TOUR_SAMPLE_STATE`. Read CLAUDE.md on
+  `.font-select` and `[data-style-group]` first.
+- Ships with today's values, so nothing looks different yet.
+- **Accept**: round trips through switch, save, load, undo, reload and tour;
+  bifold 19/19.
+
+### 9.3 The chosen type, as the tri-fold's defaults
+- The owner's pick goes into `CONFIG.FORMATS.trifold`. A tri-fold list made
+  before this (previews only) keeps what it saved.
+- Re-measure A18's cases and the QR blurb; update SPEC.md section 3, the fit
+  notes and the print kit's numbers.
+
+### 9.4 Drafts in two lengths
+- **One request, two descriptions.** The drafter writes the bifold's (42 to
+  45 words, at most 295 characters) and a short one for the tri-fold (target
+  from 9.1's pick) from the same research, the short one cut from the
+  finished long one and put through the same fact checks. No second search,
+  no second count against the daily limits.
+- The tool keeps both with the title and shows the format's. **A switch swaps
+  them only where the description on screen is still exactly the drafted
+  text.** Edited, pasted and older descriptions never change; the fit warning
+  covers those. Nothing is ever redrafted by a switch. Undo of the switch
+  brings the other back.
+- New book field: every reader in CLAUDE.md's dependency table (book shape,
+  serialization), `createBlankBook`, and `sanitize` on load.
+- **The Apps Script is not in the repo and must not be** (owner's decision;
+  see CLAUDE.md, "Description drafter"). The owner pastes the source into the
+  session. Give back complete replacement functions with where each goes, and
+  a way to try them. Every "New version" deploy is live for library staff at
+  once, so the tool must work with the old script (no short text: behave as
+  today) and the old tool with the new script.
+- What is sent stays what the terms page lists: the short target is one more
+  word target among the tuning knobs. If anything else would be sent, stop
+  and ask (O21).
+- Read "Description drafter" in CLAUDE.md before touching a prompt: the
+  drafter is paused on purpose, so change nothing about how the long one is
+  written.
+- **Accept**: with a stubbed endpoint: both lengths stored, swapped both ways,
+  edits safe, old-script answers fine, a file saved and loaded keeps both.
+  Live runs are the owner's, from a short list of titles on the page.
+
+## Stage 10: the tool
+
+### 10.1 Quick Add can draft every title it adds
+- A checkbox in Quick Add's Multiple titles tab: "Draft descriptions for
+  these titles". **Off every time the window opens.** Separate from the
+  Search tab's auto-draft setting, which it neither reads nor changes. Shown
+  only where the drafter is (`isDrafterAvailable()`), and not where a library
+  requires source text.
+- Says what it costs before Add is pressed: how many drafts it will use. A
+  person has 100 a day by default (libraries can change it).
+- Drafts a few at a time (start at 3; measure against the script's limits
+  with the owner), in list order, each title showing "Drafting description..."
+  as now. Progress in one line ("Drafting 4 of 18") with a **Stop** button.
+- Stops the rest at once on `limit`, `signin`, `not-allowed` or `busy`, says
+  how many were done, and restores the others' prompts. One failed title does
+  not stop the rest.
+- Text typed meanwhile is left alone; deleted, moved and undone titles are
+  handled by key. A PDF, Load, Reset or the tour during a run: decide, log.
+- Each request is exactly what the Magic button sends today.
+- **Accept**: 18 titles against a stubbed slow endpoint; Stop, limit reached
+  half way, deletion and undo during a run; nothing shown on the public tool.
+
+### 10.2 The tour in either format
+- The tour runs in the format the user is in, and gives everything back as
+  now. Today it always runs in the bifold (`enterTourMode`).
+- `TOUR_SAMPLE_STATE` has 13 titles; a tri-fold needs 15 starred ones with
+  covers and looks right with 18. Add Terry Pratchett titles the same way
+  (facts and cover IDs checked, no embedded images).
+- Every step reads right in both formats and on a phone: counts (12 and 15;
+  12 / 16 / 20 and 15 / 18), the extra covers section the tri-fold does not
+  have, panels, the wrap checkbox, how to fold. The `formatNote` sentences go
+  where the step itself now says it.
+- No Format step unless the switch shows. Switching during the tour stays
+  locked.
+- **Accept**: a full run in both formats at 1440 and 390 px, every spotlight
+  on screen and every number right; leaving half way restores the list; the
+  bifold's run is unchanged apart from the notes.
+
+## Stage 11: Booklister Helper (the browser extension)
+
+Released by the owner to three stores, so each version needs
+`STORE_LISTING.md` notes and `npm run package:extension`. BiblioCommons is
+not reachable from the cloud environment.
+
+### 11.1 Lists longer than 20 titles
+- Asked for by a librarian who could not select past the first 20. The popup
+  shows only what the page's own data holds (`extractListBibs` reads
+  `state.list.items`), so later titles are never offered.
+- First find out how a long list loads the rest, from a real one: page
+  numbers in the address, or a "load more" request. Needs its address and
+  either that host allowed in the environment or the pages saved by the owner
+  (page 1 and page 2, "Web page, HTML only"). **Do not guess the format.**
+- Then the popup offers every title, in list order, loading the rest itself,
+  with progress and what to do if a page fails. Sort, All, None and the First
+  N buttons work on the whole list. Keep the gateway calls gentle
+  (`mapWithConcurrency`). No new permissions if it can be avoided.
+- **Accept**: unit tests on saved pages (titles replaced if they hold
+  anything personal), a list of 20 or fewer behaves as today.
+
+### 11.2 Buttons for the tri-fold's counts
+- First 13 / 14 / 15 gain **18 / 19 / 20**, grouped and labeled by format.
+  (15 and 18 are the tri-fold's *cover* counts; its lists hold 18 with QR code
+  and logo, 19 with one, 20 with neither.) Measure the popup's row first.
+- `extension.html`, the store text and `npm run build:store` images follow.
+- Not released before the launch. If the launch is close when 11.1 is done,
+  make both one version.
+
+### Checkpoint G: round two
+Page: what changed, what to try on the preview, what is left for the owner
+(deploy the script, upload the extension). If the launch has happened by then,
+approval merges to `main` under the launch's rules.

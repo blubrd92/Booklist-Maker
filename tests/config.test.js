@@ -692,6 +692,21 @@ describe('CONFIG.FORMATS', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
+  it('index.html starts with the empty title boxes a blank bifold shows (.slot-outline)', () => {
+    const html = readFileSync(resolve('index.html'), 'utf-8');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const { titlesPerPanel, maxBooks } = FORMATS().bifold;
+    const inside = { 'inside-left-panel': titlesPerPanel, 'inside-right-panel': titlesPerPanel };
+    // The QR block and logo are on to begin with, so the back has the rest.
+    const want = { ...inside, 'back-cover-panel': maxBooks[2] - 2 * titlesPerPanel, 'inside-middle-panel': 0, 'flap-panel': 0 };
+    for (const [id, count] of Object.entries(want)) expect(doc.querySelectorAll(`#${id} > .slot-outline`).length, id).toBe(count);
+    const P = C().PLACEHOLDERS;
+    doc.querySelectorAll('.slot-outline').forEach(box => {
+      expect(Array.from(box.querySelectorAll('.editable-field'), f => f.textContent)).toEqual([P.title, P.authorWithCall, P.description]);
+      expect(box.getAttribute('aria-hidden')).toBe('true');
+    });
+  });
+
   describe('bifold matches what the code uses today', () => {
     const B = () => FORMATS().bifold;
 

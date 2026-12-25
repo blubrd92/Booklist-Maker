@@ -1590,6 +1590,10 @@ input[type="color"]:hover {
   min-height: 0; /* allow clip at container height, prevent growth */
   background-color: var(--bg-color);
   overflow: auto;
+  /* A title that grows as text goes in respaces its panel. Left on, the
+     browser scrolls to keep that field where it was on screen, and the
+     whole sheet slides instead. */
+  overflow-anchor: none;
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -1832,6 +1836,21 @@ input[type="color"]:hover {
   transition: background-color 0.2s;
 }
 .list-item:hover .list-item-controls { opacity: 1; }
+/* An empty title box standing in until app.js draws the real one
+   (index.html): the same size and place as a blank .list-item. */
+.slot-outline {
+  position: relative; display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 132px; width: 100%; max-width: 480px;
+  pointer-events: none;
+}
+.slot-outline .list-item-controls { width: 38px; } /* what its buttons make it */
+/* The style variables are app.js's, so the starting type is spelled out. */
+.slot-outline .editable-field { color: #757575; line-height: 1.1; }
+.slot-outline .title-field { font-family: 'Georgia', serif; font-size: 13pt; }
+.slot-outline .author-field { font-family: 'Calibri', sans-serif; font-size: 12pt; font-weight: bold; }
+.slot-outline .description-field { font-family: 'Calibri', sans-serif; font-size: 11pt; }
 
 /* The placeholder fades everything but its controls, so its live
    position number stays readable while dragging. #e9f7fd is the old

@@ -2049,7 +2049,7 @@ const BooklistApp = (function() {
       const panel = document.getElementById(id);
       if (!panel) return;
       if (panel === elements.backCoverPanel) {
-        panel.querySelectorAll('.list-item').forEach(item => item.remove());
+        panel.querySelectorAll('.list-item, .slot-outline').forEach(item => item.remove());
       } else {
         panel.innerHTML = '';
       }
