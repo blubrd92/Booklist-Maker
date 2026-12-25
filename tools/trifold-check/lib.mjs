@@ -1699,6 +1699,40 @@ export async function measurePreviewFit(page, { skip = [] } = {}) {
   }, { skip, ids: PAGE_IDS });
 }
 
+/**
+ * Open the browser extension's real popup on a stubbed list page: only
+ * the webextension polyfill is replaced, with one that answers browser.*
+ * from `bibs` ([{ bibId, title, subTitle, author, callNumber }, ...]) and
+ * keeps what the popup sends in window.__sent. window.close() only sets
+ * window.__closed. `font` stands in for the system font, which decides how
+ * wide the rows run.
+ */
+export async function openHelperPopup(browser, origin, { bibs, font = 'Inter' }) {
+  const page = await browser.newPage({ viewport: { width: 440, height: 600 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/vendor/browser-polyfill.min.js', r => r.fulfill({
+    contentType: 'text/javascript',
+    body: `window.__sent = [];
+      window.close = () => { window.__closed = true; };
+      window.browser = {
+        tabs: {
+          query: async () => [{ id: 1, url: 'https://example.bibliocommons.com/v2/list/display/1/2' }],
+          sendMessage: async (_id, msg) => { window.__sent.push(msg); return { ok: true, bibs: ${JSON.stringify(bibs)} }; },
+        },
+        storage: {
+          sync: { get: async d => d, set: async () => {} },
+          local: { get: async d => d, set: async () => {} },
+          onChanged: { addListener() {} },
+        },
+      };`,
+  }));
+  await page.goto(`${origin}/extension/popup/popup.html`);
+  await page.addStyleTag({ content: `body { font-family: "${font}", sans-serif !important; }` });
+  await page.waitForSelector('#capture-list:not(.hidden)');
+  return { page, errors };
+}
+
 /** Number of pages in a PDF file's bytes (page objects, not the /Pages tree). */
 export function countPdfPages(pdfBytes) {
   return (pdfBytes.toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;

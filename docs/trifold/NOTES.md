@@ -647,6 +647,21 @@ for the owner".
   when 9.3 changes that, update `SHEETS` or that check. run-chunks.mjs now
   runs `CP-F` scripts after stage 9 and `CP-G` after stage 11.
 
+## 11.2
+
+- **The extension is at 1.2.0 in the repo and 1.1.0 in the stores.** It goes
+  up with the launch or after it, never before: its notes say Booklister
+  makes tri-folds. `extension.html` already describes the new buttons, so
+  uploading at the launch keeps the two together. If 11.1 is done by then, its
+  note joins the 1.2.0 entry in `STORE_LISTING.md`.
+- `openHelperPopup(browser, origin, { bibs, font })` in lib.mjs drives the
+  real popup on a stubbed list page; what it sends is in `window.__sent`.
+- The popup is 593 px tall and browsers cap it at 600, so progress or error
+  text for 11.1 has to share a row (All / None / count has about 190 px
+  free) or take height from the list.
+- `npm run build:store` serves on port 8732, like `check:bifold`: do not run
+  both at once.
+
 ## For Checkpoint B
 
 - (from 4.2) **Lead the Checkpoint B page with this as a FAILED
@@ -759,6 +774,3 @@ is in PLAN.md, "Checkpoint E: launch".
 - (8.1) "Text too tight: flap" assumes people know which panel the flap is.
 - (8.1) **The phone preview clips the top of descriptions and the bottom of
   author lines** (on the bifold and on main too). The PDF is clean.
-- (8.1) The Booklister Helper's "First 13 / 14 / 15" buttons stop short of a
-  tri-fold's 18 to 20. Adding 18 and 20 is an extension release (new version,
-  STORE_LISTING.md entry, `npm run build:store`).

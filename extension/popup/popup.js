@@ -35,9 +35,10 @@ const copyBtn = document.getElementById('copy-list');
 const clearBtn = document.getElementById('clear-list');
 const savedIndicator = document.getElementById('saved');
 
-// A Booklister booklist holds 13-15 titles depending on whether the QR
-// and branding blocks are on. The toolbar exposes one button per choice
-// (First 13 / 14 / 15) so each click runs the action regardless of state
+// A Booklister booklist holds 13-15 titles as a bifold and 18-20 as a
+// tri-fold, depending on whether the QR and branding blocks are on. The
+// toolbar exposes one button per choice (popup.html's data-n is the only
+// place the numbers live) so each click runs the action regardless of state
 // — a <select> would only fire `change` on actual value change, leaving
 // the user unable to re-apply the value already shown.
 const RECORD_PATH_RE = /\/v2\/record\//;
@@ -153,7 +154,7 @@ selectAllBtn.addEventListener('click', () => {
   renderList();
   updateCount();
 });
-// Each First-N button selects that many books. Three separate buttons
+// Each First-N button selects that many books. Separate buttons
 // (not one <select>) so the click always runs the action, including
 // when the user re-clicks the same N.
 for (const btn of firstNBtns) {

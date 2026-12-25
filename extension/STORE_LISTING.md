@@ -34,7 +34,15 @@ SemVer convention:
 
 Paste the section for the current version into each store's "What's new" / "Version notes" / "Release notes" field on upload.
 
-### 1.1.0 (current)
+### 1.2.0 (current)
+
+> Not for the stores: upload this version together with the tri-fold's launch on booklister.org, or after it, not before. Until then the stores carry 1.1.0. If lists longer than 20 titles (docs/trifold/PLAN.md 11.1) are finished by then, add that note here and ship both as 1.2.0.
+
+New: buttons for tri-fold booklists.
+
+- Booklister can now make tri-folds as well as bifolds, and a tri-fold holds more titles. On a BiblioCommons list page, the popup's First buttons now cover both: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold. Which one you need depends on whether your booklist shows a QR code, a logo, both, or neither.
+
+### 1.1.0
 
 New: sort the list before you capture it.
 

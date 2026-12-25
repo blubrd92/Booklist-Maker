@@ -22,8 +22,8 @@
  * of Accumulate mode; the list-page TSV always overwrites the
  * clipboard rather than appending. Booklister's Quick Add handler
  * already truncates over-limit pastes with a partial-success
- * notification, so a 50-title list pastes the first 13-15 (per current
- * MAX_BOOKS) and tells the user how many overflowed.
+ * notification, so a 50-title list pastes the first 13-15 on a bifold or
+ * 18-20 on a tri-fold (per current MAX_BOOKS) and tells the user how many overflowed.
  *
  * The gateway and Syndetics fetches must run in the content script's
  * page context (not the service worker) for the gateway, but the
