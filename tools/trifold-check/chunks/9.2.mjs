@@ -18,7 +18,10 @@
  *   5. a file from before 9.2 opens as the bifold's, in either format
  *   6. without ?trifold=1 the bifold's show, and the tri-fold's are saved
  *      back unchanged
- *   7. other starting styles (a new pick of type) need only CONFIG
+ *   7. the tri-fold's bold titles (O23): an untouched bifold's stay regular;
+ *      turned off there, they stay off through a switch, undo, a reload, Save
+ *      and Load, whatever the bifold's do
+ *   8. other starting styles (a new pick of type) need only CONFIG
  */
 
 import {
@@ -130,13 +133,13 @@ section('changed on the bifold', async (page, base, check) => {
   await setBox(page, 'title', '.font-size-input', 18);
   await setBox(page, 'author', '.color-picker', '#aa0000');
   await setBox(page, 'desc', '.font-size-input', 14);
-  await press(page, 'title', 'bold');
+  await press(page, 'desc', 'bold');
   await press(page, 'desc', 'italic');
-  const changed = withStyles(BIFOLD, { title: { font: ROBOTO, sizePt: 18, bold: true }, author: { color: '#aa0000' }, desc: { sizePt: 14, italic: true } });
+  const changed = withStyles(BIFOLD, { title: { font: ROBOTO, sizePt: 18 }, author: { color: '#aa0000' }, desc: { sizePt: 14, bold: true, italic: true } });
   await shows(check, page, changed, 'the bifold shows its changes');
   const styles = J((await saveBooklist(page)).styles);
   await pick(page, 'trifold');
-  await shows(check, page, withStyles(start, { title: { font: ROBOTO, bold: true }, author: { color: '#aa0000' }, desc: { italic: true } }),
+  await shows(check, page, withStyles(start, { title: { font: ROBOTO }, author: { color: '#aa0000' }, desc: { bold: true, italic: true } }),
     'the tri-fold takes the font, color, bold and italic, and keeps its own sizes');
   check(J((await saveBooklist(page)).styles) === styles, 'saving there changes no style');
   await pick(page, 'bifold');
@@ -198,6 +201,48 @@ section('changed on the tri-fold', async (page, base, check) => {
   await settle(page, 400);
   await pick(page, 'trifold');
   check(J(await readListStyleBoxes(page)) === J(start), 'resetting everything goes back to the starting styles', J(await readListStyleBoxes(page)));
+});
+
+section('bold titles', async (page, base, check) => {
+  const start = await startOf(page);
+  check(start.title.bold && !BIFOLD.title.bold, 'the tri-fold\'s titles start bold, the bifold\'s regular', J(start.title));
+  await loadBooklist(page, listOf(base, { format: 'bifold' }));
+  await pick(page, 'trifold');
+  await shows(check, page, start, 'a bifold whose title was never touched gives bold titles on the tri-fold');
+  await pick(page, 'bifold');
+  await shows(check, page, BIFOLD, 'and keeps its own regular');
+  await pick(page, 'trifold');
+  await press(page, 'title', 'bold');
+  const off = withStyles(start, { title: { bold: false } });
+  const own = { ...NONE, title: { bold: false } };
+  const still = async what => {
+    await shows(check, page, off, `bold turned off on the tri-fold ${what}`);
+    const s = await saveBooklist(page);
+    check(J(ownOf(s)) === J(own) && !s.styles.title.bold, `and is saved as its own, ${what}`, J(s.styles));
+  };
+  await still('goes off');
+  await click(page, 'btn-undo');
+  await shows(check, page, start, 'one undo brings it back');
+  await click(page, 'btn-redo');
+  await still('stays off after a redo');
+  await pick(page, 'bifold');
+  await shows(check, page, BIFOLD, 'the bifold is unchanged');
+  await pick(page, 'trifold');
+  await still('stays off after a visit to the bifold');
+  await pick(page, 'bifold');
+  await click(page, 'btn-undo');
+  await still('stays off after undoing a switch');
+  await reloadDraft(page, { format: 'trifold' });
+  await still('stays off after a reload');
+  const file = await saveBooklist(page);
+  await loadBooklist(page, listOf(base));
+  await shows(check, page, start, 'another list opened meanwhile is bold');
+  await loadBooklist(page, file);
+  await still('stays off after saving and loading the file');
+  await pick(page, 'bifold');
+  await press(page, 'title', 'bold');
+  await pick(page, 'trifold');
+  await shows(check, page, off, 'and stays off when the bifold\'s titles are made bold');
 });
 
 section('following again', async (page, base, check) => {

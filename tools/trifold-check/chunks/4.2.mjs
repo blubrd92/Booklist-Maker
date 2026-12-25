@@ -16,11 +16,11 @@
  *     (201 / 195 px); with it on title and author do, and the description
  *     reaches the content edge
  *   - fit at the Magic button's ceiling in the tool's own type, three
- *     cases (A18, re-measured in 9.3), screen and print mode: (a) the
+ *     cases (A18, re-measured in 9.3 and CP-F.1), screen and print mode: (a) the
  *     mockup's 285-character text with one-line author lines, (b) the same
  *     with the app's "By Name - CALL" lines, (c) the 293-character text
  *     with those lines. Nothing overflows; the least gap between blocks is
- *     pinned, over PLAN 4.2's 10 px floor in (a) and (b), under it in (c)
+ *     pinned, over PLAN 4.2's 10 px floor in all three (since CP-F.1)
  *   - A8 rechecked with the 95 px box, wrapping on and off: the middle's
  *     and the back's left-side controls clear the neighbouring panel's
  *     blocks
@@ -56,9 +56,9 @@ const SPEC = {
   bifold: { box: [110, 132], minHeight: 132, gap: 10, column: { 528: 360 }, content: { 528: 480 } },
 };
 // PLAN.md 4.2: at least 10 px between blocks. The least gap of each case in
-// the type the tool starts with (A46); a new type changes these numbers.
+// the type the tool starts with (A57); a new type changes these numbers.
 const MIN_GAP = 10;
-const LEAST_GAP = { a: 24.4, b: 24.4, c: 8.3 };
+const LEAST_GAP = { a: 26.8, b: 21.5, c: 10.7 };
 const TITLE_PANELS = ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'];
 const SHORT = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
 const SHORT_DESCRIPTION = 'Short.';
@@ -182,7 +182,7 @@ try {
       const fits = TITLE_PANELS.map(id => ({ id, ...panelFit(panels[id] || []) }));
       const table = fits.map(f => `${SHORT[f.id]} ${f.minGap.toFixed(1)}`).join(', ');
       const least = Math.min(...fits.map(f => f.minGap));
-      check(near(least, LEAST_GAP[fc.id], 1), `${label}: at least ${least.toFixed(1)} px between blocks, ${least >= MIN_GAP ? 'over' : 'under'} the ${MIN_GAP} px floor (${table})`, `expected ${LEAST_GAP[fc.id]}`);
+      check(near(least, LEAST_GAP[fc.id], 1) && least >= MIN_GAP, `${label}: at least ${least.toFixed(1)} px between blocks, over the ${MIN_GAP} px floor (${table})`, `expected ${LEAST_GAP[fc.id]}, and ${MIN_GAP} or more`);
       const spilled = fits.filter(f => f.overflow.length || f.spare < -TOL || f.runInto > TOL);
       check(!spilled.length, `${label}: no title's text runs past its block, every panel fits (least spare ${Math.min(...fits.map(f => f.spare)).toFixed(1)} px)`,
         spilled.map(f => `${SHORT[f.id]} spare ${f.spare.toFixed(1)}`).join(', '));

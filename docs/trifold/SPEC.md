@@ -70,9 +70,9 @@ its cover box.
   audiobooks) keep their proportions. The owner rejected top-aligning covers
   and rejected wrapping text around the image instead of the box.
 - **Type**: the tri-fold starts with its own, narrower type: title Oswald
-  13 pt, author line Oswald 11 pt (not bold), description Source Sans 3
+  12 pt bold, author line Oswald 11 pt (not bold), description Source Sans 3
   11 pt. (The bifold: Georgia 13, Calibri bold 12, Calibri 11.) Provisional
-  until the owner has seen it on paper (O22, DECISIONS.md A46),
+  until the owner has seen it on paper (O22, O23, DECISIONS.md A46, A57),
   and still user-adjustable through the existing controls. The Title, Author
   and Description boxes show and change the format on screen; each format
   keeps its own (DECISIONS.md A45). A font, color, bold or italic changed on
@@ -96,13 +96,13 @@ its cover box.
   - Bifold with wrapping off must render exactly as today
     (`check:bifold`).
 - **Measured fit** (4 per panel, wrapping on, mixed cover shapes, the type
-  above; least gap between two blocks): 74 px with descriptions of 157
-  characters, 67 at 190 and about 50 at 223; 24 px at 285 characters with the author
-  lines the app writes (`By Name - CALL`), and 8 px with every description
+  above; least gap between two blocks): 76 px with descriptions of 157
+  characters, 65 at 190 and 49 at 223; 22 px at 285 characters with the author
+  lines the app writes (`By Name - CALL`), and 11 px with every description
   at the Magic button's ~293-character ceiling. Nothing overflows, so none
-  of these show the fit warning (`chunks/4.2.mjs`). With the type it had
-  before, the last two were 4 px and 0, 4.4 px short in the inside left.
-  Real titles and author lines are longer: DECISIONS.md A44 has the lengths
+  of these show the fit warning (`chunks/4.2.mjs`). With the
+  bifold's type the last two were 4 px and 0, 4.4 px short in the inside left.
+  Real titles and author lines are longer: DECISIONS.md A57 has the lengths
   they allow, and A18 the owner's open question, how full is too full.
 
 ## 4. How many titles, and where

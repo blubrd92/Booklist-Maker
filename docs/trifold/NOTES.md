@@ -649,6 +649,22 @@ for the owner".
   first is the bifold's, "today's" when it was made). run-chunks.mjs now
   runs `CP-F` scripts after stage 9 and `CP-G` after stage 11.
 
+## CP-F.1
+
+- The tri-fold's titles are 12 pt bold. The study has the type as `SHEET_3C`
+  (`SHEET_3B` is 12 pt regular), kept out of `SHEETS`: the four stay as the
+  owner printed them, and a full re-run rewrites `out/review/9.1/`
+  (`--sheet=3C` writes only its own sheet, to `out/review/CP-F.1/`). 9.1.mjs
+  measures all six and builds all but 3B.
+- 9.1's shares of lists that fit, above, are for 13 pt titles. Now: 100% at
+  265 and 90% at 295 characters, 89% and 23% with real titles (A57).
+- Bold on the bifold's title no longer shows on the tri-fold, which starts
+  bold; a check that bold carries needs another box (9.2.mjs uses Description).
+- `previews/` images (twice actual size) draw small type heavier than the PDF
+  does: judge type from the PDF's own pixels (`capturePdf(page, { shrink: 1 })`).
+- The Checkpoint G pictures 01 and 08 were made again; **the print kit's files
+  still show 13 pt titles**.
+
 ## 9.2
 
 - **For 9.3**: change `CONFIG.FORMATS.trifold.listStyles` and nothing else in
@@ -673,9 +689,10 @@ for the owner".
 - **To change the pick of type** (Checkpoint F): (1) `CONFIG.FORMATS.trifold
   .listStyles`, then `npm run stamp`; (2) `LEAST_GAP` in 4.2.mjs (run it, it
   prints the new gaps), `PICK` in 9.3.mjs, and `OWN_TYPE_EXTRA` in 4.3.mjs if
-  its list no longer comes out a little too full; (3) if the pick is not one of the study's four
-  sheets, the sheet in `SHEETS` and its numbers in 9.1.mjs; (4) the figures
-  in SPEC.md section 3 and A46. The print kit and every other script read
+  its list no longer comes out a little too full; (3) if the pick is not one of the study's
+  sheets, a sheet of its own like `SHEET_3C` (CP-F.1) and its numbers in
+  9.1.mjs, and `type` in 10.2.mjs; (4) the figures in SPEC.md section 3 and a
+  row like A57. The print kit and every other script read
   the type from the app, except 9.3.mjs, which waits for "Source Sans 3" by
   name in one place and expects the stand-in font to overfill a panel; for
   a pick with Calibri descriptions (sheet 2) give its lists sheet 3's type.
