@@ -97,8 +97,13 @@ branch's own alias starts on when nothing is remembered.
 - **Saved fields**: `ui.format`, `ui.descriptionWrap`,
   `ui.collageCoverCountTrifold`, `styles.coverTitle.trifoldSizesPt`,
   `styles.trifoldListStyles`,
-  `images.brandingTrifold` and `images.brandingTrifoldIsLibraryDefault`.
-  Missing ones read as the bifold or the default, so old files open unchanged.
+  `images.brandingTrifold`, `images.brandingTrifoldIsLibraryDefault` and
+  each book's `drafts`. Missing ones read as the bifold or the default, so old files open unchanged.
+- **A drafted description comes in two lengths**, kept in `book.drafts`
+  (`BookUtils.readDrafts`), and the format decides which shows
+  (`draftLength`). A switch swaps them only where the text is still exactly
+  the draft (`BookUtils.getDescriptionForFormat`). In a saved state
+  `description` is in the length of the state's own `ui.format`.
 - **Panels a format does not use stay in the page, `hidden`**
   (`#flap-panel`, `#inside-middle-panel`). Sortable must refuse them
   (`onMove`), and nothing may give them an id rule with `display`.
@@ -566,7 +571,8 @@ Pure functions that eliminate duplicated logic. All are tested:
   key: string,                    // Open Library key or generated ID
   title: string,
   author: string,
-  description: string,
+  description: string,            // What shows, in the shown format's length
+  drafts: {long, short}|null,     // The Magic button's two lengths, if it wrote both
   cover_ids: number[],            // Open Library cover IDs
   currentCoverIndex: number,      // Which cover_id is selected
   customCoverData: string|null,   // Base64 data URL for uploaded covers
@@ -1347,7 +1353,9 @@ The Magic button's Apps Script was moved to Claude Haiku 5.5 and tuned over abou
 - *Language-aware word targets.* English blurbs at 45 words use about 250 of the 295 characters; Spanish ones use more because the words are longer. A per-language target would let English fill the space. Needs a few Spanish runs' characters-per-word measured first.
 - *Simplifications, if the code ever feels heavy:* retire the legacy `?title=&author=` plain-text mode of the script's `doGet` (the console replaced it); retire the style checker if it stays off; drop the writer angles if real lists show the three drafts converging anyway (they cost nothing, but on titles with one famous hook, such as *The Wee Free Men* or *Mrs. Caliban*, all three drafts opened the same way).
 
-**Coupling to remember:** the word target lives in two places (`CONFIG.DRAFTER_DEFAULTS` here and the script's fallback), so a change to either needs both. Anything that changes what the tool sends to the script also changes the Magic button sentences in `privacy.html` and `terms.html`.
+**A second, shorter description for the tri-fold** (December 2026, chunk 9.4; `docs/trifold/DECISIONS.md` A47). Where the tri-fold is available the tool also sends `CONFIG.DRAFTER_SHORT_TARGET` (38 to 42 words) among the `configOverrides`, and a script that knows it answers with `shortDescription` beside `description`: the long one itself when that is at most 265 characters, else one cut of it through the same fact checks. How the long one is written did not change. A script without this ignores the two numbers, and without them the newer script does exactly what it did. Whether the deployed script has it is the owner's to say: the replacement was handed over outside the repo.
+
+**Coupling to remember:** the word target lives in two places (`CONFIG.DRAFTER_DEFAULTS` here and the script's fallback), so a change to either needs both; the short one's (`DRAFTER_SHORT_TARGET`) has a twin in the script that only its test console uses. Anything that changes what the tool sends to the script also changes the Magic button sentences in `privacy.html` and `terms.html`.
 
 ### ILS / library catalog integration
 

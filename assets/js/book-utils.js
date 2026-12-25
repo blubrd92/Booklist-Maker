@@ -1206,6 +1206,7 @@
         callNumber: CONFIG.PLACEHOLDERS.callNumber,
         authorDisplay: CONFIG.PLACEHOLDERS.authorWithCall,
         description: CONFIG.PLACEHOLDERS.description,
+        drafts: null,
         cover_i: null,
         customCoverData: CONFIG.PLACEHOLDER_COVER_URL,
         cover_ids: [],
@@ -1923,6 +1924,35 @@
     wrapsDescription: function(wrap, format, trifoldAvailable) {
       if (trifoldAvailable !== true) return false;
       return !!(wrap && wrap[format] === true);
+    },
+
+    /**
+     * The two lengths of one drafted description, `{ long, short }`, as the
+     * drafter answered or a saved title carries them, or null where there
+     * is no pair: an older script, a long one short enough for both formats
+     * (the script sends it twice), or anything malformed.
+     * @param {*} value
+     * @returns {{long: string, short: string}|null}
+     */
+    readDrafts: function(value) {
+      const { long, short } = value || {};
+      if (typeof long !== 'string' || typeof short !== 'string') return null;
+      return short.trim() && short.length < long.length ? { long, short } : null;
+    },
+
+    /**
+     * The description a title shows in a format. A drafted one, still
+     * exactly as drafted, is swapped for the format's length
+     * (CONFIG.FORMATS[format].draftLength); any other text is returned as
+     * it is, so edited, pasted and older descriptions never change.
+     * @param {Object} book
+     * @param {string} format
+     * @returns {string}
+     */
+    getDescriptionForFormat: function(book, format) {
+      const { description, drafts } = book;
+      if (!drafts || (description !== drafts.long && description !== drafts.short)) return description;
+      return drafts[CONFIG.FORMATS[format].draftLength];
     },
 
     /**

@@ -691,6 +691,28 @@ for the owner".
 - **The print kit and the type study's files made before this are out of
   date**: re-run `print-kit.mjs` before handing the kit out.
 
+## 9.4
+
+- `book.drafts` holds both lengths; go through `BookUtils.readDrafts` and
+  `getDescriptionForFormat`. Anything new that fills a description from an
+  answer of the drafter sets both, as `getAiDescription` does. **For 10.1**:
+  draft through that function and this comes with it.
+- A state's descriptions are in the length of its own `ui.format`.
+  `applyState` converts only where that is not the format shown, and marks
+  what it converted (`draftSwapped`, in memory only); `serializeState`
+  converts back those titles and no others.
+- **The script's half is with the owner**, outside the repo, and may not be
+  deployed: without it the tri-fold shows the long description, as before.
+  It starts nothing unless 15 of the 45 seconds are left, tries once, and
+  otherwise sends the long one alone. It cannot stop a call already going: if
+  the cut stalls past the tool's 150 seconds, the finished long draft is lost
+  too, and still counted.
+- 9.4.mjs plays a gated library: `LIBRARY_REQUIRES_AUTH`, a stub
+  `firebaseAuth`, and the script's address answered by a route. An undo step
+  for the format switch needs a real click, not `radio.click()`.
+- **If Checkpoint F changes the 265**: `SHORT_DRAFT` in the script, the words
+  in `CONFIG.DRAFTER_SHORT_TARGET`, and 9.4.mjs.
+
 ## 11.2
 
 - **The extension is at 1.2.0 in the repo and 1.1.0 in the stores.** It goes
@@ -764,6 +786,14 @@ for the owner".
 The one list of ideas and leftovers waiting for the owner; nothing here is
 done, and nobody should do one unasked. What launching needs is not here: it
 is in PLAN.md, "Checkpoint E: launch".
+
+### Drafts in two lengths
+
+- (9.4) **A switch can put a shortened AI description on the page that nobody
+  has read**, and says nothing about it, while terms.html asks staff to read
+  every description the Magic button writes. One sentence in the switch's own
+  message would cover it ("4 descriptions now show their short version. Read
+  them before you print."). Not built.
 
 ### Bifold behavior the chunks found and left alone
 

@@ -64,7 +64,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-F | **Checkpoint F**: owner prints the type study and picks | waiting | Page: https://claude.ai/artifact/TkEJ1pqXy72kikMsXQzyqK (PDFs sent in chat December 25, 2026). Also settles A18 and CP-C. 9.3 and 9.4 go ahead with sheet 3 meanwhile (O22). |
 | 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
 | 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
-| 9.4 | Drafts in two lengths | todo | Short target 265 characters (O22, A44). The Apps Script source arrived December 25; it stays out of the repo. |
+| 9.4 | Drafts in two lengths | done | Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
 | 10.1 | Quick Add can draft every title it adds | todo | |
 | 10.2 | The tour in either format | todo | |
 | 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |

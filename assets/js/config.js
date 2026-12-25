@@ -153,6 +153,8 @@
     //   is turned over (DECISIONS.md A38).
     // - wrapDescriptionDefault: whether descriptions flow under the cover
     //   box by default (each format remembers its own setting).
+    // - draftLength: which of a drafted description's two lengths the
+    //   format shows (BookUtils.getDescriptionForFormat).
     FORMATS: {
       bifold: {
         label: 'Bifold',
@@ -204,6 +206,7 @@
         tiltedCoverShare: null,
         foldHint: '',
         wrapDescriptionDefault: false,
+        draftLength: 'long',
       },
       trifold: {
         label: 'Tri-fold',
@@ -261,6 +264,7 @@
         tiltedCoverShare: 0.6,
         foldHint: 'Fold the front cover in last, so it ends on top.',
         wrapDescriptionDefault: true,
+        draftLength: 'short',
       },
     },
 
@@ -702,6 +706,18 @@
       TARGET_WORDS_MAX: 45,
       DRAFT_COUNT: 3,
       MAX_RETRIES: 2,
+    },
+
+    // The word target of the short description the script also writes for
+    // the tri-fold (BookUtils.readDrafts keeps the pair). Sent beside
+    // DRAFTER_DEFAULTS only where the tri-fold is available; without it the
+    // script writes one description, and a script that does not know it
+    // ignores it. Four words under the long one's: at the 5.4 to 5.7
+    // characters a word measured in English, 205 to 240 characters. The
+    // character limit itself (265, decision A44) is the script's.
+    DRAFTER_SHORT_TARGET: {
+      SHORT_TARGET_WORDS_MIN: 38,
+      SHORT_TARGET_WORDS_MAX: 42,
     },
   };
 

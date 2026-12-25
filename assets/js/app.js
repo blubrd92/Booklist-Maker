@@ -1254,7 +1254,7 @@ const BooklistApp = (function() {
   const DRAFTING_PLACEHOLDER = "Drafting title description... May take a few minutes.";
   function stageDraftingPlaceholder(bookItem) {
     if (!_descriptionBeforeDraft.has(bookItem.key)) {
-      _descriptionBeforeDraft.set(bookItem.key, bookItem.description);
+      _descriptionBeforeDraft.set(bookItem.key, { text: bookItem.description, format: getFormat() });
     }
     bookItem.description = DRAFTING_PLACEHOLDER;
   }
@@ -1266,7 +1266,7 @@ const BooklistApp = (function() {
    * Leaves the field alone if someone typed over "Drafting..." meanwhile.
    */
   function restoreDescriptionAfterFailedDraft(bookItem, fallback) {
-    const before = _descriptionBeforeDraft.get(bookItem.key);
+    const { text: before, format } = _descriptionBeforeDraft.get(bookItem.key) || {};
     _descriptionBeforeDraft.delete(bookItem.key);
     if (bookItem.description !== DRAFTING_PLACEHOLDER) return;
     const worthKeeping = typeof before === 'string' && before.trim() !== ''
@@ -1274,6 +1274,10 @@ const BooklistApp = (function() {
       && before !== '[Description unavailable]'
       && before !== DRAFTING_PLACEHOLDER;
     bookItem.description = worthKeeping ? before : fallback;
+    // Switched while this draft was on its way: what the switch would have done.
+    if (format && format !== getFormat()) {
+      bookItem.description = BookUtils.getDescriptionForFormat(bookItem, getFormat());
+    }
   }
 
   function getAiDescription(bookKey, isTest = false, sourceText = null) {
@@ -1325,7 +1329,10 @@ const BooklistApp = (function() {
     // script owns anything not sent (notably the char acceptance band
     // MIN_CHARS / MAX_CHARS / LENGTH_TOLERANCE, which lives only in
     // the Apps Script so it can be tuned there without a client push).
-    const effectiveConfig = Object.assign({}, CONFIG.DRAFTER_DEFAULTS, _drafterOverrides || {});
+    // The short word target asks for the tri-fold's shorter description as
+    // well, so it goes only where the tri-fold is available.
+    const effectiveConfig = Object.assign({}, CONFIG.DRAFTER_DEFAULTS,
+      _trifoldAvailable ? CONFIG.DRAFTER_SHORT_TARGET : {}, _drafterOverrides || {});
     payload.configOverrides = effectiveConfig;
     
     _pendingDescriptions.add(bookKey);
@@ -1376,7 +1383,11 @@ const BooklistApp = (function() {
           console.log(successMsg);
           showNotification(successMsg, "success");
         } else {
+          // Both lengths are kept with the title, and the format on screen
+          // now (it may have changed since the press) shows its own.
+          bookItem.drafts = BookUtils.readDrafts({ long: data.description, short: data.shortDescription });
           bookItem.description = data.description;
+          bookItem.description = BookUtils.getDescriptionForFormat(bookItem, getFormat());
           updateDescriptionInPlace(bookKey);
           debouncedSave();
           // Folio: description received, back to idle
@@ -9409,6 +9420,7 @@ const BooklistApp = (function() {
     setFormatState(value);
     if (getFormat() === before) return;
     const starred = starForSwitch(before);
+    myBooklist.forEach(book => { book.description = BookUtils.getDescriptionForFormat(book, getFormat()); });
     renderBooklist();
     // The format decides which slots count, so the extras grid's
     // "from list" covers and its count, and the search results'
@@ -9446,6 +9458,12 @@ const BooklistApp = (function() {
   }
 
   function serializeState() {
+    // A state holds each drafted description in the length of the format it
+    // names (ui.format). Where that is not the one shown (a tri-fold file
+    // with the tri-fold unavailable), applyState swapped the drafts it read
+    // and marked those titles (draftSwapped, never saved); only they are
+    // swapped back, so text put there by hand is saved as it is.
+    const otherFormat = _savedFormat !== getFormat();
     const books = myBooklist.map(b => ({
       key: b.key,
       isBlank: !!b.isBlank,
@@ -9453,7 +9471,8 @@ const BooklistApp = (function() {
       author: b.author,
       callNumber: b.callNumber,
       authorDisplay: b.authorDisplay || null,
-      description: b.description,
+      description: otherFormat && b.draftSwapped ? BookUtils.getDescriptionForFormat(b, _savedFormat) : b.description,
+      drafts: b.drafts || null,
       cover_ids: Array.isArray(b.cover_ids) ? b.cover_ids : [],
       currentCoverIndex: typeof b.currentCoverIndex === 'number' ? b.currentCoverIndex : 0,
       customCoverData: b.customCoverData || null,
@@ -9998,6 +10017,7 @@ const BooklistApp = (function() {
         callNumber: typeof b.callNumber === 'string' ? b.callNumber : CONFIG.PLACEHOLDERS.callNumber,
         authorDisplay: typeof b.authorDisplay === 'string' && b.authorDisplay ? b.authorDisplay : null,
         description: typeof b.description === 'string' ? b.description : CONFIG.PLACEHOLDERS.description,
+        drafts: BookUtils.readDrafts(b.drafts),
         cover_ids: Array.isArray(b.cover_ids) ? b.cover_ids : [],
         currentCoverIndex: typeof b.currentCoverIndex === 'number' ? b.currentCoverIndex : 0,
         customCoverData: BookUtils.sanitizeImageSrc(b.customCoverData),
@@ -10006,6 +10026,15 @@ const BooklistApp = (function() {
     });
     
     myBooklist = BookUtils.padBooklist(myBooklist);
+    // See serializeState. Only then: text someone put back by hand in the
+    // other length stays as saved.
+    if (_savedFormat !== getFormat()) {
+      myBooklist.forEach(book => {
+        const description = BookUtils.getDescriptionForFormat(book, getFormat());
+        book.draftSwapped = description !== book.description;
+        book.description = description;
+      });
+    }
     
     handleLayoutChange();
     renderBooklist();

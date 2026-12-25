@@ -929,3 +929,19 @@ describe('CONFIG.FIT_CHECK_DELAY_MS', () => {
     expect(CONFIG.FIT_CHECK_DELAY_MS).toBeLessThanOrEqual(500);
   });
 });
+
+describe('CONFIG drafted lengths', () => {
+  it('each format names one of the two lengths', () => {
+    const { FORMATS } = globalThis.CONFIG;
+    expect(FORMATS.bifold.draftLength).toBe('long');
+    expect(FORMATS.trifold.draftLength).toBe('short');
+  });
+
+  it('asks for a short one below the long one, in keys of its own', () => {
+    const { DRAFTER_DEFAULTS: long, DRAFTER_SHORT_TARGET: short } = globalThis.CONFIG;
+    expect(Object.keys(short)).toEqual(['SHORT_TARGET_WORDS_MIN', 'SHORT_TARGET_WORDS_MAX']);
+    expect(short.SHORT_TARGET_WORDS_MIN).toBeLessThan(short.SHORT_TARGET_WORDS_MAX);
+    expect(short.SHORT_TARGET_WORDS_MAX).toBeLessThanOrEqual(long.TARGET_WORDS_MIN);
+    Object.keys(short).forEach(key => expect(long).not.toHaveProperty(key));
+  });
+});
