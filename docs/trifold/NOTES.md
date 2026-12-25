@@ -759,31 +759,37 @@ for the owner".
 - `openHelperPopup(browser, origin, { bibs, font })` in lib.mjs drives the
   real popup on a stubbed list page; what it sends is in `window.__sent`.
 - The popup is 593 px tall and browsers cap it at 600, so anything new has to
-  share a row or take height from the list. The Sort row is taken by 11.1's
-  loading status; All / None / count has about 190 px free.
+  share a row or take height from the list. The Sort row is taken by CP-G.1's
+  "Load next 20" and its count; All / None / count has about 190 px free.
 - `npm run build:store` serves on port 8732, like `check:bifold`: do not run
   both at once.
 
 ## 11.1
 
 - `openHelperOnList(browser, { titles, claims, delay })` in lib.mjs runs the
-  real content script on a stub list page with the real popup beside it, ports
-  included; `openHelperPopup` (11.2) has a popup alone with canned titles.
+  real content script on a stub list page with the real popup beside it; `openHelperPopup` (11.2) has a popup alone with canned titles.
 - **Not seen on the live site**, because it refuses list pages from here: how
   the page looks while a load is running or has failed, a card for a web link,
   and what address a card's cover has (the saved copy had local file names).
   Ask the owner to try the unpacked extension on the 100-title list before the
-  upload: all 100 should arrive in about ten seconds, with covers. "Showing 99
-  of 100" at the end is normal: the site counts an item it shows no card for.
+  upload (CP-G.1 changed what to expect):
+  1. The popup opens with 20 titles, all checked, and "Showing 20 of 100".
+     Nothing more loads, however long it stays open.
+  2. Press **Load next 20**. After a few seconds it says "Showing 40 of 100";
+     the new titles are further down, unchecked, with covers.
+  3. Press it until the button is gone. "Showing 99 of 100" at the end is
+     normal: the site counts an item it shows no card for.
+  4. Close the popup and open it again: every loaded title is still there.
   "Reload page." should appear only after a press that brought nothing.
 - **For the owner to decide before the upload: one sentence in privacy.html**
   (not edited here). Its Helper section says the extension copies a title to
   the clipboard and "That is the entire extent of what it does." It now also
-  presses a button on the page, which makes the page ask the library's catalog
-  for more. Proposed instead of that sentence: "On a list longer than 20
-  titles, it also presses the page's own button for showing more while its
-  popup is open, so your catalog loads the rest of the list just as if you had
-  pressed it yourself. That is the entire extent of what it does." The dates at
+  presses a button on the page when asked, which makes the page ask the
+  library's catalog for more. Proposed instead of that sentence: "On a list
+  longer than 20 titles, when you press Load next 20 it also presses the
+  page's own button for showing more, so your catalog loads the next titles
+  just as if you had pressed it yourself. That is the entire extent of what it
+  does." The dates at
   the top of the page change with it.
 - `tests/fixtures/bibliocommons-long-list.html` is that page trimmed to what
   the reader needs; its comment says which parts are ours. Never commit the
