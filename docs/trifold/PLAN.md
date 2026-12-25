@@ -515,7 +515,8 @@ review page must also say:
   drops its tri-fold logo (tested both ways). What people with tri-fold lists
   then see: the bifold, with titles 16 to 20 hidden and no notice saying so
   (Save keeps them), and a tri-fold cover the app made showing and printing
-  narrow in the bifold's box until they press Create Cover.
+  narrow in the bifold's box until they press Create Cover. The sentences below
+  would name a tri-fold nobody can make, so change them back too.
 - Add tri-fold logos to real libraries only after the new admin console is
   live, and refresh open admin tabs: today's console erases the field when a
   library is saved.
@@ -535,12 +536,13 @@ phone, preview chip):
    by taking either side and running `npm run stamp`, then rerun step 4.
 6. Merge `trifold` into `main` and push. Every host launches at once,
    branded libraries included.
-7. The owner rewrites the sentences below. The pages are in the first person,
-   so these are proposals; nothing breaks if they wait.
+7. The sentences below are already in the pages; nothing to do.
 
-**Sentences that stop being true at launch:**
+**Sentences that stop being true at launch.** The owner said to update
+them (December 25, 2026), so they are already changed on `trifold` and go live
+with the merge:
 
-| Where | Today | Proposed |
+| Where | Before | On `trifold` |
 |---|---|---|
 | index.html, `<meta name="description">` (search results) | "...builds cover collages, exports a bifold PDF." | "...builds cover collages, exports a print-ready bifold or tri-fold PDF." |
 | about.html, first paragraph | "You pick titles, arrange them on a two-page bifold, generate a cover collage..." | "You pick titles, arrange them on a bifold or a tri-fold, generate a cover collage..." |

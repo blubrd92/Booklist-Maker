@@ -22,7 +22,7 @@ A small browser extension that captures a title record from a BiblioCommons libr
 5. Click **Capture N titles**. The popup closes and the extension captures the selected titles, fetching their per-branch call numbers and covers in parallel. Takes ~5-10 seconds for 13 titles.
 6. A multi-row TSV is copied to your clipboard. Paste into Booklister's Quick Add → Multiple titles tab.
 
-> **Why per-title selection?** Most curated BiblioCommons lists run 20-50+ titles, but a Booklister booklist has 13-15 slots. Pre-selecting the right subset on the BiblioCommons side saves you from picking and trimming inside Booklister later.
+> **Why per-title selection?** Most curated BiblioCommons lists run 20-50+ titles, but a Booklister booklist holds 13 to 15 titles as a bifold and 18 to 20 as a tri-fold. Pre-selecting the right subset on the BiblioCommons side saves you from picking and trimming inside Booklister later.
 
 ### Accumulate mode (running list of single-title picks)
 
