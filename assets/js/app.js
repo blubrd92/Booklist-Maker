@@ -104,6 +104,13 @@ const BooklistApp = (function() {
   // Go through captureHeaderSizes() / renderHeaderSizes().
   let _bifoldHeaderSizes = null;
   let _trifoldHeaderSizes = BookUtils.readOwnHeaderSizes(null);
+  // The Title, Author and Description boxes' type, the same way (A45):
+  // the boxes show the format on screen, the bifold's are kept here while
+  // that is the tri-fold (null otherwise), and the tri-fold's own hold
+  // only what was set there. Go through captureListStyles() /
+  // renderListStyles().
+  let _bifoldListStyles = null;
+  let _trifoldListStyles = BookUtils.readOwnListStyles(null);
   // Each format's own logo (SPEC.md section 6): a data URL or path, null
   // where it has none. The back panel's one uploader shows the current
   // format's (renderBrandingLogo); a tri-fold with none shows the bifold's
@@ -3366,10 +3373,14 @@ const BooklistApp = (function() {
   // Style Application
   // ---------------------------------------------------------------------------
   function applyStyles() {
+    // An emptied size box on the tri-fold prints at the size it goes back
+    // to. Nothing is recorded here: a font's hover preview comes through.
+    const following = _bifoldListStyles ? BookUtils.getListStyles('trifold', _bifoldListStyles, {}) : {};
     document.querySelectorAll('.export-controls .form-group[data-style-group]').forEach(group => {
       const styleGroup = group.dataset.styleGroup;
       const font = group.querySelector('.font-select').value;
-      const size = group.querySelector('.font-size-input').value + 'pt';
+      const sizeText = group.querySelector('.font-size-input').value;
+      const size = (following[styleGroup] && !(parseFloat(sizeText) > 0) ? following[styleGroup].sizePt : sizeText) + 'pt';
       const color = group.querySelector('.color-picker').value;
       const isBold = group.querySelector('.bold-toggle').classList.contains('active');
       const isItalic = group.querySelector('.italic-toggle').classList.contains('active');
@@ -3462,6 +3473,63 @@ const BooklistApp = (function() {
     _bifoldHeaderSizes = trifold ? bifoldValues : null;
     const hint = document.getElementById('cover-header-size-hint');
     if (hint) hint.hidden = !trifold;
+  }
+
+  /** The Title, Author and Description boxes, as [key, box] pairs. */
+  function listStyleBoxes() {
+    return Object.keys(CONFIG.FORMATS.bifold.listStyles)
+      .map(key => [key, document.querySelector(`.export-controls .form-group[data-style-group="${key}"]`)]);
+  }
+
+  /** What those boxes hold now, whichever format shows. */
+  function readListStyleBoxes() {
+    return Object.fromEntries(listStyleBoxes().map(([key, box]) => [key, readTypeControls(box)]));
+  }
+
+  /** The type controls every [data-style-group] box has. */
+  function readTypeControls(box) {
+    return {
+      font: box.querySelector('.font-select')?.value ?? '',
+      sizePt: parseFloat(box.querySelector('.font-size-input')?.value ?? '12'),
+      color: box.querySelector('.color-picker')?.value ?? '#000000',
+      bold: !!box.querySelector('.bold-toggle')?.classList.contains('active'),
+      italic: !!box.querySelector('.italic-toggle')?.classList.contains('active'),
+    };
+  }
+
+  /**
+   * Record what was set on the tri-fold while its boxes show
+   * (BookUtils.pickOwnListStyles). On the bifold the boxes are the record.
+   */
+  function captureListStyles() {
+    if (!_bifoldListStyles) return;
+    _trifoldListStyles = BookUtils.pickOwnListStyles('trifold', _bifoldListStyles, _trifoldListStyles, readListStyleBoxes());
+  }
+
+  /** The bifold's list text styles, whichever format shows. */
+  function getBifoldListStyles() {
+    return _bifoldListStyles || readListStyleBoxes();
+  }
+
+  /** Show the format's list text styles in the boxes, given the bifold's. applyStyles() puts them on the page. */
+  function renderListStyles(format, bifoldStyles) {
+    const shown = BookUtils.getListStyles(format, bifoldStyles, _trifoldListStyles);
+    listStyleBoxes().forEach(([key, box]) => {
+      const style = shown[key];
+      box.querySelector('.font-select').value = style.font;
+      // NaN is an emptied box.
+      box.querySelector('.font-size-input').value = Number.isNaN(style.sizePt) ? '' : style.sizePt;
+      box.querySelector('.color-picker').value = style.color;
+      [['.bold-toggle', style.bold], ['.italic-toggle', style.italic]].forEach(([selector, on]) => {
+        const button = box.querySelector(selector);
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+    _bifoldListStyles = format === 'trifold' ? bifoldStyles : null;
+    const hint = document.getElementById('list-styles-format-hint');
+    if (hint) hint.hidden = format !== 'trifold';
+    refreshAllCustomFontDropdowns();
   }
 
   /**
@@ -8565,23 +8633,25 @@ const BooklistApp = (function() {
     // that carries .font-select, .font-size-input, .color-picker,
     // .bold-toggle, .italic-toggle, .line-spacing or .align-toggle will be
     // picked up here as that group's style setting.
+    //
+    // title, author and desc are the bifold's, as in every version; what
+    // was set on the tri-fold is beside them in trifoldListStyles.
     const styles = {};
+    captureListStyles();
     
     document.querySelectorAll('.export-controls .form-group[data-style-group]').forEach(group => {
       const k = group.dataset.styleGroup;
       const lineSpacingInput = group.querySelector('.line-spacing');
       const activeAlign = group.querySelector('.align-toggle.active');
       styles[k] = {
-        font: group.querySelector('.font-select')?.value ?? '',
-        sizePt: parseFloat(group.querySelector('.font-size-input')?.value ?? '12'),
-        color: group.querySelector('.color-picker')?.value ?? '#000000',
-        bold: !!group.querySelector('.bold-toggle')?.classList.contains('active'),
-        italic: !!group.querySelector('.italic-toggle')?.classList.contains('active'),
+        ...(_bifoldListStyles?.[k] || readTypeControls(group)),
         lineSpacing: lineSpacingInput ? parseFloat(lineSpacingInput.value ?? '1.3') : null,
         textAlign: activeAlign ? (activeAlign.dataset.align || null) : null,
       };
     });
     
+    styles.trifoldListStyles = _trifoldListStyles;
+
     // Cover title styles - shared settings. The sizes in `simple` and
     // `lines` are the bifold's, as in every version; the tri-fold's own
     // sit beside them in trifoldSizesPt (null: follows the bifold's).
@@ -8648,13 +8718,16 @@ const BooklistApp = (function() {
   function setFormatState(value) {
     // Bank the logo on screen against the format it belongs to before
     // the format changes, then show the new format's. The header's size
-    // boxes likewise.
+    // boxes and the list text's style boxes likewise.
     captureShownBranding();
     captureHeaderSizes();
+    captureListStyles();
     const bifoldHeaderSizes = getBifoldHeaderSizeValues();
+    const bifoldListStyles = getBifoldListStyles();
     _savedFormat = BookUtils.resolveFormat(value, _trifoldAvailable).saved;
     const shown = getFormat();
     renderHeaderSizes(shown, bifoldHeaderSizes);
+    renderListStyles(shown, bifoldListStyles);
     if (elements.previewArea) elements.previewArea.dataset.format = shown;
     applyPageLayout(shown);
     applyDescriptionWrap();
@@ -9492,6 +9565,10 @@ const BooklistApp = (function() {
   
   function applyStyleGroups(loadedStyles) {
     if (!loadedStyles) return;
+
+    // The styles below are the bifold's, and a missing one keeps what its
+    // box holds, so its boxes come back first.
+    renderListStyles('bifold', getBifoldListStyles());
     
     document.querySelectorAll('.export-controls .form-group[data-style-group]').forEach(group => {
       const s = loadedStyles[group.dataset.styleGroup];
@@ -9523,6 +9600,9 @@ const BooklistApp = (function() {
         });
       }
     });
+    
+    _trifoldListStyles = BookUtils.readOwnListStyles(loadedStyles.trifoldListStyles);
+    renderListStyles(getFormat(), readListStyleBoxes());
     
     // Cover title styles
     const ct = loadedStyles.coverTitle || {};
@@ -10910,6 +10990,16 @@ const BooklistApp = (function() {
         if (!_bifoldHeaderSizes || parseFloat(input.value) > 0) return;
         captureHeaderSizes();
         renderHeaderSizes(getFormat(), _bifoldHeaderSizes);
+      });
+    });
+
+    // The list text's size boxes likewise.
+    listStyleBoxes().forEach(([, box]) => {
+      const input = box.querySelector('.font-size-input');
+      input.addEventListener('change', () => {
+        if (!_bifoldListStyles || parseFloat(input.value) > 0) return;
+        captureListStyles();
+        renderListStyles(getFormat(), _bifoldListStyles);
       });
     });
 

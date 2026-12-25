@@ -622,6 +622,50 @@ for the owner".
   `bindPreChangeCapture` (they listen for the press). Use a control that calls
   `pushUndo` itself, or a real mouse click.
 
+## 9.1
+
+- `tools/trifold-check/type-study.mjs` measures any title / author /
+  description type (`measureCandidates`: length allowed, one-line author
+  lines, characters per line, gaps) and prints sheets (`buildSheets`); the
+  invented words are in `type-study-text.mjs` (`fitDescription(marked, max)`
+  gives a whole blurb at any length). For 9.3, add the pick to `SHEETS` or
+  `OTHERS` to re-measure it. No app change.
+- It draws Georgia as **Gelasio** (Google's font with Georgia's exact letter
+  widths, loaded under Georgia's name in the test page only), so titles wrap
+  as with real Georgia. Every other script still gets Liberation Serif,
+  which is narrower: 22 of the study's 60 titles take two lines, not 19.
+- Google Fonts does load here now, unlike "From planning" says. A web font
+  arrives late: load it (`document.fonts.load`) before measuring.
+- For 9.4: worth doing with any sheet. Share of 18-title lists that keep
+  10 px in all four full panels, every description at the length: sheet 3
+  (the type to build with, O22) 100% at 265 and 72% at 295 characters with
+  the invented titles, 90% and 10% with 20 real ones; sheet 2 100 / 85 and
+  86 / 5. So a short draft of at most 265 characters is what fits.
+- The script writes `results-numbers.md`; `results.md` (the owner's page
+  text) is by hand from it and goes stale on a re-run.
+- 9.1.mjs's first sheet must be the tool's starting type on the tri-fold:
+  when 9.3 changes that, update `SHEETS` or that check. run-chunks.mjs now
+  runs `CP-F` scripts after stage 9 and `CP-G` after stage 11.
+
+## 9.2
+
+- **For 9.3**: change `CONFIG.FORMATS.trifold.listStyles` and nothing else in
+  the app; 9.2.mjs rehearses it with Oswald 13 / 11 and Source Sans 3 11.
+  Lists where nothing was set on the tri-fold take the new type, since a
+  followed value is not saved. 9.1.mjs then wants the new type as its first
+  sheet; 9.2.mjs and the print kit read the type from the app.
+- In a saved state `styles.title` / `author` / `desc` are the bifold's
+  whichever format shows. A fixture that wants a size on the tri-fold sets
+  `styles.trifoldListStyles.title = { sizePt: 14 }` (missing = follows).
+- In app.js go through `captureListStyles()`, `getBifoldListStyles()` and
+  `renderListStyles(format, bifoldStyles)`, then `applyStyles()`, which
+  records nothing because a font's hover preview runs through it.
+  `readListStyleBoxes(page)` in lib.mjs reads the boxes.
+- **The type study's `.booklist` files made before this open with the wrong
+  sizes** (sheet 3's author line at 12, not 11): they hold the type where the
+  bifold's now lives. The PDFs are right. Re-run `type-study.mjs` before
+  handing the files out; it now writes them the new way.
+
 ## 11.2
 
 - **The extension is at 1.2.0 in the repo and 1.1.0 in the stores.** It goes

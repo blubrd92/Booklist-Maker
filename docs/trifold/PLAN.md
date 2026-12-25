@@ -60,11 +60,11 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-E.1 | Two messages the owner asked for | done | A too-long paste says a tri-fold holds up to 20; a tri-fold's PDF message says how to fold it. A38. |
 | CP-E.2 | Quick Add keeps the rows that didn't fit | done | Closing the window no longer drops them, in both formats. A39. |
 | CP-E.3 | The page holds still | done | A paste no longer slides the sheet, and the empty title boxes are there from the first paint. Both formats. A41. |
-| 9.1 | Type study, on paper | todo | Round two starts here (O19). |
-| CP-F | **Checkpoint F**: owner prints the type study and picks | todo | Also settles A18 and CP-C. Only 9.3 and 9.4 wait for it. |
-| 9.2 | Each format keeps its own list text styles | todo | |
-| 9.3 | The chosen type, as the tri-fold's defaults | todo | needs: CP-F |
-| 9.4 | Drafts in two lengths | todo | needs: CP-F, and the owner's current Apps Script source |
+| 9.1 | Type study, on paper | done | Four sheets; recommends sheet 3 (Oswald 13 / Oswald 11 / Source Sans 3 11). Drafts of at most 265 characters fit 90% of real-title lists, 295 only 10%. A44. |
+| CP-F | **Checkpoint F**: owner prints the type study and picks | waiting | Page: https://claude.ai/artifact/TkEJ1pqXy72kikMsXQzyqK (PDFs sent in chat December 25, 2026). Also settles A18 and CP-C. 9.3 and 9.4 go ahead with sheet 3 meanwhile (O22). |
+| 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
+| 9.3 | The chosen type, as the tri-fold's defaults | todo | Provisional with sheet 3 (O22); CP-F's pick replaces it. |
+| 9.4 | Drafts in two lengths | todo | Short target 265 characters (O22, A44). The Apps Script source arrived December 25; it stays out of the repo. |
 | 10.1 | Quick Add can draft every title it adds | todo | |
 | 10.2 | The tour in either format | todo | |
 | 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |

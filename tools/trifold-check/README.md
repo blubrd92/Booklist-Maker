@@ -67,6 +67,22 @@ Checkpoint C had a drawn stand-in on its tri-fold lists
 (docs/trifold/DECISIONS.md A22). `chunks/5.1.mjs` builds its own copy and
 checks it.
 
+## type-study.mjs
+
+The Checkpoint F type study (chunk 9.1): measures how long a description each
+candidate type allows in the tri-fold's narrow column, and prints four of them
+with the real Generate PDF button, to `out/review/9.1/` (gitignored).
+
+```bash
+node tools/trifold-check/type-study.mjs            # numbers, PDFs, side-by-side images
+node tools/trifold-check/type-study.mjs --numbers  # just the numbers
+```
+
+It writes `results-numbers.md`. `results.md`, the recommendation for the
+owner, is written by hand from those numbers, so after a re-run check it
+against them. It needs Google Fonts. `chunks/9.1.mjs` builds its own copy
+and checks it.
+
 ## lib.mjs
 
 The helpers are exported for reuse. A chunk that needs its own browser check

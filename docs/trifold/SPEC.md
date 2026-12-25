@@ -70,7 +70,10 @@ its cover box.
   audiobooks) keep their proportions. The owner rejected top-aligning covers
   and rejected wrapping text around the image instead of the box.
 - **Type**: unchanged defaults (title 13 pt, author 12 pt, description 11 pt)
-  and still user-adjustable through the existing controls.
+  and still user-adjustable through the existing controls. The Title, Author
+  and Description boxes show and change the format on screen; each format
+  keeps its own (DECISIONS.md A45). A font, color, bold or italic changed on
+  the bifold carries to the tri-fold until it is changed there; sizes never do.
 - **Text column**: the rest of the panel's content width after the cover box
   and the 10 px gap. (The bifold fixes it at 360 px; the tri-fold column
   follows the panel.)

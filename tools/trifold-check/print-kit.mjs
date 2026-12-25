@@ -29,6 +29,7 @@
  * and the library are invented.
  *
  * chunks/5.1.mjs imports buildPrintKit and checks what it returns.
+ * type-study.mjs (chunk 9.1) builds its sheets with the same helpers.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   LONG_DESCRIPTION, SAMPLE_TITLES, TOOL_DIR, appByline, capturePdf, createCover, fitState,
-  launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, readFitWarning, readLogo, readTitlePanels,
+  launchBrowser, loadBooklist, measureBackPanel, measurePageLayout, readFitWarning, readListStyleBoxes, readLogo, readTitlePanels,
   saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl, waitForCoverSize,
 } from './lib.mjs';
 
@@ -47,7 +48,7 @@ const LIST_NAME = 'Winter Reads';
 const COVER_HEADER = 'Winter Reads\nStaff Picks';
 /** Where the kit's QR codes point: a real page, so a scan visibly works. */
 export const QR_URL = 'https://booklister.org/';
-const QR_TEXT = 'Scan to see every title on this list in the catalog and place a hold.';
+export const QR_TEXT = 'Scan to see every title on this list in the catalog and place a hold.';
 const LIBRARY = ['Cedar Hollow', 'Public Library'];
 
 export const FILES = {
@@ -80,7 +81,7 @@ const DESCRIPTIONS = [
 ];
 
 /** List 1's cover shapes (width / height): mostly books, a few squares, wides and DVD cases. */
-const LIST1_ASPECTS = [2 / 3, 1, 2 / 3, 4 / 3, 2 / 3, 0.71, 2 / 3, 2 / 3, 1, 2 / 3, 0.77, 2 / 3, 3 / 2, 2 / 3, 1, 2 / 3, 0.71, 2 / 3];
+export const LIST1_ASPECTS = [2 / 3, 1, 2 / 3, 4 / 3, 2 / 3, 0.71, 2 / 3, 2 / 3, 1, 2 / 3, 0.77, 2 / 3, 3 / 2, 2 / 3, 1, 2 / 3, 0.71, 2 / 3];
 /** List 2's: book, square, wide, cycling, the shapes of lib.mjs's COVER_SHAPES (4.2's case (c)). */
 export const LIST2_ASPECTS = [2 / 3, 1, 4 / 3];
 
@@ -89,7 +90,7 @@ export const LIST2_ASPECTS = [2 / 3, 1, 4 / 3];
 /* ------------------------------------------------------------------------ */
 
 /** Abstract covers carrying a short title, one per aspect; PNG data URLs. */
-function drawCovers({ aspects, names }) {
+export function drawCovers({ aspects, names }) {
   const rand = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   return aspects.map((a, i) => {
     const W = 600, H = Math.round(600 / a);
@@ -147,7 +148,7 @@ const COVER_COUNT = 15;
 /** Lists 1 to 3's cover: Create Cover in the Classic layout, no shelves. */
 const KIT_COVER = { layout: 'classic', shelves: false };
 
-async function uploadLogo(page, { width, height }) {
+export async function uploadLogo(page, { width, height }) {
   const before = await page.evaluate(() => document.querySelector('#branding-uploader img').getAttribute('src'));
   const logo = await page.evaluate(drawLogo, { width, height, name: LIBRARY });
   await uploadDataUrl(page, '#branding-uploader input[type="file"]', logo, 'logo.png');
@@ -174,7 +175,7 @@ function readQrState() {
   };
 }
 
-async function generateQr(page) {
+export async function generateQr(page) {
   await setFieldValue(page, '#qr-url-input', QR_URL);
   // Loading the list already drew a code for its saved URL; clear the
   // title so the wait below is satisfied only by this button press.
@@ -220,6 +221,7 @@ async function readFacts(page) {
   const logo = await readLogo(page, { printMode: true });
   const fit = await readFitWarning(page);
   const qrState = await page.evaluate(readQrState);
+  const type = await readListStyleBoxes(page);
   const ui = await page.evaluate(() => {
     const area = document.getElementById('preview-area');
     area.classList.add('print-mode');
@@ -261,20 +263,20 @@ async function readFacts(page) {
     return out;
   });
   return {
-    ...ui, titles, perPanel, layout, qrState,
+    ...ui, titles, perPanel, layout, qrState, type,
     qrCode: back.qr && back.qr.codeImage ? { width: back.qr.codeImage.width, height: back.qr.codeImage.height } : null,
     logo: { fallback: logo.fallback, imgShown: logo.imgShown, naturalW: logo.img.naturalW, naturalH: logo.img.naturalH, box: { w: logo.box.w, h: logo.box.h } },
     fit: { flagged: fit.flagged, overPx: fit.overPx },
   };
 }
 
-async function exportItem(page, outDir, name, log) {
+export async function exportItem(page, outDir, name, log, { beforeCapture = null } = {}) {
   await settle(page, 1200);
   const facts = await readFacts(page);
   const booklist = await saveBooklist(page);
   writeFileSync(join(outDir, `${name}.booklist`), JSON.stringify(booklist));
   // 2x the sheet (2112 x 1632), averaged, for previews and ink checks.
-  const { pages, pdfBytes } = await capturePdf(page, { shrink: 3.125, smoothing: 'high' });
+  const { pages, pdfBytes } = await capturePdf(page, { shrink: 3.125, smoothing: 'high', beforeCapture });
   writeFileSync(join(outDir, `${name}.pdf`), pdfBytes);
   mkdirSync(join(outDir, 'previews'), { recursive: true });
   writeFileSync(join(outDir, 'previews', `${name}-side-1-outside.png`), pages['print-page-1']);
@@ -319,7 +321,7 @@ export function checklistSections(items) {
   const names = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'inside middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
   const flagged = l2.facts.fit.flagged.map(id => `${names[id] || id} by ${fmtPx(Number(l2.facts.fit.overPx[id]))} px`);
   const L = l1.facts.layout;
-  const st = l1.booklist.styles;
+  const st = l1.facts.type;
   const flaggedText = flagged.length ? `it marks ${flagged.length === 1 ? 'one panel' : `${flagged.length} panels`} too full: ${flagged.join(', ')}` : 'it marks no panel too full';
   return {
     title: 'Tri-fold print test (Checkpoint C)',
