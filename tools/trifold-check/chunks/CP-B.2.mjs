@@ -307,8 +307,8 @@ try {
       'a bifold load with 12 shown titles starred leaves the 5 hidden titles their stars', JSON.stringify(got.map(Number)));
   });
   await section('extra covers grid', async (page, base) => {
-    // 16 stars, 14 of them on titles the bifold shows. When 6.2 drops the
-    // tri-fold's extras grid (SPEC.md, P5), this becomes "gone, then back".
+    // 16 stars, 14 of them on titles the bifold shows. The tri-fold has no
+    // extras grid (P5).
     const covers = await makeSolidCovers(page, Array.from({ length: 17 }, (_, i) => `rgb(${i * 10}, 80, 90)`));
     await loadBooklist(page, listOf(base, 17, { count: 16, book: i => ({ cover: covers[i], starred: i !== 14 }) }));
     const fromList = () => page.evaluate(() => document.querySelectorAll('#extra-covers-grid .from-list').length);
@@ -317,7 +317,7 @@ try {
     seen.push(await fromList());
     await switchTo(page, 'bifold');
     seen.push(await fromList());
-    check(JSON.stringify(seen) === '[2,4,2]', 'the extra covers grid is rebuilt on a switch, both ways (2, 4, 2 covers from the list)', JSON.stringify(seen));
+    check(JSON.stringify(seen) === '[2,0,2]', 'the extra covers grid empties on a switch to the tri-fold and is back on the bifold (2, 0, 2 covers from the list)', JSON.stringify(seen));
   });
 
   // 6. Logos: an upload that a switch overtakes, and a script URL in a file.

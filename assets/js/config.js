@@ -32,7 +32,6 @@
     // Collage generation
     MIN_COVERS_FOR_COLLAGE: 12,
     MAX_COVERS_FOR_COLLAGE: 20,
-    COLLAGE_COVER_COUNTS: [12, 16, 20],
 
     // Tri-fold format (docs/trifold/). Off on booklister.org until the
     // owner launches it; BookUtils.isTrifoldAvailable also accepts
@@ -82,8 +81,14 @@
     //   pixels, not inches, because the tri-fold's 3.1875 in is 1912.5 px
     //   at 600 DPI and a canvas would truncate that to 1912.
     // - coverCounts / defaultCoverCount / extraCoversGrid: the collage
-    //   cover counts offered, the default, and whether counts above the
-    //   list's starred titles come from the extra covers grid.
+    //   cover counts offered, the default, and whether covers past the
+    //   default count can come from the extra covers grid (without it,
+    //   every cover comes from the list). No count belongs to two formats
+    //   (BookUtils.countUsesExtraCovers).
+    // - keepsUploadOnCountChange: whether picking another count leaves an
+    //   uploaded front cover in its box (DECISIONS.md A28). The bifold
+    //   empties or replaces it, as it always has.
+    // - classicGrids: Classic's [columns, rows] for each cover count.
     // - wrapDescriptionDefault: whether descriptions flow under the cover
     //   box by default (each format remembers its own setting).
     FORMATS: {
@@ -118,6 +123,8 @@
         coverCounts: [12, 16, 20],
         defaultCoverCount: 12,
         extraCoversGrid: true,
+        keepsUploadOnCountChange: false,
+        classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
         wrapDescriptionDefault: false,
       },
       trifold: {
@@ -157,6 +164,8 @@
         coverCounts: [15, 18],
         defaultCoverCount: 15,
         extraCoversGrid: false,
+        keepsUploadOnCountChange: true,
+        classicGrids: { 15: [3, 5], 18: [3, 6] },
         wrapDescriptionDefault: true,
       },
     },

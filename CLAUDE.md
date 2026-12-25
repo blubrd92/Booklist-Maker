@@ -476,8 +476,8 @@ Pure functions that eliminate duplicated logic. All are tested:
 - `BookUtils.getStarredBooks(booklist)` - Filters `!isBlank && includeInCollage`
 - `BookUtils.getStarredBooksWithCovers(booklist)` - Starred books with valid covers
 - `BookUtils.isAtCoverLimit(booklist, extras, max)` - Whether cover count >= limit
-- `BookUtils.countTotalCovers(booklist, extras, modeOrCount)` - Total valid covers. Accepts either a legacy boolean (true=20, false=12) or a numeric count (12/16/20)
-- `BookUtils.getRequiredCovers(modeOrCount)` - Returns 12, 16, or 20 based on the input. Accepts a boolean (legacy) or a numeric value from `CONFIG.COLLAGE_COVER_COUNTS`. Anything else falls back to 12
+- `BookUtils.countTotalCovers(booklist, extras, modeOrCount)` - Total valid covers. Accepts either a legacy boolean (true=20, false=12) or a numeric count (bifold 12/16/20, tri-fold 15/18). Extras count only at 16 and 20 (`BookUtils.countUsesExtraCovers`)
+- `BookUtils.getRequiredCovers(modeOrCount)` - Returns the count any format offers (`CONFIG.FORMATS[f].coverCounts`: 12, 16, 20; 15, 18). Accepts a boolean (legacy) or a number. Anything else falls back to 12
 - `BookUtils.getCoverUrl(coverId, size)` - Builds Open Library cover URL
 - `BookUtils.getBookCoverUrl(book, size)` - Best cover URL: custom > Open Library > placeholder
 - `BookUtils.hasEnoughCoversForCollage(booklist, extras, modeOrCount)` - Collage readiness check; accepts the same legacy-or-numeric input as the helpers above
@@ -599,7 +599,7 @@ About a tenth of visits are phones. The tool stays desktop-first, but at `isMobi
 
 ## Collage Cover Count (12 / 16 / 20)
 
-Supports three collage cover counts: 12 (standard), 16 (4×4), and 20 (extended). Selected via a 3-way radio group in the Front Cover settings section. The set of allowed values lives in `CONFIG.COLLAGE_COVER_COUNTS`.
+Supports three collage cover counts: 12 (standard), 16 (4×4), and 20 (extended). Selected via a radio group in the Front Cover settings section. These are the bifold's; the tri-fold offers 15 and 18 and has no extras grid. Each format keeps its own count, and its allowed values live in `CONFIG.FORMATS[f].coverCounts`.
 
 ### Cover Flow
 - Covers 1-12: From starred books in the main booklist
@@ -607,17 +607,17 @@ Supports three collage cover counts: 12 (standard), 16 (4×4), and 20 (extended)
 - Covers 16-20: Added via search modal or upload in the extras grid (removable, reorderable). 16-count mode shows 4 extras slots, 20-count shows 8
 
 ### Key Functions
-- `getCollageCoverCount()` - Reads the active count from the radio group; returns 12 if missing
-- `setCollageCoverCount(count, isRestoring)` - Applies a new count, shows/hides the extras section, auto-stars books up to the cap, trims user-added extras when downgrading, and triggers auto-regeneration. Replaces the older `toggleExtendedCollageMode`
-- `setCollageCoverCountUI(count)` - Updates the radio buttons without firing change events (used during state restore and reset)
-- `getMaxExtraCovers()` - Derived: returns `count - 12` (so 0 / 4 / 8)
+- `getCollageCoverCount()` - The shown format's count, from `_coverCounts` (the radios only mirror it)
+- `setCollageCoverCount(count, isRestoring)` - Applies a new count to the shown format: auto-stars titles up to a count above the default, unstars past the default, and triggers auto-regeneration (on the tri-fold an uploaded cover is left alone: `keepsUploadOnCountChange`). User-added extras are never trimmed
+- `updateCoverCountControls()` - Shows the format's radio buttons (rebuilt when the format changes), hint, extras section and empty-box text, without firing change events
+- `getMaxExtraCovers()` - Derived: returns `count - 12` (so 0 / 4 / 8), always 0 on the tri-fold
 - `renderExtraCoversGrid()` - Renders `getMaxExtraCovers()` slots (from-list + added + empty). With 13+ starred titles it can have room for fewer added covers than `extraCollageCovers` holds, so never rebuild that array from the grid's elements alone: a drag goes through `BookUtils.reorderDrawnCovers(covers, drawnIds)`, which keeps the covers the grid does not show after the ones it does
 - `searchExtraCovers()` / `openExtraCoverSearchModal()` - Modal search for additional covers
 - `addExtraCover(coverData, preferredSlot)` / `removeExtraCover(index)` - Manage extra covers
 - `loadImageAsDataUrl(url)` - Converts remote URLs to base64 so they persist in the IndexedDB draft
 
 ### Dynamic Grid Sizing
-- Classic / Bookshelf: 12=3×4, 16=4×4, 20=4×5
+- Classic / Bookshelf: 12=3×4, 16=4×4, 20=4×5 (`CONFIG.FORMATS[f].classicGrids`; tri-fold 15=3×5, 18=3×6)
 - Staggered: 12=4 rows, 16=5 rows, 20=5 rows (16 takes 5 so the rows read denser; `imageOffsetPerRow` uses floor, not ceil, so the five 16-count rows get distinct offsets)
 - Masonry: 12=5 cols, 16=6 cols, 20=6 cols
 - Honeycomb / Jigsaw: no fixed grid per count. The cell size (Honeycomb) and row count (Jigsaw) are searched per list so every title gets one whole cell or piece; see Key Functional Area 4
@@ -628,13 +628,15 @@ Supports three collage cover counts: 12 (standard), 16 (4×4), and 20 (extended)
 ### State Persistence
 - `serializeState()` writes `ui.jigsawSeed` (the Jigsaw cut; `applyState` defaults a missing value to 1, so older saves get the default cut)
 - `serializeState()` writes `ui.honeycombBackdrop` (`'soft' | 'sharp' | 'color'`; `applyState` maps the older `'bar'` to `'color'` and falls back to `'soft'` for a missing or unknown value), `ui.honeycombFill` (`{match, color, gradient, color2, direction}`; missing means match the title bar) and `ui.honeycombCoverSizePct` (50 to 110; missing means 100). Tilted's `ui.tiltCoverSizePct` shares the 50 to 110 range
-- `serializeState()` writes `ui.collageCoverCount: 12 | 16 | 20`
-- `applyState()` reads `ui.collageCoverCount` first, falls back to the legacy boolean `ui.extendedCollageMode` (true → 20, false → 12), then clamps to a value in `CONFIG.COLLAGE_COVER_COUNTS`. Old `.booklist` files round-trip cleanly
+- `serializeState()` writes `ui.collageCoverCount: 12 | 16 | 20` (the bifold's) and `ui.collageCoverCountTrifold: 15 | 18`, both always, whatever format shows
+- `applyState()` reads them through `BookUtils.readCoverCounts`: `ui.collageCoverCount` first, then the legacy boolean `ui.extendedCollageMode` (true → 20, false → 12); a missing or unknown value takes the format's default. Old `.booklist` files round-trip cleanly
+- Stars are shared by both formats. A state carrying `ui.collageCoverCountTrifold` keeps every star it has, even past the count (the cover takes the first ones); older states are still cut to 12, or 15 at 16/20 (`BookUtils.getRestoredStarLimit`)
 
 ### UI Components
-- `input[name="collage-cover-count"]` - 3-way radio group in the Front Cover settings section. CSS class `collage-cover-count-group` for the segmented-control styling
-- `#extra-covers-section` - Section that holds the dynamic extras grid; visibility is gated on `count > 12`
+- `input[name="collage-cover-count"]` - radio group (3 on the bifold, 2 on the tri-fold) in the Front Cover settings section. CSS class `collage-cover-count-group` for the segmented-control styling
+- `#extra-covers-section` - Section that holds the dynamic extras grid; shown only at the bifold's 16 and 20 (`BookUtils.countUsesExtraCovers`)
 - `#extra-covers-max` - Span inside the extras hint that displays the current max (4 in 16-mode, 8 in 20-mode)
+- `#extra-covers-used` - Span at the end of that hint, empty unless stars given on the tri-fold have taken added covers' places ("..., with 5 of your 8 added covers. Unstar titles to use the rest.")
 - `#extra-covers-label` - Span in the extras header that shows "Additional Covers (Covers 13-N)" with N from the current mode
 - Extra Cover Search Modal - Search form with results grid and "Add to Collage" buttons
 
@@ -944,7 +946,7 @@ These patterns exist in the codebase but should not be replicated:
 1. **Hardcoded collage counts in layout functions** — cleaned up: the `coverCount`/`totalImages`/`imageCount` comparisons in the Classic/Bookshelf/Staggered/Masonry/Tilted layout functions use `CONFIG.MIN_COVERS_FOR_COLLAGE` / `CONFIG.MAX_COVERS_FOR_COLLAGE`. Raw `16` literals remain (no constant exists for the middle count), and grid-geometry numbers (rows/columns per group) are intentionally literal. Don't add new raw `12`/`20` cover-count comparisons.
 2. **Inline `placehold.co` checks** — The pattern `.includes('placehold.co')` appears in both `book-utils.js` and `app.js`. Prefer using `BookUtils.hasValidCover(book)` when checking book objects.
 3. **Folio state timeout pattern** — mostly cleaned up: `folio.celebrate(opts)` consolidated the old copy-pasted `setTimeout` triples in app.js (reaction → state+quip → return to idle, with a rolling return timer so back-to-back celebrations don't stomp each other), and the wake sequence in folio.js was extracted into `wakeUp()`. (The tail used to be moved in the DOM between in front of and behind the books; it now always paints behind them, set by its position in index.html.) When adding a new Folio trigger in app.js, call `celebrate()` — don't hand-roll new setTimeout chains.
-4. **`MAX_EXTRA_COVERS` no longer exists.** It used to be a local `const = 8` in app.js. The replacement is the `getMaxExtraCovers()` helper, which returns `getCollageCoverCount() - CONFIG.MIN_COVERS_FOR_COLLAGE` (so 0 / 4 / 8 depending on the active mode). If you need this value elsewhere, call the helper.
+4. **`MAX_EXTRA_COVERS` no longer exists.** It used to be a local `const = 8` in app.js. The replacement is the `getMaxExtraCovers()` helper, which returns the count minus `CONFIG.MIN_COVERS_FOR_COLLAGE` (so 0 / 4 / 8 depending on the active mode, 0 on the tri-fold). If you need this value elsewhere, call the helper.
 5. **Font list duplication** — `admin/admin.js` used to carry its own copy of the FONTS array but no longer does (per-library font defaults were removed from the schema). If font choices come back per-library, don't re-duplicate; figure out a way to share `config.js`'s FONTS array with the admin module.
 6. **Legacy `branding-default.png`** — still on disk at `assets/img/branding-default.png` but no longer referenced by any current code path. Kept for backward compatibility with pre-existing IndexedDB drafts or saved `.booklist` files that point at it. Can be deleted once you're confident nobody has a stale draft.
 

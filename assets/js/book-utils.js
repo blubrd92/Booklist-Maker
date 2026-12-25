@@ -76,14 +76,14 @@
      * @param {Array} extraCovers - The extraCollageCovers array
      * @param {boolean|number} modeOrCount - Either the legacy boolean
      *   (true = extended/20, false = standard/12) or a numeric cover
-     *   count (12, 16, or 20). Extras only count when the mode requires
-     *   more than MIN_COVERS_FOR_COLLAGE books.
+     *   count (one of a format's coverCounts). Extras only count at the
+     *   bifold's 16 and 20 (countUsesExtraCovers).
      * @returns {number}
      */
     countTotalCovers: function(booklist, extraCovers, modeOrCount) {
       const count = BookUtils.getRequiredCovers(modeOrCount);
       const booksWithCovers = BookUtils.getStarredBooksWithCovers(booklist);
-      const extraCount = count > CONFIG.MIN_COVERS_FOR_COLLAGE
+      const extraCount = BookUtils.countUsesExtraCovers(count)
         ? extraCovers.filter(function(ec) {
             return ec.coverData && !isPlaceholderUrl(ec.coverData);
           }).length
@@ -94,8 +94,8 @@
     /**
      * Determines the required number of covers based on mode.
      * Accepts either the legacy boolean (true = 20, false = 12) or a
-     * numeric cover count (12, 16, or 20). Any unknown value falls
-     * back to MIN_COVERS_FOR_COLLAGE.
+     * cover count some format offers (bifold 12, 16, 20; tri-fold 15,
+     * 18). Any unknown value falls back to MIN_COVERS_FOR_COLLAGE.
      * @param {boolean|number} modeOrCount
      * @returns {number}
      */
@@ -105,11 +105,114 @@
           ? CONFIG.MAX_COVERS_FOR_COLLAGE
           : CONFIG.MIN_COVERS_FOR_COLLAGE;
       }
-      if (typeof modeOrCount === 'number' &&
-          CONFIG.COLLAGE_COVER_COUNTS.indexOf(modeOrCount) !== -1) {
+      if (typeof modeOrCount === 'number' && Object.keys(CONFIG.FORMATS).some(function(f) {
+        return CONFIG.FORMATS[f].coverCounts.indexOf(modeOrCount) !== -1;
+      })) {
         return modeOrCount;
       }
       return CONFIG.MIN_COVERS_FOR_COLLAGE;
+    },
+
+    /**
+     * Whether a cover count draws on the extra covers grid: the bifold's
+     * 16 and 20. Not its default 12, and none of the tri-fold's, whose
+     * covers all come from the list.
+     * @param {number} count
+     * @returns {boolean}
+     */
+    countUsesExtraCovers: function(count) {
+      return Object.keys(CONFIG.FORMATS).some(function(f) {
+        const spec = CONFIG.FORMATS[f];
+        return spec.extraCoversGrid && count > spec.defaultCoverCount && spec.coverCounts.indexOf(count) !== -1;
+      });
+    },
+
+    /**
+     * Who holds the places a cover count has past the first 12 (the extra
+     * covers grid): starred titles 13 and up first, then the added covers.
+     * @param {Object} opts
+     * @param {number} opts.starred - starred titles with a cover
+     * @param {number} opts.added - covers added to the grid
+     * @param {number} opts.room - places past 12 (0, 4 or 8)
+     * @returns {{fromList: number, used: number, waiting: number, crowdedOut: number}}
+     *   places held by titles; added covers with a place; without one; and
+     *   how many of those would have one but for the starred titles
+     */
+    placeExtraCovers: function(opts) {
+      const fromList = Math.min(opts.room, Math.max(0, opts.starred - CONFIG.MIN_COVERS_FOR_COLLAGE));
+      const used = Math.min(opts.added, opts.room - fromList);
+      return { fromList: fromList, used: used, waiting: opts.added - used, crowdedOut: Math.min(opts.added, opts.room) - used };
+    },
+
+    /**
+     * Each format's cover count as saved: ui.collageCoverCount for the
+     * bifold (the field every version has read), ui.collageCoverCountTrifold
+     * for the tri-fold. Missing or unknown values take the format's
+     * default; states from before collageCoverCount carry the boolean
+     * ui.extendedCollageMode (true = 20) instead.
+     * @param {*} ui - a state's ui, or null for the defaults
+     * @returns {{bifold: number, trifold: number}} a new object
+     */
+    readCoverCounts: function(ui) {
+      const src = ui || {};
+      const read = function(format, value) {
+        const spec = CONFIG.FORMATS[format];
+        return spec.coverCounts.indexOf(value) !== -1 ? value : spec.defaultCoverCount;
+      };
+      const bifold = typeof src.collageCoverCount === 'number' ? src.collageCoverCount
+        : src.extendedCollageMode ? CONFIG.MAX_COVERS_FOR_COLLAGE : CONFIG.MIN_COVERS_FOR_COLLAGE;
+      return {
+        bifold: read('bifold', bifold),
+        trifold: read('trifold', src.collageCoverCountTrifold),
+      };
+    },
+
+    /**
+     * How many of the shown titles keep their star when a state is
+     * applied. Both formats share the stars, and the tri-fold's 15 or 18
+     * is more than a 12-cover bifold draws, so a state from a version that
+     * knows this (it carries collageCoverCountTrifold), or a tri-fold list,
+     * keeps every star: the cover takes the first ones it needs. Any other
+     * state is from an older bifold-only version, where a missing star
+     * field reads as starred, and is cut as it always was: to 12, or to
+     * the 15 slots when the count takes extra covers.
+     * @param {*} ui - the state's ui
+     * @returns {number}
+     */
+    getRestoredStarLimit: function(ui) {
+      const src = ui || {};
+      if (src.collageCoverCountTrifold !== undefined || src.format === 'trifold') return Infinity;
+      return BookUtils.countUsesExtraCovers(BookUtils.readCoverCounts(src).bifold)
+        ? CONFIG.TOTAL_SLOTS : CONFIG.MIN_COVERS_FOR_COLLAGE;
+    },
+
+    /**
+     * The titles to star when a larger cover count is picked: unstarred
+     * ones with a cover, in list order, until `limit` are starred. Stars
+     * already there stay and count toward the limit.
+     * @param {Array} books - the format's slots
+     * @param {number} limit
+     * @returns {Array} the books to star, the same objects
+     */
+    pickAutoStars: function(books, limit) {
+      const room = Math.max(0, limit - BookUtils.getStarredBooks(books).length);
+      return books.filter(function(b) {
+        return !b.isBlank && !b.includeInCollage && BookUtils.hasValidCover(b);
+      }).slice(0, room);
+    },
+
+    /**
+     * Classic's columns and rows for a number of covers
+     * (CONFIG.FORMATS[f].classicGrids); a number no format offers gets
+     * the 12-cover grid.
+     * @param {number} count
+     * @returns {{cols: number, rows: number}}
+     */
+    getClassicGrid: function(count) {
+      const f = Object.keys(CONFIG.FORMATS).find(function(key) { return !!CONFIG.FORMATS[key].classicGrids[count]; });
+      const grid = f ? CONFIG.FORMATS[f].classicGrids[count]
+        : CONFIG.FORMATS.bifold.classicGrids[CONFIG.MIN_COVERS_FOR_COLLAGE];
+      return { cols: grid[0], rows: grid[1] };
     },
 
     /**
@@ -956,7 +1059,7 @@
      *
      * Intentionally NOT checked (treated as "settings, not content"):
      * style customizations from captureStyleGroups, layout choice,
-     * tilt/title-bar settings, collage cover count, visibility toggles
+     * tilt/title-bar settings, both cover counts, visibility toggles
      * (showQr / showBranding). Those have no visible effect without
      * content, so a draft that has only these is still "empty" for
      * the purposes of the restored-toast.
@@ -1426,6 +1529,23 @@
       return what + ': the ' + name(opts.format) + ' has ' + opts.have + ' of the ' + opts.needed
         + ' covers a new one needs. Star or add more covers'
         + (opts.kept ? ' to redraw it.' : ', then press Create Cover.');
+    },
+
+    /**
+     * The notice after a switch to a format whose starred titles take
+     * places its added covers held: "3 of your added covers don't fit
+     * beside 15 starred titles. They're kept: unstar titles to use them."
+     * '' when the stars took none.
+     * @param {Object} opts - placeExtraCovers' result, plus:
+     * @param {number} opts.starred - starred titles with a cover
+     * @returns {string}
+     */
+    formatCrowdedExtrasNotice: function(opts) {
+      if (!opts.crowdedOut) return '';
+      const one = opts.waiting === 1;
+      return opts.waiting + ' of your added covers ' + (one ? 'doesn\'t' : 'don\'t') + ' fit beside ' + opts.starred
+        + ' starred titles. ' + (one ? 'It\'s kept: unstar a title to use it.'
+          : 'They\'re kept: unstar titles to use ' + (opts.waiting > opts.crowdedOut ? 'more of them.' : 'them.'));
     },
 
     /**

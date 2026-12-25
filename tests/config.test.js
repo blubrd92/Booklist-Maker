@@ -654,8 +654,18 @@ describe('CONFIG.FORMATS', () => {
           expect(counts[counts.length - 1]).toBeLessThanOrEqual(fmt().maxBooks[0]);
         }
       });
+
+      it('Classic has a grid that holds each cover count exactly', () => {
+        expect(Object.keys(fmt().classicGrids).map(Number)).toEqual(fmt().coverCounts);
+        for (const [count, [cols, rows]] of Object.entries(fmt().classicGrids)) expect(cols * rows).toBe(Number(count));
+      });
     });
   }
+
+  it('no cover count belongs to two formats (BookUtils.countUsesExtraCovers)', () => {
+    const all = Object.values(FORMATS()).flatMap(f => f.coverCounts);
+    expect(new Set(all).size).toBe(all.length);
+  });
 
   describe('bifold matches what the code uses today', () => {
     const B = () => FORMATS().bifold;
@@ -676,9 +686,10 @@ describe('CONFIG.FORMATS', () => {
     it('the collage matches the existing constants', () => {
       // 5 x 8 in at 600 DPI, the canvas the bifold has always drawn on.
       expect(B().collageCanvas).toEqual({ widthPx: 5 * C().PDF_DPI, heightPx: 8 * C().PDF_DPI });
-      expect(B().coverCounts).toEqual(C().COLLAGE_COVER_COUNTS);
+      expect(B().coverCounts).toEqual([C().MIN_COVERS_FOR_COLLAGE, 16, C().MAX_COVERS_FOR_COLLAGE]);
       expect(B().defaultCoverCount).toBe(C().MIN_COVERS_FOR_COLLAGE);
       expect(B().extraCoversGrid).toBe(true);
+      expect(B().keepsUploadOnCountChange).toBe(false);
       expect(B().wrapDescriptionDefault).toBe(false);
     });
 
@@ -793,6 +804,7 @@ describe('CONFIG.FORMATS', () => {
       expect(T().coverCounts).toEqual([15, 18]);
       expect(T().defaultCoverCount).toBe(15);
       expect(T().extraCoversGrid).toBe(false);
+      expect(T().keepsUploadOnCountChange).toBe(true);
       expect(T().wrapDescriptionDefault).toBe(true);
     });
   });

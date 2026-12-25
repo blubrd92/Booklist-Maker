@@ -10,8 +10,7 @@
  *   - a 20-row Quick Add paste on the bifold adds 13 and leaves 7 rows
  *   - starring, the collage, the extras grid, the title count and the
  *     title transforms ignore titles the bifold hides, which keep their
- *     stars as saved, until a reload in the tri-fold trims them (pinned
- *     here as current behavior; 6.2 decides it)
+ *     stars as saved, through a reload in the tri-fold too (6.2)
  *   - search-adding a work a hidden slot already holds adds a copy under
  *     its own key (DECISIONS.md A7), and the result's button removes it,
  *     survives a re-render, and resets when the copy is deleted
@@ -249,22 +248,17 @@ try {
     check(saved.books.filter(b => b.includeInCollage).length === 17, 'the switch itself keeps all 17 stars',
       `got ${saved.books.filter(b => b.includeInCollage).length}`);
 
-    // CURRENT behavior, pinned so 6.2 sees it change (NOTES.md 2.1, 6.2):
-    // once the tri-fold shows all 20 slots, the next applyState (here the
-    // draft reload) caps stars at the cover count in index order, so the
-    // titles in slots 16-20 lose theirs, and switching back to the bifold
-    // does not restore them. 6.2's tri-fold caps decide what should happen.
+    // More stars than the cover count draws: a reload keeps them all (6.2).
     await reloadDraft(page, { format: 'trifold' });
     saved = await saveBooklist(page);
     const starredAfter = saved.books.map((bk, i) => (bk.includeInCollage ? i + 1 : null)).filter(Boolean);
-    check(saved.ui.format === 'trifold' && starredAfter.length === 12 && starredAfter.every(n => n <= 12),
-      'today a tri-fold reload trims the stars to the 12-cover cap: titles 1-12 keep theirs, 16-20 lose them',
+    check(saved.ui.format === 'trifold' && starredAfter.length === 17 && starredAfter.filter(n => n > 15).length === 5,
+      'a tri-fold reload keeps all 17 stars, titles 16-20 among them',
       `format ${saved.ui.format}, starred ${starredAfter.join(',')}`);
     await page.click('.format-option:has(input[value="bifold"])');
     await settle(page, 300);
     saved = await saveBooklist(page);
-    check(saved.books.slice(15).every(bk => !bk.includeInCollage),
-      'and switching back to the bifold does not bring the 16-20 stars back');
+    check(saved.books.slice(15).every(bk => bk.includeInCollage), 'and so does switching back to the bifold');
     check(!errors.length, 'no page errors (stars)', errors.join('; '));
     await context.close();
   }

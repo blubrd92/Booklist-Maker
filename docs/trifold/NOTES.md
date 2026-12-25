@@ -26,9 +26,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - `CONFIG.FORMATS.bifold|trifold` drives the pages, title placement and
   limits, title blocks and back panel, almost always through `BookUtils`
   (`getPageLayout`, `getTitlePanels`, `getMaxBooks`, `getTitleBlockLayout`,
-  `getBackPanelLayout`...). Not read by the app yet: `coverCounts`,
-  `defaultCoverCount` and `extraCoversGrid`, which wait for 6.2, and
-  `titleLastPaddingBottomPx`, which styles.css holds. The old constants
+  `getBackPanelLayout`...). Not read by the app: `titleLastPaddingBottomPx`,
+  which styles.css holds. The old constants
   (`TOTAL_SLOTS` 15, `MAX_BOOKS_*`, `COVER_THUMB_*`...; `COLLAGE_*_IN` went
   in 6.1) are still there for the code and tests that use them. Panel ids in the table
   have no `#`. `maxBooks[n]` is the limit with n back elements.
@@ -95,11 +94,8 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
 - Titles a format hides keep their star as saved (A6): `applyState`'s
   star cap and the 12-count unstar loop count only the format's slots. So
   switching a bifold list to the tri-fold can leave more stars than its
-  cover count (12 shown + 5 hidden = 17 in the 2.1 script). But the
-  tri-fold shows all 20, so the next `applyState` there (draft reload,
-  undo/redo, Load) trims the stars to the cap in index order: titles
-  16-20 lose theirs, and switching back to the bifold doesn't restore
-  them. Only the tri-fold does this; 2.1.mjs pins it as current behavior.
+  cover count (12 shown + 5 hidden = 17 in the 2.1 script). (6.2: a reload
+  there keeps them all; the cap is only for files from before 6.2.)
 - In 2.1 the tri-fold renders all 20 blocks with the bifold's placement
   (slots 11-20 in the back panel, 3-5 of them shown) and `MAX_BOOKS` is still
   the bifold's 13-15. 2.2 replaces both.
@@ -440,8 +436,7 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   stubbed), the way to test anything gated on that hostname; it serves
   config.js with the flag set to `launched`. Move it to lib.mjs if a second script
   needs it.
-- For 6.2: the script's extra covers check expects 4 covers in the tri-fold's
-  grid; when the tri-fold loses its grid (P5), change it.
+- (6.2) Its extra covers check now expects none on the tri-fold.
 
 ## CP-B.3
 
@@ -469,7 +464,7 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   Looks scratch) from `collageCanvas`; `applyFrontCoverLayout(format)` (end
   of `applyPageLayout`) sizes the box and its size line. The empty box's
   text comes from `frontCoverPlaceholderHtml(lastLine)`; 6.2 changes only
-  the last lines ("Star 12 titles...").
+  the last lines ("Star 12 titles..."; done).
 - The switch's redraw (A25) is app.js's "Front cover per format" section.
   `_formatCoverRebuild` is the promise the export waits for. Anything new
   that puts something else in the front cover box must call
@@ -483,16 +478,39 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   think a cover is being drawn (it once drew over an upload after a tour).
 - 6.1.mjs runs its sections side by side (`section()` queues them, `AT_ONCE`
   at a time), about a minute instead of three and a half.
-- **For 6.2**: `rebuildCoverForFormat` and the "too few covers" notice use
-  `getCollageCoverCount()`. When the switch also changes the count, set the
-  new count before `switchCoverFormat` runs in `setFormat`, and without
-  `setCollageCoverCount`'s user path, which clears the cover and stars
-  titles.
-- Every layout runs at 1913 x 4800 without errors with the bifold's 12
-  covers; Classic leaves wide gaps between rows (6.2, stage 7).
+- `rebuildCoverForFormat` and the "too few covers" notice use
+  `getCollageCoverCount()`, which follows the format by itself since 6.2.
 - lib.mjs: `readFrontCover(page, { printMode })` and
   `waitForCoverSize(page, w, h)`. 6.1.mjs's `holdableCovers` init script
   holds a cover back at its last step, to act in the middle of a redraw.
+
+## 6.2
+
+- Each format's count is in `_coverCounts` (app.js), saved as
+  `ui.collageCoverCount` (bifold) and `ui.collageCoverCountTrifold`. Read it
+  with `getCollageCoverCount()`; the radios only mirror it and are rebuilt by
+  `updateCoverCountControls()` (from `setFormatState`) when the format
+  changes, so never keep a reference to one.
+- Ask `BookUtils.countUsesExtraCovers(count)`, never `count > 12`: 15 and 18
+  are over 12 and take no extra covers. It relies on no count belonging to
+  two formats (a config test pins that).
+- Stars are shared by both formats and a restore no longer trims them
+  (A27), so a list can hold more stars than its count: anything drawing a
+  cover takes the first `count`, as `generateCoverCollage` does.
+- `hasCoversToSpare()` (app.js) is true when stars from the other format
+  leave more covers than the count draws. Anything new that takes a cover
+  off the list or the grid, or changes one, must redraw the cover then, as
+  `blankOutTitle` (which empties a title's slot) and `removeExtraCoverById` do.
+- An app-made cover on a plain 12-star bifold list is not redrawn on a switch
+  to the tri-fold: it is 3 short, and the switch's notice says so. Fixtures
+  that need a redraw both ways star 15 (6.1.mjs `FIRST15`).
+- Classic's grids are `CONFIG.FORMATS[f].classicGrids`: 3 x 5 and 3 x 6 are in,
+  because the old code left holes at 15 and 18. The rest of 7.1 (its gutters,
+  bar positions, shelves on the narrow page) is untouched.
+- For 7.3: Staggered at 18 covers, title bar at Classic, shows only 16 of
+  the 18 titles. Every other layout shows all 15 and all 18 there.
+- lib.mjs: `coverHues(n)` and `readTitlesOnCover(page, hues)` (which titles
+  are on the generated cover; moved out of 6.1.mjs).
 
 ## For Checkpoint B
 
@@ -522,15 +540,6 @@ and name the chunk. Folded into CLAUDE.md in chunk 8.1.
   1600; removed). Below a 900 px window the line wraps into the hint's
   two lines, so every name shows down to 769 (A19).
 
-## For 6.2
-
-- (from 2.1) Decide what a tri-fold `applyState` does with more stars than
-  the cover count, and whether stars a bifold list kept on hidden titles
-  16-20 survive a tri-fold reload (today they are trimmed in index order
-  and lost; see A6). Making them survive, or choosing which to keep, is
-  6.2's job; update the "today a tri-fold reload trims" checks in 2.1.mjs
-  when it changes.
-
 ## Suggested for the owner
 
 Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
@@ -558,6 +567,21 @@ Pre-existing bifold behavior the chunks left alone, to offer at a checkpoint.
   only "Generating PDF, please wait..." on screen. A shorter limit, or a
   message naming the cover, would fix it; not done because it changes the
   bifold's export.
+
+- (6.2) **Picking another cover count throws away an uploaded front cover on
+  the bifold** (on main too): 12 to 16 or 20 empties the box, 16 or 20 to 12
+  draws a collage over it when 12 titles are starred, neither with a word;
+  undo brings it back. The tri-fold keeps the upload (A28). The same for the
+  bifold is one value: `keepsUploadOnCountChange` in `CONFIG.FORMATS.bifold`.
+- (6.2) **20 covers picked down to 16 hides added covers past the fourth**
+  (on main too): they are kept, but the grid says "4 of 4 extra cover slots
+  filled" with no mention of the others, and a new cover for a starred title
+  does not redraw the front cover. Dropping the
+  `extraCollageCovers.length <= getMaxExtraCovers()` test in
+  `hasCrowdedExtras` and rewording the line would cover this case too.
+  The same goes for losing a cover: while a bifold at 16 still holds 5 or
+  more uploads from a 20-cover cover, a removed upload or a deleted title
+  stays on the front cover until something redraws it.
 
 ## Owner suggestions from the December review (already on main; do not fix unasked)
 - (Fixed on main December 24, 2026: a title typed into an empty slot missing

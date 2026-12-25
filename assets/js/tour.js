@@ -554,6 +554,7 @@
       collageLayout: 'classic', showShelves: false,
       titleBarPosition: 'classic', tiltDegree: -25, tiltOffsetDirection: 'vertical',
       collageCoverCount: 12,
+      collageCoverCountTrifold: 15,
       qrCodeUrl: '',
       qrCodeText: '',
     },

@@ -172,7 +172,7 @@ describe('BookUtils.getRequiredCovers', () => {
 
   it('falls back to MIN_COVERS_FOR_COLLAGE for unknown numeric values', () => {
     expect(globalThis.BookUtils.getRequiredCovers(0)).toBe(12);
-    expect(globalThis.BookUtils.getRequiredCovers(15)).toBe(12);
+    expect(globalThis.BookUtils.getRequiredCovers(14)).toBe(12);
     expect(globalThis.BookUtils.getRequiredCovers(99)).toBe(12);
   });
 
@@ -469,9 +469,93 @@ describe('BookUtils.countTotalCovers edge cases', () => {
   });
 });
 
+describe('Cover counts per format', () => {
+  const book = (starred, cover = true) => ({ isBlank: false, includeInCollage: starred, customCoverData: cover ? 'data:image/png;base64,x' : null, cover_ids: [] });
+  const extras = Array.from({ length: 8 }, () => ({ coverData: 'data:image/png;base64,x' }));
+
+  it('the tri-fold requires its own 15 and 18, from the list alone', () => {
+    const books = Array.from({ length: 20 }, (_, i) => book(i < 14));
+    for (const count of [15, 18]) {
+      expect(BookUtils.getRequiredCovers(count)).toBe(count);
+      expect(BookUtils.countUsesExtraCovers(count)).toBe(false);
+      expect(BookUtils.countTotalCovers(books, extras, count)).toBe(14);
+      expect(BookUtils.hasEnoughCoversForCollage(books, extras, count)).toBe(false);
+    }
+    books[14].includeInCollage = true;
+    expect(BookUtils.hasEnoughCoversForCollage(books, [], 15)).toBe(true);
+    expect(BookUtils.hasEnoughCoversForCollage(books, extras, 18)).toBe(false);
+  });
+
+  it('extra covers belong to 16 and 20 only', () => {
+    expect([12, 15, 16, 17, 18, 20, 24].filter(BookUtils.countUsesExtraCovers)).toEqual([16, 20]);
+  });
+
+  it('placeExtraCovers gives starred titles past 12 their places first', () => {
+    const place = (starred, added, room) => BookUtils.placeExtraCovers({ starred, added, room });
+    expect(place(12, 8, 8)).toEqual({ fromList: 0, used: 8, waiting: 0, crowdedOut: 0 });
+    expect(place(15, 8, 8)).toEqual({ fromList: 3, used: 5, waiting: 3, crowdedOut: 3 });
+    expect(place(15, 5, 8)).toEqual({ fromList: 3, used: 5, waiting: 0, crowdedOut: 0 });
+    // 20 picked down to 16: too little room, whatever the stars.
+    expect(place(12, 8, 4)).toEqual({ fromList: 0, used: 4, waiting: 4, crowdedOut: 0 });
+    expect(place(15, 8, 4)).toEqual({ fromList: 3, used: 1, waiting: 7, crowdedOut: 3 });
+    // No grid: nothing is out of place.
+    expect(place(18, 8, 0)).toEqual({ fromList: 0, used: 0, waiting: 8, crowdedOut: 0 });
+  });
+
+  it('formatCrowdedExtrasNotice counts the covers left out by stars', () => {
+    const say = (starred, added, room) => BookUtils.formatCrowdedExtrasNotice({ ...BookUtils.placeExtraCovers({ starred, added, room }), starred });
+    expect(say(15, 8, 8)).toBe('3 of your added covers don\'t fit beside 15 starred titles. They\'re kept: unstar titles to use them.');
+    expect(say(13, 8, 8)).toBe('1 of your added covers doesn\'t fit beside 13 starred titles. It\'s kept: unstar a title to use it.');
+    expect(say(15, 8, 4)).toBe('7 of your added covers don\'t fit beside 15 starred titles. They\'re kept: unstar titles to use more of them.');
+    expect(say(12, 8, 4)).toBe('');
+    expect(say(15, 8, 0)).toBe('');
+  });
+
+  it('readCoverCounts reads each format\'s own count, with defaults', () => {
+    expect(BookUtils.readCoverCounts(null)).toEqual({ bifold: 12, trifold: 15 });
+    expect(BookUtils.readCoverCounts({ collageCoverCount: 20, collageCoverCountTrifold: 18 })).toEqual({ bifold: 20, trifold: 18 });
+    expect(BookUtils.readCoverCounts({ collageCoverCount: 16 })).toEqual({ bifold: 16, trifold: 15 });
+    // One format's count is not the other's, and junk is nobody's.
+    expect(BookUtils.readCoverCounts({ collageCoverCount: 18, collageCoverCountTrifold: 20 })).toEqual({ bifold: 12, trifold: 15 });
+    expect(BookUtils.readCoverCounts({ collageCoverCount: '16', collageCoverCountTrifold: '18' })).toEqual({ bifold: 12, trifold: 15 });
+  });
+
+  it('readCoverCounts still reads the older boolean', () => {
+    expect(BookUtils.readCoverCounts({ extendedCollageMode: true }).bifold).toBe(20);
+    expect(BookUtils.readCoverCounts({ extendedCollageMode: false }).bifold).toBe(12);
+    expect(BookUtils.readCoverCounts({ extendedCollageMode: true, collageCoverCount: 16 }).bifold).toBe(16);
+  });
+
+  it('getRestoredStarLimit caps states from before the tri-fold count and no others', () => {
+    expect(BookUtils.getRestoredStarLimit(undefined)).toBe(12);
+    expect(BookUtils.getRestoredStarLimit({ collageCoverCount: 12 })).toBe(12);
+    expect(BookUtils.getRestoredStarLimit({ collageCoverCount: 16, format: 'bifold' })).toBe(15);
+    expect(BookUtils.getRestoredStarLimit({ extendedCollageMode: true })).toBe(15);
+    expect(BookUtils.getRestoredStarLimit({ collageCoverCount: 12, format: 'trifold' })).toBe(Infinity);
+    expect(BookUtils.getRestoredStarLimit({ collageCoverCount: 12, collageCoverCountTrifold: 15 })).toBe(Infinity);
+  });
+
+  it('pickAutoStars fills up to the limit from the top and keeps the stars there are', () => {
+    // 1-5 unstarred (3 without a cover), 6-20 starred.
+    const books = Array.from({ length: 20 }, (_, i) => book(i >= 5, i !== 2));
+    expect(BookUtils.pickAutoStars(books, 18)).toEqual([books[0], books[1], books[3]]);
+    expect(BookUtils.pickAutoStars(books, 15)).toEqual([]);
+    expect(BookUtils.pickAutoStars([{ ...book(false), isBlank: true }, book(false, false)], 15)).toEqual([]);
+  });
+
+  it('getClassicGrid holds each count exactly (SPEC.md 7: 3 x 5 and 3 x 6)', () => {
+    expect(BookUtils.getClassicGrid(15)).toEqual({ cols: 3, rows: 5 });
+    expect(BookUtils.getClassicGrid(18)).toEqual({ cols: 3, rows: 6 });
+    expect(BookUtils.getClassicGrid(12)).toEqual({ cols: 3, rows: 4 });
+    expect(BookUtils.getClassicGrid(16)).toEqual({ cols: 4, rows: 4 });
+    expect(BookUtils.getClassicGrid(20)).toEqual({ cols: 4, rows: 5 });
+    expect(BookUtils.getClassicGrid(7)).toEqual({ cols: 3, rows: 4 });
+  });
+});
+
 describe('BookUtils.getRequiredCovers edge cases', () => {
   // The function now strictly accepts either a boolean (legacy) or a
-  // numeric value from CONFIG.COLLAGE_COVER_COUNTS. Anything else falls
+  // cover count some format offers. Anything else falls
   // back to MIN_COVERS_FOR_COLLAGE so a buggy caller can't accidentally
   // request a 20-cover collage by passing junk.
   it('returns MIN for non-boolean truthy values that are not allowed counts', () => {
@@ -1587,6 +1671,7 @@ describe('BookUtils.isDraftStateEffectivelyEmpty', () => {
     const s = emptyState();
     s.ui.collageLayout = 'tilted';
     s.ui.collageCoverCount = 20;
+    s.ui.collageCoverCountTrifold = 18;
     s.ui.tiltDegree = 8;
     s.ui.showShelves = true;
     expect(BookUtils.isDraftStateEffectivelyEmpty(s)).toBe(true);

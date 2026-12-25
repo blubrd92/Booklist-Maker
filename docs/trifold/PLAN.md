@@ -43,7 +43,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 5.1 | Print kit | done | tools/trifold-check/print-kit.mjs builds three PDFs, their .booklist files and a one-page checklist from measured numbers; refuses a wrong cover or an ungenerated QR code. Two fix rounds, then the runner corrected the checklist's font note (Georgia prints here as the narrower Liberation Serif). check.mjs no longer wipes out/print-kit/. A21, A22. |
 | CP-C | **Checkpoint C**: owner prints, folds, scans | waiting | Page: https://claude.ai/artifact/RrqTDTitxtMZtUQZqdiKWC (PDFs sent in chat December 24, 2026). Settles A18. The build carries on (O17). |
 | 6.1 | Collage canvas per format | done | Tri-fold covers draw at 1913 x 4800 in a 306 x 768 box. A format switch redraws an app-made cover (one undo restores both), never an uploaded one; the newest action wins and a PDF waits. Two fix rounds. A25, A26; closes A9. Layouts still use the bifold counts until 6.2. |
-| 6.2 | Tri-fold cover counts | todo | |
+| 6.2 | Tri-fold cover counts | done | 15 (default) and 18, saved beside the bifold's count (ui.collageCoverCountTrifold). Stars and added covers are shared and no longer trimmed by undo, reload or Load; the switch and the grid say when stars crowd out added covers; an uploaded front cover survives a count change on the tri-fold. Classic's 3 x 5 and 3 x 6 grids came along. Two fix rounds; the runner read the last one. A27, A28; closes A6's star note. For the owner at D: should a switch star titles up to 15? |
 | 6.3 | Tri-fold cover header sizes | todo | |
 | 6.4 | Honeycomb and Jigsaw | todo | |
 | 7.1 | Classic and Bookshelf | todo | |

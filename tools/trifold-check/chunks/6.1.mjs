@@ -40,8 +40,8 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
-  COLLAGE_VARIANTS, bookEntry, capturePdf, createCover, inkByRegion, launchBrowser, loadBooklist, makeSolidCovers,
-  readFrontCover, reloadDraft, saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl, waitForCoverSize,
+  COLLAGE_VARIANTS, bookEntry, capturePdf, coverHues, createCover, inkByRegion, launchBrowser, loadBooklist, makeSolidCovers,
+  readFrontCover, readTitlesOnCover, reloadDraft, saveBooklist, serveRepo, setFieldValue, settle, uploadDataUrl, waitForCoverSize,
 } from '../lib.mjs';
 
 const AT_ONCE = 6;
@@ -109,34 +109,19 @@ const notice = page => page.evaluate(() => {
 const isCover = (c, f) => c.hasImage && c.generated && c.img.naturalW === SPEC[f].cover[0] && c.img.naturalH === SPEC[f].cover[1];
 const brief = c => J({ box: c.box, generated: c.generated, img: c.img });
 
-/** 18 hues, one per title, far enough apart to tell on a finished cover. */
-const HUES = Array.from({ length: 18 }, (_, i) => `hsl(${i * 20} 100% ${i % 2 ? 30 : 60}%)`);
-/** Which titles' colors are on the front cover (1-based). */
-const titlesOnCover = page => page.evaluate(hues => {
-  const probe = document.createElement('canvas'); probe.width = probe.height = 1;
-  const px = probe.getContext('2d');
-  const rgb = hues.map(h => { px.fillStyle = h; px.fillRect(0, 0, 1, 1); return Array.from(px.getImageData(0, 0, 1, 1).data); });
-  const img = document.querySelector('#front-cover-uploader img');
-  const c = document.createElement('canvas'); c.width = 200; c.height = 480;
-  const x = c.getContext('2d'); x.drawImage(img, 0, 0, 200, 480);
-  const d = x.getImageData(0, 0, 200, 480).data;
-  const counts = hues.map(() => 0);
-  for (let i = 0; i < d.length; i += 4) {
-    rgb.forEach((h, k) => { if (Math.abs(d[i] - h[0]) + Math.abs(d[i + 1] - h[1]) + Math.abs(d[i + 2] - h[2]) < 24) counts[k]++; });
-  }
-  return counts.map((n, k) => (n > 60 ? k + 1 : 0)).filter(Boolean);
-}, HUES);
+const HUES = coverHues(20);
+const titlesOnCover = page => readTitlesOnCover(page, HUES);
 
-/** An 18-title list in `fmt` with the given titles (1-based) starred. */
+/** A 20-title list in `fmt` with the given titles (1-based) starred. */
 function listOf(base, covers, fmt, starred) {
   const state = JSON.parse(J(base));
   state.ui.format = fmt;
-  state.books = Array.from({ length: 20 }, (_, i) => (i < 18
-    ? bookEntry(i, { title: `T${i + 1}`, cover: covers[i], starred: starred.includes(i + 1) })
-    : { ...base.books[i] }));
+  state.books = Array.from({ length: 20 }, (_, i) => bookEntry(i, { title: `T${i + 1}`, cover: covers[i], starred: starred.includes(i + 1) }));
   return state;
 }
 const FIRST12 = Array.from({ length: 12 }, (_, i) => i + 1);
+/** Enough for either format: the tri-fold's 15, and the bifold draws the first 12. */
+const FIRST15 = Array.from({ length: 15 }, (_, i) => i + 1);
 
 /**
  * Setting changes that start a redraw over: Stretch draws at once, the
@@ -172,9 +157,9 @@ const TIMINGS = [
   ['header text', 'at once', 700], ['header text', 'mid-draw', 60],
 ];
 
-/** A bifold list with 12 starred covers and a Classic cover, saved. */
+/** A bifold list with 15 starred covers and a Classic cover (12 of them), saved. */
 async function loadBifoldCover(page, base, covers) {
-  await loadBooklist(page, listOf(base, covers, 'bifold', FIRST12));
+  await loadBooklist(page, listOf(base, covers, 'bifold', FIRST15));
   await createCover(page, CLASSIC);
   await settle(page, 1200);
 }
@@ -254,7 +239,7 @@ try {
         check(near(c.box.w, want.box[0]) && near(c.box.h, want.box[1]) && J(c.box) === J(c.content),
           `${fmt}: the front cover box is ${want.box.join(' x ')} px and is the panel's content box${printMode ? ', in print mode' : ''}`, J([c.box, c.content]));
       }
-      for (const count of [16, 20, 12]) {
+      for (const count of fmt === 'bifold' ? [16, 20, 12] : [18, 15]) {
         await page.evaluate(n => document.querySelector(`input[name="collage-cover-count"][value="${n}"]`).click(), count);
         await settle(page, 200);
         const c = await readFrontCover(page);
@@ -268,7 +253,7 @@ try {
     const back = await readFrontCover(page);
     check(back.text.includes(SPEC.bifold.hint) && near(back.box.w, 480), 'after a switch the box and its text are the new format\'s', J([back.text, back.box]));
 
-    await loadBooklist(page, listOf(base, covers, 'trifold', FIRST12));
+    await loadBooklist(page, listOf(base, covers, 'trifold', FIRST15));
     await setFieldValue(page, '#cover-title-input', 'Staff Picks\nWinter');
     await settle(page, 700);
     const seen = new Set();
@@ -284,8 +269,8 @@ try {
 
   // 3. The switch redraws the app's own cover; one undo step.
   section(async ({ page, base, covers }) => {
-    // Titles 16 and 17 are on the tri-fold only: 14 stars, the bifold shows 12 of them.
-    await loadBooklist(page, listOf(base, covers, 'bifold', [...FIRST12, 16, 17]));
+    // Titles 16 and 17 are on the tri-fold only, which draws them; the bifold draws 1 to 12.
+    await loadBooklist(page, listOf(base, covers, 'bifold', [...FIRST12, 13, 16, 17]));
     await createCover(page, CLASSIC);
     const bi = await readFrontCover(page);
     check(isCover(bi, 'bifold') && near(bi.img.w, 480) && near(bi.img.h, 768), 'bifold: a 3000 x 4800 cover filling the 480 x 768 box', brief(bi));
@@ -336,7 +321,7 @@ try {
 
     // Create Cover pressed just before the switch, with an empty box.
     await click(page, 'btn-undo'); // harmless if there is nothing left
-    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST12));
+    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST15));
     await hold(page);
     await click(page, 'generate-cover-button');
     await held(page);
@@ -360,7 +345,7 @@ try {
   section(async ({ page, base, covers }) => {
     const blue = await drawUpload(page, 3000, 4800, '#1f3a8f');
     const red = await drawUpload(page, 1900, 4800, '#8f1f3a');
-    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST12));
+    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST15));
     await createCover(page, CLASSIC);
     await settle(page, 1200);
 
@@ -466,12 +451,13 @@ try {
 
   // 6. Too few covers in the format switched to.
   section(async ({ page, base, covers }) => {
-    const stars = [...FIRST12.slice(0, 10), 16, 17];
+    const HIDDEN = [16, 17, 18, 19, 20]; // on the tri-fold only
+    const stars = [...FIRST12.slice(0, 10), ...HIDDEN];
     await loadBooklist(page, listOf(base, covers, 'trifold', stars));
     await createCover(page, CLASSIC);
     const tri = await readFrontCover(page);
     const drawn = await titlesOnCover(page);
-    check(J(drawn) === J(stars), 'the tri-fold\'s cover shows its 12 starred titles, 16 and 17 among them', J(drawn));
+    check(J(drawn) === J(stars), 'the tri-fold\'s cover shows its 15 starred titles, 16 to 20 among them', J(drawn));
     await settle(page, 1200);
     await pick(page, 'bifold');
     await settle(page, 1200);
@@ -493,11 +479,12 @@ try {
     const now = await titlesOnCover(page);
     check(J(now) === J(FIRST12), 'starring two more redraws it for the bifold, without the titles the bifold hides', J(now));
     // No titles hidden, too few covers: the cover's sentence stands alone.
-    const small = listOf(base, covers, 'trifold', FIRST12);
-    small.books = small.books.map((b, i) => (i < 12 ? b : { ...base.books[i] }));
+    const small = listOf(base, covers, 'trifold', FIRST15);
+    small.books = small.books.map((b, i) => (i < 15 ? b : { ...base.books[i] }));
+    small.ui.showQr = small.ui.showBranding = false; // the bifold has room for all 15
     await loadBooklist(page, small);
     await createCover(page, CLASSIC);
-    await star(page, 1); // off again
+    for (const n of [1, 2, 3, 4]) await star(page, n); // off again: 11 left
     await settle(page, 1200);
     await pick(page, 'bifold');
     await settle(page, 400);
@@ -518,6 +505,7 @@ try {
     };
     await backAndForth('trifold', 'bifold', (await readFrontCover(page)).src);
     small.ui.format = 'bifold';
+    small.books.forEach((b, i) => { b.includeInCollage = i < 12; });
     await loadBooklist(page, small);
     await createCover(page, CLASSIC);
     await star(page, 1);
@@ -526,15 +514,15 @@ try {
     await pick(page, 'trifold');
     await settle(page, 400);
     said = await notice(page);
-    check(said === "The front cover is still the bifold's: the tri-fold has 11 of the 12 covers a new one needs. Star or add more covers to redraw it.",
+    check(said === "The front cover is still the bifold's: the tri-fold has 11 of the 15 covers a new one needs. Star or add more covers to redraw it.",
       'the other way round the notice names the bifold', said);
     await backAndForth('bifold', 'trifold', biSrc);
 
     // There and back while the bifold is short and the tri-fold's redraw runs.
-    await loadBooklist(page, listOf(base, covers, 'bifold', [...FIRST12, 16]));
+    await loadBooklist(page, listOf(base, covers, 'bifold', [...FIRST12, ...HIDDEN]));
     await createCover(page, CLASSIC);
     const own = (await readFrontCover(page)).src;
-    await star(page, 1); // 11 left on the bifold, 12 on the tri-fold
+    await star(page, 1); // 11 left on the bifold, 16 on the tri-fold
     await settle(page, 1200);
     await hold(page);
     await pick(page, 'trifold');
@@ -555,7 +543,7 @@ try {
     await pick(page, 'trifold');
     await settle(page, 400);
     said = await notice(page);
-    check(said.includes('The front cover was not redrawn: the tri-fold has 11 of the 12 covers') && !said.includes("bifold's"),
+    check(said.includes('The front cover was not redrawn: the tri-fold has 11 of the 15 covers') && !said.includes("bifold's"),
       'a cover of an older size is not said to be either format\'s', said);
 
     // A first cover, still being drawn, dropped by a switch to a format short of covers.
@@ -574,7 +562,7 @@ try {
 
   // 7. Export during a redraw.
   section(async ({ page, base, covers }) => {
-    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST12));
+    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST15));
     await createCover(page, CLASSIC);
     await capturePdf(page, { shrink: 16 }); // loads the PDF libraries, so the press below starts at once
     await page.waitForFunction(() => !document.getElementById('export-pdf-button').disabled);
@@ -689,7 +677,7 @@ try {
   // 8. States holding a cover in the other shape.
   let mixed = null;
   const saveMixed = section(async ({ page, base, covers }) => {
-    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST12));
+    await loadBooklist(page, listOf(base, covers, 'bifold', FIRST15));
     await createCover(page, CLASSIC);
     const bi = await saveBooklist(page);
     mixed = JSON.parse(J(bi));
@@ -768,7 +756,7 @@ try {
       await page.evaluate(state => {
         BooklistApp.applyState(state, { silent: true });
         BooklistApp.generateCoverCollage();
-      }, listOf(base, covers, 'bifold', FIRST12));
+      }, listOf(base, covers, 'bifold', FIRST15));
       await held(page);
       await page.evaluate(() => BooklistApp.exitTourMode());
       await settle(page, 300);
@@ -779,18 +767,18 @@ try {
       await settle(page, 1500);
       return { c: await readFrontCover(page), said, format: await format(page) };
     };
-    const mine = listOf(base, covers, 'bifold', FIRST12);
+    const mine = listOf(base, covers, 'bifold', FIRST15);
     mine.images.frontCover = upload;
     mine.images.frontCoverIsAutoGenerated = false;
     let r = await throughTheTour(mine);
     check(r.format === 'trifold' && r.c.src === upload && !r.c.generated, 'a switch just after the tour, its collage unfinished: an uploaded cover stays', `${r.format} ${brief(r.c)}`);
-    r = await throughTheTour(listOf(base, covers, 'bifold', FIRST12));
+    r = await throughTheTour(listOf(base, covers, 'bifold', FIRST15));
     check(r.format === 'trifold' && !r.c.hasImage, 'the same with an empty box: no cover appears', `${r.format} ${brief(r.c)}`);
     r = await throughTheTour(listOf(base, covers, 'bifold', FIRST12.slice(1)));
     check(!r.c.hasImage && !r.said.includes('front cover'), 'the same short of covers: no notice about a cover nobody asked for', `${r.said} ${brief(r.c)}`);
     // A list with its own cover to redraw after the tour is not left
     // waiting on the tour's collage.
-    const other = listOf(base, covers, 'bifold', FIRST12);
+    const other = listOf(base, covers, 'bifold', FIRST15);
     await loadBooklist(page, other);
     await createCover(page, CLASSIC);
     await settle(page, 1200);

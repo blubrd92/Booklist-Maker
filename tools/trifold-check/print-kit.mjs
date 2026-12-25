@@ -142,6 +142,8 @@ function drawLogo({ width, height, name }) {
 /* Building the lists                                                       */
 /* ------------------------------------------------------------------------ */
 
+/** The tri-fold's default cover count; the bifold copy draws the first 12 of these. */
+const COVER_COUNT = 15;
 /** Lists 1 to 3's cover: Create Cover in the Classic layout, no shelves. */
 const KIT_COVER = { layout: 'classic', shelves: false };
 
@@ -191,7 +193,7 @@ function list1State(base, covers) {
   const state = fitState(base, covers, {
     description: i => DESCRIPTIONS[i % DESCRIPTIONS.length], byline: appByline, qr: true, logo: true, wrap: true,
   });
-  state.books = state.books.map((b, i) => (i < LIST1_COUNT ? { ...b, includeInCollage: i < 12 } : { ...base.books[i] }));
+  state.books = state.books.map((b, i) => (i < LIST1_COUNT ? { ...b, includeInCollage: i < COVER_COUNT } : { ...base.books[i] }));
   state.ui.qrCodeUrl = QR_URL;
   state.ui.qrCodeText = QR_TEXT;
   return state;
@@ -200,7 +202,7 @@ function list1State(base, covers) {
 /** List 2: 4.2's case (c): 20 titles, 293-character descriptions, "By Name - CALL", no QR code or logo. */
 function list2State(base, covers) {
   const state = fitState(base, covers, { description: () => LONG_DESCRIPTION, byline: appByline, wrap: true });
-  state.books.forEach((b, i) => { b.includeInCollage = i < 12; });
+  state.books.forEach((b, i) => { b.includeInCollage = i < COVER_COUNT; });
   return state;
 }
 

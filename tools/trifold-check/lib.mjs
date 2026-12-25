@@ -217,6 +217,25 @@ export async function makeSolidCovers(page, colors, { width = 300, height = 450 
   }), { colors, width, height });
 }
 
+/** `n` (up to 20) solid cover colors, one per title, far enough apart to tell on a finished cover. */
+export const coverHues = n => Array.from({ length: n }, (_, i) => `hsl(${i * 18} 100% ${i % 2 ? 30 : 60}%)`);
+
+/** Which of these colors (coverHues) are on the front cover, as title numbers (1-based). */
+export const readTitlesOnCover = (page, hues) => page.evaluate(hues => {
+  const probe = document.createElement('canvas'); probe.width = probe.height = 1;
+  const px = probe.getContext('2d');
+  const rgb = hues.map(h => { px.fillStyle = h; px.fillRect(0, 0, 1, 1); return Array.from(px.getImageData(0, 0, 1, 1).data); });
+  const img = document.querySelector('#front-cover-uploader img');
+  const c = document.createElement('canvas'); c.width = 200; c.height = 480;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0, 200, 480);
+  const d = x.getImageData(0, 0, 200, 480).data;
+  const counts = hues.map(() => 0);
+  for (let i = 0; i < d.length; i += 4) {
+    rgb.forEach((h, k) => { if (Math.abs(d[i] - h[0]) + Math.abs(d[i + 1] - h[1]) + Math.abs(d[i + 2] - h[2]) < 24) counts[k]++; });
+  }
+  return counts.map((n, k) => (n > 60 ? k + 1 : 0)).filter(Boolean);
+}, hues);
+
 /**
  * A title as a saved state carries it (serializeState's book shape), for
  * building .booklist fixtures by hand. `cover` is a data URL or null.
