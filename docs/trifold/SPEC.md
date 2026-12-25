@@ -77,10 +77,9 @@ its cover box.
   and Description boxes show and change the format on screen; each format
   keeps its own (DECISIONS.md A45). A font, color, bold or italic changed on
   the bifold carries to the tri-fold until it is changed there; sizes never do.
-- **Description length**: the Magic button writes two, one at most 295
-  characters for the bifold and one at most 265 for the tri-fold, and each
-  format shows its own while the text is still exactly as drafted
-  (DECISIONS.md A47).
+- **Description length**: the Magic button writes one description, for the
+  format on screen: at most 295 characters on the bifold, 265 on the
+  tri-fold. Switching never changes a description (DECISIONS.md O25).
 - **Text column**: the rest of the panel's content width after the cover box
   and the 10 px gap. (The bifold fixes it at 360 px; the tri-fold column
   follows the panel.)

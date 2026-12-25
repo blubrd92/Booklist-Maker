@@ -693,25 +693,21 @@ for the owner".
 
 ## 9.4
 
-- `book.drafts` holds both lengths; go through `BookUtils.readDrafts` and
-  `getDescriptionForFormat`. Anything new that fills a description from an
-  answer of the drafter sets both, as `getAiDescription` does. **For 10.1**:
-  draft through that function and this comes with it.
-- A state's descriptions are in the length of its own `ui.format`.
-  `applyState` converts only where that is not the format shown, and marks
-  what it converted (`draftSwapped`, in memory only); `serializeState`
-  converts back those titles and no others.
+(As changed by CP-G.2: one description per press.)
+
+- The word target is `CONFIG.FORMATS[f].drafterTarget`, read when a request is
+  made. `{}` on the bifold keeps its request what `main` sends, character for
+  character; anything added there changes it.
 - **The script's half is with the owner**, outside the repo, and may not be
-  deployed: without it the tri-fold shows the long description, as before.
-  It starts nothing unless 15 of the 45 seconds are left, tries once, and
-  otherwise sends the long one alone. It cannot stop a call already going: if
-  the cut stalls past the tool's 150 seconds, the finished long draft is lost
-  too, and still counted.
+  deployed. Without it a tri-fold description may come out up to 295
+  characters, and most English ones cost an extra revision (A63). With it,
+  one can still pass 265 when the shortened text fails its fact check: the
+  script then sends the longer one, as it does at 295 for the bifold.
 - 9.4.mjs plays a gated library: `LIBRARY_REQUIRES_AUTH`, a stub
   `firebaseAuth`, and the script's address answered by a route. An undo step
   for the format switch needs a real click, not `radio.click()`.
-- **If Checkpoint F changes the 265**: `SHORT_DRAFT` in the script, the words
-  in `CONFIG.DRAFTER_SHORT_TARGET`, and 9.4.mjs.
+- **If Checkpoint F changes the 265**: `SHORTER_BAND` in the script, the words
+  in `CONFIG.FORMATS.trifold.drafterTarget`, and the tests that name them.
 
 ## 10.1
 
@@ -840,14 +836,6 @@ is in PLAN.md, "Checkpoint E: launch".
   never sees the drafting checkbox below it, nor the exact count. Moving the
   two checkboxes above that button would fix it. Not done: it moves the
   public tool's Title Case box too.
-
-### Drafts in two lengths
-
-- (9.4) **A switch can put a shortened AI description on the page that nobody
-  has read**, and says nothing about it, while terms.html asks staff to read
-  every description the Magic button writes. One sentence in the switch's own
-  message would cover it ("4 descriptions now show their short version. Read
-  them before you print."). Not built.
 
 ### Bifold behavior the chunks found and left alone
 

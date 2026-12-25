@@ -153,8 +153,12 @@
     //   is turned over (DECISIONS.md A38).
     // - wrapDescriptionDefault: whether descriptions flow under the cover
     //   box by default (each format remembers its own setting).
-    // - draftLength: which of a drafted description's two lengths the
-    //   format shows (BookUtils.getDescriptionForFormat).
+    // - drafterTarget: the word target the Magic button asks for in this
+    //   format, over DRAFTER_DEFAULTS (BookUtils.getDrafterConfig). A max
+    //   below the usual one tells the script to hold the description to 265
+    //   characters instead of 295. At the measured characters a word, 40 to
+    //   42 words are 216 to 239 in English (5.4 to 5.7) and 248 to 281 in
+    //   Spanish (6.2 to 6.7).
     FORMATS: {
       bifold: {
         label: 'Bifold',
@@ -206,7 +210,7 @@
         tiltedCoverShare: null,
         foldHint: '',
         wrapDescriptionDefault: false,
-        draftLength: 'long',
+        drafterTarget: {},
       },
       trifold: {
         label: 'Tri-fold',
@@ -264,7 +268,7 @@
         tiltedCoverShare: 0.6,
         foldHint: 'Fold the front cover in last, so it ends on top.',
         wrapDescriptionDefault: true,
-        draftLength: 'short',
+        drafterTarget: { TARGET_WORDS_MIN: 40, TARGET_WORDS_MAX: 42 },
       },
     },
 
@@ -693,6 +697,7 @@
     //     modal and shippable via a client push. The max is 45, down
     //     from 47: at 47 words a Spanish blurb (longer words) could run
     //     past the script's print ceiling and draw a trim revision.
+    //     The tri-fold asks for fewer: FORMATS.trifold.drafterTarget.
     //   MIN_CHARS / MAX_CHARS / LENGTH_TOLERANCE (Apps Script only)
     //     — the server-side acceptance contract. Owned by the Apps
     //     Script so the precision band can be tuned there without
@@ -717,18 +722,6 @@
     // the sentence that says what a run uses. A library's
     // drafterDailyLimitPerPerson is shown in its place; the script decides.
     DRAFTER_DAILY_LIMIT: 100,
-
-    // The word target of the short description the script also writes for
-    // the tri-fold (BookUtils.readDrafts keeps the pair). Sent beside
-    // DRAFTER_DEFAULTS only where the tri-fold is available; without it the
-    // script writes one description, and a script that does not know it
-    // ignores it. Four words under the long one's: at the 5.4 to 5.7
-    // characters a word measured in English, 205 to 240 characters. The
-    // character limit itself (265, decision A44) is the script's.
-    DRAFTER_SHORT_TARGET: {
-      SHORT_TARGET_WORDS_MIN: 38,
-      SHORT_TARGET_WORDS_MAX: 42,
-    },
   };
 
   // Expose globally

@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * Chunk 9.4 acceptance: drafts in two lengths (PLAN.md 9.4; decision A47).
- * A gated library whose drafter answers from this script, in both shapes the
- * Apps Script has: with a short description, and without (the older script).
- * What the script itself does is tested outside the repo.
+ * Chunk 9.4 acceptance, as changed by CP-G.2: one description per press,
+ * sized for the format on screen (decision O25). A gated library whose
+ * drafter answers from this script, with a text of the length it was asked
+ * for. What the Apps Script itself does is tested outside the repo.
  *
- *   1. what a request holds, with and without the tri-fold
- *   2. both lengths kept, shown per format, swapped both ways and by undo;
- *      text that is not exactly the draft never changes
- *   3. a saved file and the browser's draft keep both; so does a tri-fold
- *      file opened and saved where the tri-fold is unavailable
- *      (by-hand text and the hidden slots 16 to 20 included)
- *   4. a format switched while a draft is on its way, or not switched
- *   5. the older script, and answers that are not a pair
+ *   1. what a request holds: on the bifold, character for character what it
+ *      held before the tri-fold; on the tri-fold, other word numbers only
+ *   2. a switch changes no description, either way, drafts included; nor do
+ *      its undo, a saved file or a reload
+ *   3. a format switched while a draft is on its way, or during a run
+ *   4. failed drafts put back what was there
+ *   5. lists a preview saved with both lengths open with the one that shows
+ *   6. the Ctrl+Alt+D window shows the format's numbers, and its own win
  */
 
 import { bookEntry, dispatchLibraryConfig, launchBrowser, loadBooklist, reloadDraft, runSections, saveBooklist, serveRepo, settle } from '../lib.mjs';
@@ -20,20 +20,23 @@ import { bookEntry, dispatchLibraryConfig, launchBrowser, loadBooklist, reloadDr
 const J = JSON.stringify;
 const LONG = 'The long one: a ferry pilot’s daughter finds a stranger asleep in the wheelhouse, with a map of a town that does not exist.';
 const SHORT = 'The short one: a pilot’s daughter finds a stranger in the wheelhouse.';
-const PAIR = { long: LONG, short: SHORT };
+const BIFOLD = { TARGET_WORDS_MIN: 42, TARGET_WORDS_MAX: 45, DRAFT_COUNT: 3, MAX_RETRIES: 2 };
+const TRIFOLD = { ...BIFOLD, TARGET_WORDS_MIN: 40, TARGET_WORDS_MAX: 42 };
 
-/** A list signed in to a gated library. `drafter(body)` answers a request, now or when its promise does. */
-async function gated(page, state, drafter) {
-  const requests = [];
+/** A list signed in to a gated library. `drafter(body)` answers a request, now or when its promise does. Returns the bodies as sent. */
+async function gated(page, state, drafter = sized) {
+  const sent = [];
   await page.context().route(/script\.google\.com/, async route => {
-    const body = JSON.parse(route.request().postData());
-    requests.push(body);
-    await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: J(await drafter(body)) });
+    sent.push(route.request().postData());
+    await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: J(await drafter(JSON.parse(sent.at(-1)))) });
   });
   await signIn(page);
   await loadBooklist(page, state);
-  return requests;
+  return sent;
 }
+/** As the script does: fewer words asked for, a shorter text. */
+const sized = body => ({ description: body.configOverrides.TARGET_WORDS_MAX < 45 ? SHORT : LONG });
+const configs = sent => sent.map(body => JSON.parse(body).configOverrides);
 async function signIn(page) {
   await page.evaluate(() => {
     window.LIBRARY_REQUIRES_AUTH = true;
@@ -58,160 +61,152 @@ const switchTo = async (page, format) => {
   await page.click(`label:has(> input[name="booklist-format"][value="${format}"])`);
   await page.waitForFunction(f => document.querySelector('#preview-area').dataset.format === f, format);
 };
-const type = (page, i, text) => page.evaluate(([i, text]) => {
-  const field = document.querySelectorAll('#inside-left-panel .description-field')[i];
-  field.focus();
-  field.innerText = text;
-  field.dispatchEvent(new window.Event('input', { bubbles: true }));
-  field.blur();
-}, [i, text]);
-const both = () => ({ description: LONG, shortDescription: SHORT });
+const saved = async page => (await saveBooklist(page)).books.slice(0, 4).map(b => b.description);
 const is = (check, got, want, what) => check(J(got) === J(want), what, `${J(got)}, not ${J(want)}`);
 
 const sections = [
-  { name: 'request and swap', async run(page, base, check) {
-    const requests = await gated(page, listOf(base, 'bifold'), both);
-    for (const i of [0, 1, 2]) await draft(page, i);
-    const { configOverrides, ...rest } = requests[0];
-    is(check, Object.keys(rest).sort(), ['author', 'idToken', 'language', 'title'], 'a request holds the title, author, language and token as before');
-    is(check, configOverrides, { TARGET_WORDS_MIN: 42, TARGET_WORDS_MAX: 45, DRAFT_COUNT: 3, MAX_RETRIES: 2, SHORT_TARGET_WORDS_MIN: 38, SHORT_TARGET_WORDS_MAX: 42 },
-      '...and the tuning numbers as before, plus the short word target (38 to 42)');
-    is(check, await shown(page), [LONG, LONG, LONG, 'Typed text 3.'], 'the bifold shows the long description');
-
-    await type(page, 1, `${LONG} Edited.`);
-    await type(page, 2, 'Pasted from the catalog.');
-    const kept = [`${LONG} Edited.`, 'Pasted from the catalog.', 'Typed text 3.'];
-    await page.waitForTimeout(1100); // past the undo grouping
-    await switchTo(page, 'trifold');
-    is(check, await shown(page), [SHORT, ...kept], 'the tri-fold shows the short one; edited, pasted and typed text does not change');
-    await page.evaluate(() => document.querySelector('#btn-undo').click());
-    await page.waitForFunction(() => document.querySelector('#preview-area').dataset.format === 'bifold');
-    is(check, await shown(page), [LONG, ...kept], 'undoing the switch brings the long one back');
-    await page.evaluate(() => document.querySelector('#btn-redo').click());
-    await page.waitForFunction(() => document.querySelector('#preview-area').dataset.format === 'trifold');
-    is(check, await shown(page), [SHORT, ...kept], '...and redo the short one');
-    await type(page, 0, `${SHORT} More.`);
-    await switchTo(page, 'bifold');
-    is(check, await shown(page), [`${SHORT} More.`, ...kept], 'the short one, edited, stays on the bifold');
-    check(requests.length === 3, 'no switch asked for a draft', `${requests.length} requests`);
-  } },
-
-  { name: 'saving', async run(page, base, check) {
-    await gated(page, listOf(base, 'trifold'), both);
+  { name: 'request', async run(page, base, check) {
+    const sent = await gated(page, listOf(base, 'bifold'));
     await draft(page, 0);
-    is(check, await shown(page), [SHORT, 'Typed text 1.', 'Typed text 2.', 'Typed text 3.'], 'drafted on the tri-fold: the short one shows');
-    const file = await saveBooklist(page);
-    is(check, [file.books[0].description, file.books[0].drafts, file.books[1].drafts], [SHORT, PAIR, null], 'the file holds what shows, and both lengths');
-    await loadBooklist(page, listOf(base, 'bifold'));
-    await loadBooklist(page, file);
-    await switchTo(page, 'bifold');
-    is(check, (await shown(page))[0], LONG, '...and opened again still has the long one');
+    const { title, author } = JSON.parse(sent[0]);
+    is(check, [title, author], [bookEntry(0).title, bookEntry(0).author], 'a request names the title and author');
+    const before = config => J({ title, author, language: 'English', configOverrides: config, idToken: 'test-token' });
+    is(check, sent[0], before(BIFOLD), 'on the bifold it is, character for character, what it was before the tri-fold');
     await switchTo(page, 'trifold');
-    await reloadDraft(page, { format: 'trifold' });
-    is(check, (await shown(page))[0], SHORT, 'a reload restores the short one');
-    await switchTo(page, 'bifold');
-    is(check, (await shown(page))[0], LONG, '...and the long one with it');
+    await draft(page, 0);
+    is(check, sent[1], before(TRIFOLD), 'on the tri-fold only the word target differs: 40 to 42');
 
-    // The long one put back by hand on the tri-fold is the user's choice.
-    const byHand = { ...file, books: file.books.map((b, i) => (i ? b : { ...b, description: LONG })) };
-    await loadBooklist(page, byHand);
-    is(check, (await shown(page))[0], LONG, 'a file whose tri-fold title holds the long one keeps it');
-    const broken = [{ long: 5, short: SHORT }, 'x', { long: SHORT, short: LONG }, { long: LONG }];
-    await loadBooklist(page, { ...file, books: file.books.map((b, i) => (i < 4 ? { ...b, description: SHORT, drafts: broken[i] } : b)) });
-    is(check, (await saveBooklist(page)).books.slice(0, 4).map(b => b.drafts), [null, null, null, null], 'malformed pairs in a file are dropped');
-
-    // Where the tri-fold is unavailable: the bifold and its length.
+    // Where the tri-fold is unavailable, a tri-fold file is a bifold.
     const plain = await page.context().newPage();
     await plain.goto(page.url().replace('?trifold=1', ''));
     await plain.waitForFunction(() => typeof BooklistApp !== 'undefined' && document.querySelector('#inside-left-panel .list-item'));
     await settle(plain, 600);
-    await loadBooklist(plain, file);
-    is(check, (await shown(plain))[0], LONG, 'without the tri-fold a tri-fold file shows the long one');
-    const again = await saveBooklist(plain);
-    is(check, [again.ui.format, again.books], ['trifold', file.books], '...and is saved with every title as it came');
-    // Swapped back on saving: only what was swapped on opening.
-    await loadBooklist(plain, byHand);
-    is(check, [(await shown(plain))[0], (await saveBooklist(plain)).books[0].description], [LONG, LONG], '...the long one put there by hand included');
-    const moved = { ...file, books: [file.books[0], byHand.books[0], ...file.books.slice(2)].map((b, i) => ({ ...b, key: `moved-${i}` })) };
-    await loadBooklist(plain, moved);
-    await plain.evaluate(() => document.querySelectorAll('#inside-left-panel .drag-handle')[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-    await settle(plain, 500);
-    const pairs = async () => (await saveBooklist(plain)).books.slice(0, 2).map(b => [b.key, b.description]);
-    is(check, await pairs(), [['moved-1', LONG], ['moved-0', SHORT]], '...and each with its own title after a move');
-    await plain.click('#btn-undo');
-    await settle(plain, 300);
-    is(check, await pairs(), [['moved-0', SHORT], ['moved-1', LONG]], '...after undoing it');
-    await plain.click('#btn-redo');
-    await settle(plain, 300);
-    is(check, await pairs(), [['moved-1', LONG], ['moved-0', SHORT]], '...and after redo');
-    await reloadDraft(plain);
-    is(check, await pairs(), [['moved-1', LONG], ['moved-0', SHORT]], '...and after a reload');
-    const asked = [];
-    await plain.context().unroute(/script\.google\.com/);
-    await plain.context().route(/script\.google\.com/, route => {
-      asked.push(JSON.parse(route.request().postData()).configOverrides);
-      return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: J({ description: LONG }) });
-    });
     await signIn(plain);
-    await loadBooklist(plain, listOf(base, 'bifold'));
+    await loadBooklist(plain, listOf(base, 'trifold'));
     await draft(plain, 0);
-    is(check, asked, [{ TARGET_WORDS_MIN: 42, TARGET_WORDS_MAX: 45, DRAFT_COUNT: 3, MAX_RETRIES: 2 }], '...and a draft there is asked for exactly as before');
+    is(check, sent[2], before(BIFOLD), 'without the tri-fold, a tri-fold file asks for the bifold length');
+    is(check, [(await shown(plain))[0], (await saveBooklist(plain)).ui.format], [LONG, 'trifold'], '...and stays a tri-fold file');
+  } },
+
+  { name: 'a switch', async run(page, base, check) {
+    const sent = await gated(page, listOf(base, 'bifold'));
+    await draft(page, 0);
+    await switchTo(page, 'trifold');
+    await draft(page, 1);
+    const all = [LONG, SHORT, 'Typed text 2.', 'Typed text 3.'];
+    is(check, [await shown(page), await saved(page)], [all, all], 'drafted on the bifold and shown on the tri-fold: still the long one; drafted there: the short one');
+    await page.waitForTimeout(1100); // past the undo grouping
+    await switchTo(page, 'bifold');
+    is(check, [await shown(page), await saved(page)], [all, all], 'back on the bifold: the short one stays short');
+    await page.click('#btn-undo');
+    await page.waitForFunction(() => document.querySelector('#preview-area').dataset.format === 'trifold');
+    is(check, await shown(page), all, '...after undoing the switch too');
+    await page.click('#btn-redo');
+    await page.waitForFunction(() => document.querySelector('#preview-area').dataset.format === 'bifold');
+    is(check, await shown(page), all, '...and redoing it');
+    const file = await saveBooklist(page);
+    is(check, file.books.some(b => 'drafts' in b), false, 'a saved title carries its description and no second one');
+    await reloadDraft(page);
+    is(check, await saved(page), all, 'a reload brings the same back');
+    is(check, configs(sent), [BIFOLD, TRIFOLD], 'and no switch asked for a draft');
   } },
 
   { name: 'switch meanwhile', async run(page, base, check) {
-    let answer;
-    let next = new Promise(ok => { answer = ok; });
-    await gated(page, listOf(base, 'bifold'), () => next);
-    await press(page, 0);
+    for (const [from, to, text] of [['bifold', 'trifold', LONG], ['trifold', 'bifold', SHORT]]) {
+      let answer;
+      const held = new Promise(ok => { answer = ok; });
+      await page.context().unroute(/script\.google\.com/);
+      const sent = await gated(page, listOf(base, from), async body => { await held; return sized(body); });
+      await press(page, 0);
+      await switchTo(page, to);
+      answer();
+      await page.waitForFunction(() => !document.querySelector('#inside-left-panel .description-field').innerText.includes('Drafting'));
+      is(check, [sent.length, await shown(page)], [1, [text, 'Typed text 1.', 'Typed text 2.', 'Typed text 3.']], `pressed on the ${from}, answered on the ${to}: the ${from}’s length, asked for once`);
+    }
+  } },
+
+  { name: 'a run across a switch', async run(page, base, check) {
+    const waiting = [];
+    const sent = await gated(page, { ...base, books: [], ui: { ...base.ui, format: 'bifold' } }, async body => { await new Promise(ok => { waiting.push(ok); }); return sized(body); });
+    const asked = async n => { for (let i = 0; i < 300 && sent.length < n; i++) await page.waitForTimeout(10); };
+    await page.evaluate(() => document.querySelector('#quickAddBtn').click());
+    await page.fill('#quick-add-multi-text', [1, 2, 3, 4, 5].map(i => `Title ${i}\tWriter, Ann\tFIC`).join('\n'));
+    await page.check('#quick-add-draft');
+    await page.click('#quick-add-submit-btn');
+    await asked(3);
     await switchTo(page, 'trifold');
-    answer(both());
-    await page.waitForFunction(s => document.querySelector('#inside-left-panel .description-field').innerText === s, SHORT, { timeout: 5000 }).catch(() => {});
-    is(check, (await shown(page))[0], SHORT, 'switched to the tri-fold while drafting: the short one lands');
-    // The same title drafted again, and this time it fails.
-    next = new Promise(ok => { answer = ok; });
-    await press(page, 0);
-    await switchTo(page, 'bifold');
-    answer({ error: 'Limit reached.', errorCode: 'limit' });
-    await page.waitForFunction(() => !document.querySelector('#inside-left-panel .description-field').innerText.includes('Drafting'));
-    is(check, (await shown(page))[0], LONG, 'a second draft refused after a switch: the earlier one comes back in the format\'s length');
+    waiting.splice(0).forEach(ok => ok());
+    await asked(5);
+    waiting.splice(0).forEach(ok => ok());
+    await page.waitForFunction(() => document.querySelector('#draft-run').hidden);
+    is(check, configs(sent), [BIFOLD, BIFOLD, BIFOLD, TRIFOLD, TRIFOLD], 'five titles, switched after three were asked for: the last two ask for the tri-fold’s length');
+    is(check, (await saveBooklist(page)).books.slice(0, 5).map(b => b.description), [LONG, LONG, LONG, SHORT, SHORT], '...and each keeps what it was asked in');
   } },
 
-  { name: 'hidden slots', async run(page, base, check) {
-    // Slot 17: on the tri-fold's back, hidden on the bifold.
-    const state = listOf(base, 'trifold', 18);
-    Object.assign(state.books[16], { description: SHORT, drafts: PAIR });
-    state.ui.showQr = state.ui.showBranding = false;
-    await loadBooklist(page, state);
-    const slots = async () => (await saveBooklist(page)).books.slice(15, 18).map(b => b.description);
-    is(check, await slots(), ['Typed text 15.', SHORT, 'Typed text 17.'], 'a drafted title in slot 17 of a tri-fold');
-    await switchTo(page, 'bifold');
-    is(check, await slots(), ['Typed text 15.', LONG, 'Typed text 17.'], '...is saved with the long one on the bifold, which hides it');
+  { name: 'failed drafts', async run(page, base, check) {
+    let reply;
+    await gated(page, listOf(base, 'bifold'), body => reply || sized(body));
+    await draft(page, 0);
     await switchTo(page, 'trifold');
-    is(check, await slots(), ['Typed text 15.', SHORT, 'Typed text 17.'], '...and with the short one again on the tri-fold');
-    const back = await page.evaluate(() => [...document.querySelectorAll('#back-cover-panel .description-field')].map(f => f.innerText));
-    check(back.includes(SHORT), '...where it shows', J(back));
-  } },
-
-  { name: 'refused, no switch', async run(page, base, check) {
-    const state = listOf(base, 'trifold');
-    Object.assign(state.books[0], { description: LONG, drafts: PAIR });
-    await gated(page, state, () => ({ error: 'Limit reached.', errorCode: 'limit' }));
-    await draft(page, 0);
-    is(check, (await shown(page))[0], LONG, 'refused without a switch: the long one put on the tri-fold by hand comes back');
-  } },
-
-  { name: 'older script', async run(page, base, check) {
-    const answers = [both(), { description: LONG }, { description: LONG, shortDescription: LONG }, { description: LONG, shortDescription: 7 }];
-    await gated(page, listOf(base, 'trifold'), () => answers.shift());
-    await draft(page, 0);
-    await draft(page, 0);
-    is(check, (await shown(page))[0], LONG, 'an answer without a short one: the description shows on the tri-fold, as today');
+    const all = [LONG, 'Typed text 1.', 'Typed text 2.', 'Typed text 3.'];
+    for (const [answer, how] of [[{ error: 'Limit reached.', errorCode: 'limit' }, 'refused'], [{ error: 'No answer' }, 'that fails']]) {
+      reply = answer;
+      await draft(page, 0);
+      await draft(page, 1);
+      is(check, await shown(page), all, `a draft ${how} puts back what was there, the bifold’s draft included`);
+    }
+    reply = { description: LONG, shortDescription: SHORT };
     await draft(page, 1);
-    await draft(page, 2);
-    is(check, (await shown(page)).slice(0, 3), [LONG, LONG, LONG], '...as when one text serves both, or the short one is malformed');
-    is(check, (await saveBooklist(page)).books.slice(0, 3).map(b => b.drafts), [null, null, null], '...and nothing is kept to swap, the earlier pair included');
+    is(check, (await shown(page))[1], LONG, 'a script that answers with two descriptions: the first is used');
+  } },
+
+  { name: 'old pairs', async run(page, base, check) {
+    // Only previews ever saved these: a tri-fold file held the short one.
+    for (const [format, text] of [['trifold', SHORT], ['bifold', LONG]]) {
+      const old = listOf(base, format);
+      [{ long: LONG, short: SHORT }, null, { long: 5 }, 'x'].forEach((drafts, i) => { old.books[i].drafts = drafts; });
+      old.books[0].description = text;
+      const all = [text, 'Typed text 1.', 'Typed text 2.', 'Typed text 3.'];
+      await loadBooklist(page, old);
+      is(check, await shown(page), all, `a ${format} list saved with both lengths opens with the one it showed`);
+      await switchTo(page, format === 'trifold' ? 'bifold' : 'trifold');
+      const file = await saveBooklist(page);
+      is(check, [await shown(page), file.books.some(b => 'drafts' in b)], [all, false], '...keeps it through a switch, and is saved without the pair');
+    }
+  } },
+
+  { name: 'settings window', async run(page, base, check) {
+    const sent = await gated(page, listOf(base, 'trifold'));
+    const open = () => page.evaluate(() => {
+      document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'd', code: 'KeyD', ctrlKey: true, altKey: true, bubbles: true }));
+      return [...document.querySelectorAll('#drafter-settings-modal input[type="number"]')].map(i => Number(i.value));
+    });
+    const apply = numbers => page.evaluate(numbers => {
+      const box = document.querySelector('#drafter-settings-modal');
+      const inputs = box.querySelectorAll('input[type="number"]');
+      numbers.forEach((n, i) => { inputs[i].value = n; });
+      [...box.querySelectorAll('button')].find(b => b.textContent === 'Apply').click();
+    }, numbers);
+    is(check, await open(), [40, 42, 3, 2], 'on the tri-fold the Ctrl+Alt+D window opens with 40 and 42');
+    await apply([]);
+    await draft(page, 0);
+    await open();
+    await apply([42, 45]);
+    await draft(page, 0);
+    await open();
+    await apply([30, 33]);
+    await draft(page, 0);
     await switchTo(page, 'bifold');
-    is(check, (await shown(page)).slice(0, 3), [LONG, LONG, LONG], '...so a switch changes nothing');
+    await draft(page, 0);
+    is(check, configs(sent), [TRIFOLD, BIFOLD, ...[1, 2].map(() => ({ ...BIFOLD, TARGET_WORDS_MIN: 30, TARGET_WORDS_MAX: 33 }))],
+      'left alone it changes nothing; numbers typed there win, the bifold’s own included, in both formats');
+    await open();
+    await page.evaluate(() => [...document.querySelectorAll('#drafter-settings-modal button')].find(b => b.textContent === 'Reset to Defaults').click());
+    is(check, await open(), [42, 45, 3, 2], 'reset, on the bifold: 42 and 45');
+    await apply([44]);
+    await switchTo(page, 'trifold');
+    await draft(page, 0);
+    is(check, configs(sent).at(-1), { ...BIFOLD, TARGET_WORDS_MIN: 44 }, 'only Min changed there, to 44: the tri-fold asks for 44 to 45, not 44 to 42');
   } },
 ];
 

@@ -2830,32 +2830,22 @@ describe('BookUtils.getFormatBooks', () => {
   });
 });
 
-describe('BookUtils.readDrafts and getDescriptionForFormat', () => {
-  const U = () => globalThis.BookUtils;
-  const pair = { long: 'A long drafted description.', short: 'A short one.' };
+describe('BookUtils.getDrafterConfig', () => {
+  const defaults = () => globalThis.CONFIG.DRAFTER_DEFAULTS;
 
-  it('keeps a pair and drops everything else', () => {
-    expect(U().readDrafts({ ...pair, extra: 1 })).toEqual(pair);
-    // One text for both formats is no pair: there is nothing to swap.
-    [null, undefined, 'x', 3, [], {}, { long: 'a' }, { short: 'a' }, { long: 'ab', short: 5 }, { long: {}, short: 'a' },
-      { long: 'ab', short: ' ' }, { long: 'same', short: 'same' }, { long: 'ab', short: 'abc' }]
-      .forEach(value => expect(U().readDrafts(value)).toBeNull());
+  it('asks on the bifold for exactly the defaults, in the same order', () => {
+    // JSON, because the request must stay what it was before the tri-fold.
+    expect(JSON.stringify(globalThis.BookUtils.getDrafterConfig('bifold'))).toBe(JSON.stringify(defaults()));
   });
 
-  it('swaps the drafted text to the format\'s length, both ways', () => {
-    const show = (description, format) => U().getDescriptionForFormat({ description, drafts: pair }, format);
-    expect(show(pair.long, 'trifold')).toBe(pair.short);
-    expect(show(pair.short, 'bifold')).toBe(pair.long);
-    expect(show(pair.long, 'bifold')).toBe(pair.long);
-    expect(show(pair.short, 'trifold')).toBe(pair.short);
+  it('changes only the word target on the tri-fold', () => {
+    expect(globalThis.BookUtils.getDrafterConfig('trifold'))
+      .toEqual({ ...defaults(), TARGET_WORDS_MIN: 40, TARGET_WORDS_MAX: 42 });
   });
 
-  it('never touches text that is not exactly the draft', () => {
-    ['', `${pair.long} `, pair.long.toUpperCase(), 'My own words.'].forEach(description => {
-      expect(U().getDescriptionForFormat({ description, drafts: pair }, 'trifold')).toBe(description);
-      expect(U().getDescriptionForFormat({ description, drafts: null }, 'trifold')).toBe(description);
-      expect(U().getDescriptionForFormat({ description }, 'trifold')).toBe(description);
-    });
+  it('returns a copy', () => {
+    globalThis.BookUtils.getDrafterConfig('bifold').DRAFT_COUNT = 99;
+    expect(defaults().DRAFT_COUNT).toBe(3);
   });
 });
 

@@ -43,9 +43,11 @@ async function gated(page, config = {}) {
     asked,
     most: () => most,
     waitFor: n => until(`request ${n}`, () => asked.length >= n),
-    async answer(i, reply = { description: LONG(name(i)), shortDescription: SHORT(name(i)) }) {
+    /** Unless told otherwise, in the length asked for (9.4.mjs has more on that). */
+    async answer(i, reply = null) {
       await until(`a request for title ${i}`, () => open.has(name(i)));
-      open.get(name(i))(reply);
+      const wide = asked.findLast(b => b.title === name(i)).configOverrides.TARGET_WORDS_MAX === 45;
+      open.get(name(i))(reply || { description: (wide ? LONG : SHORT)(name(i)) });
       await page.waitForTimeout(60);
     },
   };
@@ -152,7 +154,9 @@ const sections = [
     check(await page.evaluate(() => document.activeElement !== document.body), 'focus was on Stop, and is not lost', 'it is on the body');
     await page.click('label:has(> input[name="booklist-format"][value="bifold"])');
     await settle(page, 300);
-    is(check, await list(page), 'L'.repeat(18), 'the bifold shows the long ones, hidden titles included');
+    is(check, await list(page), 'S'.repeat(18), 'the switch to the bifold changes none of them');
+    await page.click('label:has(> input[name="booklist-format"][value="trifold"])');
+    await settle(page, 300);
     await page.evaluate(() => document.querySelector('#inside-left-panel .magic-button').click());
     await drafter.waitFor(19);
     const [byRun, byHand] = [drafter.asked[0], drafter.asked[18]];

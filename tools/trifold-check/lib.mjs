@@ -2238,7 +2238,7 @@ export function coverShowing({ W, H, zoneTop, zoneBottom, tilt, cells }, count, 
  * Load a list with everything of its own, with its cover drawn and one step
  * to undo ("By" became "Por"): 18 titles in the tri-fold or 13 in the
  * bifold, both logos, both formats' counts, wrap, header sizes and list
- * type (none of them a default), and a description with both its drafts.
+ * type (none of them a default).
  */
 export async function loadFullList(page, format = 'trifold') {
   const base = await saveBooklist(page);
@@ -2252,8 +2252,6 @@ export async function loadFullList(page, format = 'trifold') {
   s.styles.title.sizePt = 17;
   s.styles.coverTitle.trifoldSizesPt = { simple: null, lines: [26, null, null] };
   s.styles.trifoldListStyles = { title: { sizePt: 14 }, author: {}, desc: { font: "'Georgia', serif", italic: true } };
-  s.books[0].drafts = { long: 'The long draft of the two, for the bifold.', short: 'The short draft.' };
-  s.books[0].description = s.books[0].drafts[format === 'trifold' ? 'short' : 'long'];
   s.images.branding = logo;
   s.images.brandingTrifold = logo3;
   // Three, so 13 bifold titles fill its 16 covers.

@@ -20,7 +20,6 @@ describe('BookUtils.createBlankBook - structure', () => {
     expect(book).toHaveProperty('callNumber');
     expect(book).toHaveProperty('authorDisplay');
     expect(book).toHaveProperty('description');
-    expect(book.drafts).toBeNull();
     expect(book).toHaveProperty('cover_i');
     expect(book).toHaveProperty('customCoverData');
     expect(book).toHaveProperty('cover_ids');

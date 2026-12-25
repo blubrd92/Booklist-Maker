@@ -930,11 +930,15 @@ describe('CONFIG.FIT_CHECK_DELAY_MS', () => {
   });
 });
 
-describe('CONFIG drafted lengths', () => {
-  it('each format names one of the two lengths', () => {
-    const { FORMATS } = globalThis.CONFIG;
-    expect(FORMATS.bifold.draftLength).toBe('long');
-    expect(FORMATS.trifold.draftLength).toBe('short');
+describe('CONFIG drafting', () => {
+  it('only the tri-fold has a word target of its own, below the usual one', () => {
+    const { DRAFTER_DEFAULTS: usual, FORMATS } = globalThis.CONFIG;
+    expect(FORMATS.bifold.drafterTarget).toEqual({});
+    const { TARGET_WORDS_MIN: min, TARGET_WORDS_MAX: max, ...rest } = FORMATS.trifold.drafterTarget;
+    expect(rest).toEqual({});
+    expect(min).toBeLessThanOrEqual(max);
+    // The script takes a max below its usual one as the shorter length.
+    expect(max).toBeLessThan(usual.TARGET_WORDS_MAX);
   });
 
   it('a Quick Add drafting run asks for a few titles at a time, well under a day\'s drafts', () => {
@@ -942,13 +946,5 @@ describe('CONFIG drafted lengths', () => {
     expect(atOnce).toBe(3);
     expect(perDay).toBe(100);
     expect(LIST_SLOTS).toBeLessThan(perDay);
-  });
-
-  it('asks for a short one below the long one, in keys of its own', () => {
-    const { DRAFTER_DEFAULTS: long, DRAFTER_SHORT_TARGET: short } = globalThis.CONFIG;
-    expect(Object.keys(short)).toEqual(['SHORT_TARGET_WORDS_MIN', 'SHORT_TARGET_WORDS_MAX']);
-    expect(short.SHORT_TARGET_WORDS_MIN).toBeLessThan(short.SHORT_TARGET_WORDS_MAX);
-    expect(short.SHORT_TARGET_WORDS_MAX).toBeLessThanOrEqual(long.TARGET_WORDS_MIN);
-    Object.keys(short).forEach(key => expect(long).not.toHaveProperty(key));
   });
 });

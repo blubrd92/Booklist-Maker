@@ -65,7 +65,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-F.1 | Tri-fold titles at 12 pt | todo | Owner: "change trifold title font size to 12". The rest of sheet 3 stays, provisional until the print pick (O22, O23). |
 | 9.2 | Each format keeps its own list text styles | done | Fonts, colors, bold and italic changed on the bifold carry until set on the tri-fold; sizes never do. Saved in styles.trifoldListStyles; defaults in CONFIG.FORMATS.trifold.listStyles. A45. |
 | 9.3 | The chosen type, as the tri-fold's defaults | done | Oswald 13 / Oswald 11 / Source Sans 3 11, provisional (O22); NOTES 9.3 says what to edit for another pick. A PDF now waits for the list's web fonts. A46. |
-| 9.4 | Drafts in two lengths | done | Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
+| 9.4 | Drafts in two lengths | done | (Replaced by CP-G.2: one description per press, and new script files.) Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
 | 10.1 | Quick Add can draft every title it adds | done | A box in Multiple titles, off every time; 3 at a time, with progress and Stop at the foot of the preview. Not yet run against the real script (NOTES 10.1 says what to watch). A48, A49, A54, A55. |
 | 10.2 | The tour in either format | done | One Format step; the tri-fold's sample list has 18 titles, 15 starred. The five new titles' cover IDs were looked up on Open Library (English editions; the pictures themselves not seen from here). A56. |
 | 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. (It loaded by itself until CP-G.1.) In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
@@ -657,6 +657,10 @@ do not need it.
   notes and the print kit's numbers.
 
 ### 9.4 Drafts in two lengths
+
+(Replaced by CP-G.2, O25: one description per press, sized for the format on
+screen, and a switch changes none. Below is what was asked for first.)
+
 - **One request, two descriptions.** The drafter writes the bifold's (42 to
   45 words, at most 295 characters) and a short one for the tri-fold (target
   from 9.1's pick) from the same research, the short one cut from the
