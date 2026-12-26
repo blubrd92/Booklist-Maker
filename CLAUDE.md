@@ -1353,6 +1353,21 @@ The Magic button's Apps Script was moved to Claude Haiku 5.5 and tuned over abou
 - *Language-aware word targets.* English blurbs at 45 words use about 250 of the 295 characters; Spanish ones use more because the words are longer. A per-language target would let English fill the space. Needs a few Spanish runs' characters-per-word measured first.
 - *Simplifications, if the code ever feels heavy:* retire the legacy `?title=&author=` plain-text mode of the script's `doGet` (the console replaced it); retire the style checker if it stays off; drop the writer angles if real lists show the three drafts converging anyway (they cost nothing, but on titles with one famous hook, such as *The Wee Free Men* or *Mrs. Caliban*, all three drafts opened the same way).
 
+**Three improvements tried and turned down** (December 26, 2026). All three came from reading the script, not from staff edits, and the original won every comparison. Each title was drafted from the same cached search, one draft per setting, so this is a small test, but it pointed one way:
+
+| Title | Setting tried | Against the original |
+|---|---|---|
+| *Mrs. Caliban* | all three | Worse: Dorothy named late, as if a second person; all three drafts ended on the same detail |
+| *Mrs. Caliban* | fact check on pages only | Closer, but lost the humor and opened on the publisher's own wording |
+| *Como agua para chocolate* (Spanish) | all three | Worse: two Spanish mistakes, Tita named late |
+| *At Work: The Art of California Labor* | fact check on pages only | Worse: reworded publisher copy, barely mentioned the art, 303 characters |
+
+- *Five blurbs from San Rafael's printed lists as the writer's examples* (in place of the one invented blurb), with a rule to end on something concrete. Never tried without the other two.
+- *Page names on the search results*, so a passage about another book can be told apart. They came through properly; never tried alone.
+- *Fact checks against the web pages only*, with the search service's AI summary shown to the writer as unverified. The gap it closes is real (a detail only the summary has counts as sourced, and one summary listed King Kong among authors), but no original draft repeated such a mistake. It also rejected "photographs" for *At Work*, which the library's own printed blurb uses, because the excerpts never say it.
+
+The owner has a script with all three switched off, selectable per run in the test console's Improvements menu, plus the shorter tri-fold length; whether it is deployed is the owner's to say. **What no version fixed**: the drafts summarize the plot and pass over the book's best hook even when the source has it (the love story in *Mrs. Caliban*, the twelve months and twelve recipes in *Como agua para chocolate*). *Como agua para chocolate* did come out with its characters and plot this time, in both versions. Start any new attempt from real staff edits, as above.
+
 **Shorter descriptions on the tri-fold** (December 2026, chunk CP-G.2; `docs/trifold/DECISIONS.md` O25). On the tri-fold the tool sends 40 to 42 words instead of 42 to 45, and nothing else differs. A script with the matching change takes any `TARGET_WORDS_MAX` below its own default as a request for the shorter length and accepts 205 to 260 characters instead of 230 to 295; a request at the default does exactly what it did. Without it, the script answers the lower target in its usual range, so a tri-fold description can pass 260. Whether the deployed script has it is the owner's to say: the replacement was handed over outside the repo. (An earlier version that wrote two descriptions per press was handed over the same day; this one replaces it.)
 
 **Coupling to remember:** the word target lives in two places (`CONFIG.DRAFTER_DEFAULTS` here and the script's fallback), so a change to either needs both, and `FORMATS.trifold.drafterTarget` has to stay below it or the script will not take it as the shorter length. Anything that changes what the tool sends to the script also changes the Magic button sentences in `privacy.html` and `terms.html`.
