@@ -41,6 +41,9 @@ try {
     const want = Object.entries(LIMITS).map(([name, counts]) => [name, ...counts.map(String)]);
     check(J(groups) === J(want), 'the groups read Bifold 13 14 15 and Tri-fold 18 19 20', J(groups));
 
+    const heads = await page.evaluate(() => { const f = document.getElementById('first-label'), r = f.getBoundingClientRect(); return [f.textContent, r.width > 0 && r.right < document.querySelector('.preset-group').getBoundingClientRect().left]; });
+    check(J(heads) === J(['First', true]), '"First" stands before both groups', J(heads));
+
     // 3. Every button, twice: a second press still picks after a change by hand.
     for (const [group, counts] of Object.entries(LIMITS)) {
       const wrong = [];

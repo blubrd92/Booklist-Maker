@@ -166,14 +166,15 @@
       color: var(--text);
       white-space: nowrap;
     }
-    /* All and None, then one group of numbers per format, labeled with the
-       words of Booklister's own Format switch. Each group is one joined
+    /* All and None, then "First" and one group of numbers per format,
+       labeled with the words of Booklister's own Format switch. Each group is one joined
        control: as eight separate boxes the row looked cluttered. */
     .preset-group {
       display: inline-flex;
       align-items: center;
       gap: 6px;
     }
+    .preset-group .toolbar-label { color: var(--text); }
     .segments {
       display: inline-flex;
       background: var(--bg);
@@ -553,6 +554,9 @@
           <button id="select-all" type="button">All</button>
           <button id="select-none" type="button">None</button>
         </span>
+        <!-- Heads both groups. Hidden from screen readers because every
+             button's own name says it. -->
+        <span class="toolbar-label" id="first-label" aria-hidden="true">First</span>
         <span class="preset-group" role="group" aria-label="Bifold">
           <span class="toolbar-label" aria-hidden="true">Bifold</span>
           <span class="segments">
