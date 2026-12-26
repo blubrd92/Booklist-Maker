@@ -22,6 +22,7 @@ const selectAllBtn = document.getElementById('select-all');
 const firstNBtns = document.querySelectorAll('.first-n-btn');
 const selectNoneBtn = document.getElementById('select-none');
 const sortSelect = document.getElementById('sort-select');
+const loadStripEl = document.getElementById('load-strip');
 const loadStatusEl = document.getElementById('load-status');
 const loadMoreBtn = document.getElementById('load-more');
 
@@ -224,6 +225,7 @@ function showLoadState() {
   // The Sort box, because Enter pressed once more does no harm there.
   if (gone && document.activeElement === loadMoreBtn) sortSelect.focus();
   loadMoreBtn.classList.toggle('hidden', gone);
+  loadStripEl.classList.toggle('hidden', gone && !loadStatusEl.textContent);
 }
 
 function addTitles(bibs) {

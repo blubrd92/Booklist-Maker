@@ -1885,8 +1885,8 @@ export const readHelperList = popup => popup.evaluate(() => {
 export const measureHelperPopup = popup => popup.evaluate(() => {
   const box = el => el.getBoundingClientRect();
   return {
-    rows: [...document.querySelectorAll('.toolbar')].map(bar => {
-      const parts = [...bar.querySelectorAll('button, select, .toolbar-label, .first-n-format, .selected-count, .load-status')].filter(el => el.offsetWidth).map(box);
+    rows: [...document.querySelectorAll('.toolbar, .load-strip')].filter(bar => bar.offsetWidth).map(bar => {
+      const parts = [...bar.querySelectorAll('button, select, .toolbar-label, .selected-count, .load-status')].filter(el => el.offsetWidth).map(box);
       const mid = parts.map(r => (r.top + r.bottom) / 2);
       return { spare: box(bar).right - 16 - Math.max(...parts.map(r => r.right)), offLine: Math.max(...mid) - Math.min(...mid), tallest: Math.max(...parts.map(r => r.height)) };
     }),

@@ -40,8 +40,8 @@ Paste the section for the current version into each store's "What's new" / "Vers
 
 New: lists longer than 20 titles, and buttons for tri-fold booklists.
 
-- The popup can now offer every title on a long BiblioCommons list, not just the first 20. It opens with the first 20 titles checked, as before, and says how many the list has; press Load next 20 for more, as often as you like. New titles come in unchecked, so what you picked stays as it was. The All, None, First, and Sort controls work on the titles you have loaded.
-- Booklister can now make tri-folds as well as bifolds, and a tri-fold holds more titles. On a BiblioCommons list page, the popup's First buttons now cover both: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold. Which one you need depends on whether your booklist shows a QR code, a logo, both, or neither.
+- The popup can now offer every title on a long BiblioCommons list, not just the first 20. It opens with the first 20 titles checked, as before, and says how many the list has; press Load next 20 for more, as often as you like. New titles come in unchecked, so what you picked stays as it was. The All, None, Bifold, Tri-fold, and Sort controls work on the titles you have loaded.
+- Booklister can now make tri-folds as well as bifolds, and a tri-fold holds more titles. On a BiblioCommons list page, one click now picks enough titles for either: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold. Which one you need depends on whether your booklist shows a QR code, a logo, both, or neither.
 
 ### 1.1.0
 

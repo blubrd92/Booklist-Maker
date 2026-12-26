@@ -10,7 +10,7 @@
  *   2. titles arriving while someone picks by hand, scrolls or tabs
  *   3. where focus goes, and what a screen reader is told
  *   4. a load that fails, and trying again; a page that hides its button
- *   5. the popup closed during a load; the longest texts beside Sort
+ *   5. the popup closed during a load; the longest texts in the line under the list
  *   6. a list of 20, as before
  */
 
@@ -138,14 +138,14 @@ const sections = [
     const popup = await openPopup();
     const focused = () => popup.evaluate(() => document.activeElement.id);
     const reach = () => popup.getByRole('status').filter({ hasText: 'Showing' }).textContent();
-    await popup.focus('#sort-select');
+    await popup.locator('#list input').last().focus();
     await popup.keyboard.press('Tab');
     const first = await focused();
     await popup.keyboard.press('Enter');
     const during = [await focused(), await popup.getAttribute('#load-more', 'aria-disabled')];
     await until(popup, 'load-status', 'Showing 40 of 60');
     check(first === 'load-more' && J(during) === J(['load-more', 'true']) && await focused() === 'load-more' && await reach() === 'Showing 40 of 60',
-      'the button is the next stop after Sort, keeps the focus through a load, and the new count is a status message', J([first, during, await focused()]));
+      'the button is the next stop after the last title, keeps the focus through a load, and the new count is a status message', J([first, during, await focused()]));
     await popup.keyboard.press('Enter');
     await until(popup, 'load-status', '');
     check(await focused() === 'sort-select', 'when the last titles are in and the button goes, focus moves to Sort', await focused());
@@ -241,7 +241,7 @@ const sections = [
     // The most this row ever holds, in a normal font and in a wide one.
     for (const font of ['Inter', 'DejaVu Sans']) {
       await popup.addStyleTag({ content: `body { font-family: "${font}", sans-serif !important; }` });
-      const widths = [];
+      const lefts = [], sorts = new Set();
       for (const [status, button] of [['Showing 220 of 1000', 'Load next 20'], ['Showing 220 of 1000', 'Loading…'], ['Stopped at 220 of 1000', 'Try again'], ['Stopped at 220 of 1000. Reload page.', '']]) {
         await popup.evaluate(([status, button]) => {
           document.getElementById('load-status').textContent = status;
@@ -250,11 +250,12 @@ const sections = [
           document.getElementById('load-more').classList.toggle('hidden', !button);
         }, [status, button]);
         const m = await measureHelperPopup(popup);
-        const bad = m.rows.filter(r => r.spare < -0.5 || r.offLine > 1.5 || r.tallest > 31);
-        widths.push(m.select);
-        check(!bad.length && m.sideways <= 0 && m.select >= 130 && m.height <= 600 && m.list >= 317, `${font}: "${status}" ${button} fits beside Sort (${m.select.toFixed(0)} px left for it) and the popup stays ${m.height} px`, J(m));
+        const bad = m.rows.filter(r => m.rows.length !== 3 || r.spare < -0.5 || r.offLine > 1.5 || r.tallest > 31);
+        lefts.push(await popup.evaluate(() => document.getElementById('load-status').getBoundingClientRect().left));
+        sorts.add(m.select);
+        check(!bad.length && m.sideways <= 0 && m.height <= 600 && m.list >= 317, `${font}: "${status}" ${button} fits on its line under the list and the popup stays ${m.height} px`, J(m));
       }
-      if (font === 'Inter') check(Math.abs(widths[0] - widths[1]) < 3, 'the Sort box keeps its width while titles load', J(widths));
+      if (font === 'Inter') check(Math.abs(lefts[0] - lefts[1]) < 3 && sorts.size === 1, 'nothing shifts while titles load', J([lefts, [...sorts]]));
     }
     await context.close();
   } },
@@ -273,7 +274,7 @@ const sections = [
     const got = await readHelperList(popup);
     const sent = await popup.evaluate(() => window.__sent.map(m => m.msg?.type || m.kind));
     const m = await measureHelperPopup(popup);
-    check(got.titles.length === 20 && got.count === '20 of 20 selected' && !got.status && !got.button && m.select > 350, 'a list of 20 shows no status and the Sort box keeps its width', J([got, m.select]));
+    check(got.titles.length === 20 && got.count === '20 of 20 selected' && !got.status && !got.button && m.rows.length === 2 && m.list >= 350, 'a list of 20 shows no loading line and the list gets its room', J([got, m]));
     check(J(sent) === J(['list-page-bibs']) && await presses(list) === 0 && !errors.length, 'and nothing is asked of the page beyond its titles', J([sent, errors]));
     await context.close();
   } },

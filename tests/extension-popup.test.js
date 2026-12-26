@@ -12,9 +12,9 @@ beforeAll(() => (0, eval)(read('assets/js/config.js')));
 const popup = new DOMParser().parseFromString(read('extension/popup/popup.html'), 'text/html');
 
 describe('extension popup: First buttons', () => {
-  const groups = [...popup.querySelectorAll('.first-n-group')].map((group) => ({
+  const groups = [...popup.querySelectorAll('.preset-group')].map((group) => ({
     label: group.getAttribute('aria-label'),
-    shown: group.querySelector('.first-n-format').textContent,
+    shown: group.querySelector('.toolbar-label').textContent,
     counts: [...group.querySelectorAll('.first-n-btn')].map((b) => Number(b.dataset.n)),
   }));
 
@@ -33,6 +33,7 @@ describe('extension popup: First buttons', () => {
     for (const b of popup.querySelectorAll('.first-n-btn')) {
       expect(b.textContent).toBe(b.dataset.n);
       expect(b.getAttribute('aria-label')).toBe(`Select first ${b.dataset.n} titles`);
+      expect(b.title).toBe(b.getAttribute('aria-label'));
     }
   });
 });

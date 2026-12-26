@@ -772,8 +772,8 @@ for the owner".
 - `openHelperPopup(browser, origin, { bibs, font })` in lib.mjs drives the
   real popup on a stubbed list page; what it sends is in `window.__sent`.
 - The popup is 593 px tall and browsers cap it at 600, so anything new has to
-  share a row or take height from the list. The Sort row is taken by CP-G.1's
-  "Load next 20" and its count; All / None / count has about 190 px free.
+  share a row or take height from the list. The preset row is full in
+  a wide font; the Sort row has room, and so does the "Load next 20" line.
 - `npm run build:store` serves on port 8732, like `check:bifold`: do not run
   both at once.
 

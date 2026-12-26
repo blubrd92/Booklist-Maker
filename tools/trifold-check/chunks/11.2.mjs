@@ -3,7 +3,7 @@
  * Chunk 11.2: the Booklister Helper's First buttons for both formats.
  * Drives the extension's real popup (openHelperPopup in lib.mjs).
  *   1. two labeled groups with SPEC.md 4's title limits
- *   2. the three control rows fit the popup, in a normal and a wide font,
+ *   2. the two control rows fit the popup, in a normal and a wide font,
  *      with the longest count, and take no room from the list
  *   3. each button picks the first N of what is shown, and that is what
  *      gets captured
@@ -37,7 +37,7 @@ try {
   // 1. The groups, as a sighted reader and a screen reader get them.
   {
     const { page, errors } = await openHelperPopup(browser, origin, { bibs: listOf(50) });
-    const groups = await page.evaluate(() => [...document.querySelectorAll('.first-n-group')].map(g => g.innerText.split(/\s+/)));
+    const groups = await page.evaluate(() => [...document.querySelectorAll('.preset-group')].map(g => g.innerText.split(/\s+/)));
     const want = Object.entries(LIMITS).map(([name, counts]) => [name, ...counts.map(String)]);
     check(J(groups) === J(want), 'the groups read Bifold 13 14 15 and Tri-fold 18 19 20', J(groups));
 
@@ -95,7 +95,7 @@ try {
     const { page } = await openHelperPopup(browser, origin, { bibs: listOf(100), font });
     const m = await measureHelperPopup(page);
     const bad = m.rows.filter(r => r.spare < -0.5 || r.offLine > 1.5 || r.tallest > 31);
-    check(m.rows.length === 3 && !bad.length && m.sideways <= 0, `${font}: three rows of controls, each on one line inside the popup (spare ${m.rows.map(r => r.spare.toFixed(0)).join(' / ')} px)`, J(m));
+    check(m.rows.length === 2 && !bad.length && m.sideways <= 0, `${font}: two rows of controls, each on one line inside the popup (spare ${m.rows.map(r => r.spare.toFixed(0)).join(' / ')} px)`, J(m));
     // Browsers cut a popup off at 600 px. 317 px is the list's height before this chunk.
     check(m.height <= 600 && m.list >= 317, `${font}: the popup is ${m.height} px tall and the list keeps its height (${m.list} px, ${(m.list / m.row).toFixed(1)} titles)`, J(m));
     await page.close();
