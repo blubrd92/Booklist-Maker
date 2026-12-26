@@ -84,7 +84,7 @@ If the availability API can't be reached for any reason, the extension falls bac
 The extension makes two network calls per captured title, both to public-facing services your library's catalog already uses:
 
 1. `/v2/libraries/{library}/bibs/{bib}/availability` on `gateway.bibliocommons.com`, the same request your catalog page itself makes when you click "Availability by location."
-2. The cover image from whichever cover provider your library's catalog uses (commonly `*.syndetics.com` or `*.hoopladigital.com`), the same image your catalog page embeds in the title's record.
+2. The cover image from whichever cover provider your library's catalog uses (commonly `*.syndetics.com`, `*.hoopladigital.com`, or Content Cafe at `*.btol.com`), the same image your catalog page embeds in the title's record.
 
 On a list longer than 20 titles, when you press **Load next 20** it also presses the page's own button for showing more, and your catalog loads the next titles just as if you had pressed it yourself. It never presses it unasked.
 
@@ -94,7 +94,7 @@ There is no analytics. No tracking. The TSV row goes from the page directly to y
 
 ## Privacy posture
 
-- `host_permissions` are limited to `*.bibliocommons.com`, `gateway.bibliocommons.com`, and the cover-provider domains BiblioCommons catalogs use (`*.syndetics.com` and `*.hoopladigital.com`). The extension cannot read any other site.
+- `host_permissions` are limited to `*.bibliocommons.com`, `gateway.bibliocommons.com`, and the cover-provider domains BiblioCommons catalogs use (`*.syndetics.com`, `*.hoopladigital.com`, and `*.btol.com`). The extension cannot read any other site.
 - The content script only runs on URLs matching `*://*.bibliocommons.com/v2/record/*` and `*://*.bibliocommons.com/v2/list/*` (BiblioCommons title record + curated list pages).
 - `browser.storage.sync` keys: `preferredBranch` (your typed substring) and `accumulateMode` (boolean). These follow you across browser installs if you're signed into the browser's sync.
 - `browser.storage.local` key: `accumulatedRows` (the array of staged TSV rows when accumulate mode is on). Local-only because each row can carry an embedded cover (~30-80 KB) and the per-item sync quota is 8 KB.

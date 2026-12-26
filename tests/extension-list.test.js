@@ -56,6 +56,17 @@ describe('extension: titles on a saved list page', () => {
     expect(readPage().bibs.slice(0, 20)).toEqual(embedded);
   });
 
+  it('asks Content Cafe for the large cover, whatever size the card shows', () => {
+    const base = 'https://contentcafe2.btol.com/ContentCafe/Jacket.aspx?userID=X&password=X&Value=9780000000002';
+    const cover = (src) => {
+      document.querySelectorAll('li.item')[20].querySelector('img.cp-jacket-cover').src = src;
+      return readPage().bibs[20].coverUrl;
+    };
+    expect(cover(`${base}&content=M&Return=1&Type=M`)).toBe(`${base}&content=L&Return=1&Type=L`);
+    expect(cover(`${base}&content=L&Return=1&Type=S`)).toBe(`${base}&content=L&Return=1&Type=L`);
+    expect(cover(`${base}&content=L&Return=1&Type=L`)).toBe(`${base}&content=L&Return=1&Type=L`);
+  });
+
   it('takes a number off a title only on a ranked list', () => {
     editState((list) => { list.items = []; list.list.isRanked = false; });
     expect(readPage().bibs[5].title).toBe('6. 2666');

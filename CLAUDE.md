@@ -283,8 +283,8 @@ extension/                      Browser extension (Manifest V3) — captures boo
                                 it natively; the polyfill shims Chromium).
   manifest.json                 MV3 manifest, host_permissions scoped to
                                 *.bibliocommons.com + gateway.bibliocommons.com
-                                + *.syndetics.com + *.hoopladigital.com (the
-                                last two are cover providers). Two
+                                + *.syndetics.com + *.hoopladigital.com +
+                                *.btol.com (the last three are cover providers). Two
                                 content_scripts.matches: /v2/record/* (single
                                 book) + /v2/list/* (lists). Declares an
                                 always-on action.default_popup, the contextMenus
@@ -467,6 +467,8 @@ tests/
                                 any committed token no longer matches its file
   sri.test.js                   The CDN integrity stamper's tag rewriting
   extension-sort.test.js        The extension popup's sort comparators
+  extension-covers.test.js      Which sites the extension fetches covers from, and
+                                what it takes for a cover
   extension-popup.test.js       The popup's First buttons match CONFIG.FORMATS
   trifold-check.test.js         check:bifold's --only guard (no browser)
 eslint.config.js                Four blocks: ES2022 sourceType "script" for the
@@ -884,7 +886,7 @@ Manifest V3 browser extension ("Booklister Helper") that captures book records f
 
 **File layout**:
 
-- `manifest.json` — MV3, `host_permissions` scoped to `*.bibliocommons.com` + `gateway.bibliocommons.com` + `*.syndetics.com` + `*.hoopladigital.com` (the last two are cover-image providers). Two `content_scripts.matches` entries: `*://*.bibliocommons.com/v2/record/*` (single book records) and `*://*.bibliocommons.com/v2/list/*` (curated list pages); both load the polyfill before `content.js`. Permissions: `storage` + `contextMenus` only. Declares `action.default_popup` (always-on), a `browser_specific_settings.gecko` block (Firefox id, min version 140, `data_collection_permissions: none`), and the dual background keys described above.
+- `manifest.json` — MV3, `host_permissions` scoped to `*.bibliocommons.com` + `gateway.bibliocommons.com` + `*.syndetics.com` + `*.hoopladigital.com` + `*.btol.com` (the last three are cover-image providers). Two `content_scripts.matches` entries: `*://*.bibliocommons.com/v2/record/*` (single book records) and `*://*.bibliocommons.com/v2/list/*` (curated list pages); both load the polyfill before `content.js`. Permissions: `storage` + `contextMenus` only. Declares `action.default_popup` (always-on), a `browser_specific_settings.gecko` block (Firefox id, min version 140, `data_collection_permissions: none`), and the dual background keys described above.
 - `content.js` — runs on both page types. Wires a `browser.runtime.onMessage` listener that dispatches five message types: `'capture'` (record-page capture → `handleSingleCapture`, with accumulate-mode appending if enabled), `'record-page-brief'` (popup asks for the record's title/author/cover to render its preview; synchronous, no fetches), `'list-page-bibs'` (popup asks for the page's bib list to render selection UI; synchronous shallow briefs, no fetches), and `'capture-selected-bibs'` (popup → after user selection; runs `handleListCapture(bibIdFilter)` fire-and-forget since the popup window is already closed), and `'load-next-titles'` (the popup's **Load next 20**; answers with the same list as `'list-page-bibs'` once the page has more, see "Lists longer than 20 titles" below). All capture paths share the `captureOneBibToTsvRow(libraryDomain, brief, preferredBranch)` helper which fires holdings + cover fetches in parallel for one book. Brief extraction is split into two normalizers (`extractRecordBrief` for `state.entities.catalogBibs[<bibId>]`, `extractListBibs` for `state.list.bibsByMetadataId` + `state.list.items`) since the two SSR shapes are different — list-page bibs have direct `imageUrl` / `callNumber` / `authors[]` fields rather than the record page's nested `brief.coverImage` / `fields[].items[]` / `creators[].fullName` structure. Titles past a list's first 20 come from the page's cards instead (`readCard`; see "Lists longer than 20 titles" below). Also owns the clipboard-recovery path: if the clipboard write fails (usually because the tab lost focus mid-capture), the TSV is stashed in `browser.storage.local` and a persistent click-to-copy toast retries the write under a real user gesture.
 - `background.js` — service worker (Chromium) / background page (Firefox). Three jobs: hosts the `'fetch-image-as-data-url'` proxy used for cover fetches (CORS bypass via host_permissions); maintains the persistent toolbar badge by subscribing to `browser.storage.onChanged` and recomputing badge text from `accumulateMode` (sync) + `accumulatedRows.length` (local); registers the two context menu items — "Clear accumulated list" (`contexts: ['action']`) and "Capture for Booklister" (page context, scoped via `documentUrlPatterns`, just calls `browser.action.openPopup()`).
 - `popup/popup.html` + `popup.js` — the always-on popup, two tabs. **Capture tab**: context-aware per the modes above; list mode renders one row per book (checkbox + cover thumbnail loaded directly from the cover provider URL via `<img src>` — no SW proxy needed since `<img>` doesn't require CORS for display), with two rows of controls above it: Sort and the selected count, then All / None and the First buttons in two labeled groups, one per format (Bifold 13/14/15, Tri-fold 18/19/20, one "First" heading both: that format's `maxBooks` in `CONFIG.FORMATS`, held in step by `tests/extension-popup.test.js` since the extension shares no code with the tool). The popup's `max-height` is 593px against the browsers' 600px cap, so another row means giving up list height. The titles the page arrived with (up to 20) start out selected, and the capture button disabled at 0 selected. On click, sends `'capture-selected-bibs'` with the selected `bibId`s and immediately calls `window.close()` — the actual capture pipeline runs in the content script (5-10s for 13 books) and the user sees progress via the in-page toast on the BiblioCommons tab. **Settings tab** (replaced the old options page): preferred-branch text input, accumulate-mode checkbox, clear-list button; auto-saved on change. Saved keys: `preferredBranch` and `accumulateMode` in `browser.storage.sync`; `accumulatedRows` (string[] of TSV row strings) in `browser.storage.local` because each row can carry an embedded cover (~30-80 KB) and sync's per-item quota is 8 KB.
@@ -902,7 +904,9 @@ Manifest V3 browser extension ("Booklister Helper") that captures book records f
 
 **TSV output format**: `title<TAB>author<TAB>callNumber<TAB>coverDataUrl\n`. Title combines `brief.title` + `: ` + `brief.subTitle` when subtitle is present (so the post-colon word triggers Booklister's subtitle-capitalization rule). Author goes through `cleanAuthor()` which strips trailing lifetime-date suffixes (`"Styron, William, 1925-2006"` → `"Styron, William"`) so Booklister's `flipAuthorName` does the right thing on add. The 4th column is a `data:image/jpeg;base64,...` URL — the extension's service worker fetches the cover URL (`brief.coverImage.large`, served from Syndetics or Hoopla), reads the bytes via `arrayBuffer()`, and base64-encodes them with a per-byte `String.fromCharCode` loop + `btoa` (a loop, not a spread — spreading a large byte array would risk a stack overflow). Embedding the bytes (rather than passing a hotlinked URL) means PDF export at 600 DPI never depends on the cover provider returning CORS headers, and saved `.booklist` files stay self-contained even if the cover URL expires or changes. Cost is ~30-80 KB of base64 per cover, comparable to what Booklister stores via its own `compressImage` helper. Empty 4th column when the bib has no `coverImage` block or the fetch fails (graceful fallback to placeholder cover). Embedded tabs / newlines in any field are collapsed to spaces.
 
-**Why the cover fetch lives in `background.js`, not `content.js`**: cover providers like Syndetics don't return CORS headers for `fetch` requests, so a content-script fetch from the BiblioCommons page origin would be CORS-blocked. The service worker's `fetch` is granted privileged access by the extension's `host_permissions` (`*://*.syndetics.com/*`, `*://*.hoopladigital.com/*`) — it can read response bodies regardless of CORS. Content script asks via `browser.runtime.sendMessage({type: 'fetch-image-as-data-url', url})` and gets back `{ok: true, dataUrl}` or an error reason. Service workers in MV3 don't have `FileReader`, so the blob → base64 conversion uses the manual loop described above.
+**Why the cover fetch lives in `background.js`, not `content.js`**: cover providers like Syndetics don't return CORS headers for `fetch` requests, so a content-script fetch from the BiblioCommons page origin would be CORS-blocked. The service worker's `fetch` is granted privileged access by the extension's `host_permissions` (`*://*.syndetics.com/*`, `*://*.hoopladigital.com/*`, `*://*.btol.com/*`) — it can read response bodies regardless of CORS. Content script asks via `browser.runtime.sendMessage({type: 'fetch-image-as-data-url', url})` and gets back `{ok: true, dataUrl}` or an error reason. Service workers in MV3 don't have `FileReader`, so the blob → base64 conversion uses the manual loop described above.
+
+**Adding a cover provider** takes the host in `host_permissions` AND in `COVER_HOST_SUFFIXES` (background.js), and in the README's two lists; if its addresses carry a size, `largeCover()` in content.js too. **A new host costs every existing user something**: Chrome turns the extension off until they accept the new permission, so put it in a release that is going out anyway. Content Cafe (`contentcafe2.btol.com`, once Baker & Taylor's) went into 1.2.0 that way; the press said it closed in December 2025, but the owner still sees its covers and says a new company runs it. Its image addresses carry the library's own service login, so never commit or quote a real one. An image under 10 px across is a provider's "no cover" and is left out.
 
 **Privacy posture**: zero analytics, no remote-loaded code, no data sent anywhere outside the user's browser. The only network call is the same Availability-by-location request the BiblioCommons page itself makes when the user clicks that button. Documented in `extension/README.md`.
 
@@ -910,7 +914,6 @@ Manifest V3 browser extension ("Booklister Helper") that captures book records f
 
 **What it does NOT do (and the reasons)**:
 
-- No covers from Content Café (`contentcafe2.btol.com`, Baker & Taylor's cover service), which some catalogs' image addresses still point at. The service shut down on December 15, 2025, so the images are gone and not merely blocked (asked and decided December 26, 2026). Adding any cover host means a new `host_permissions` entry, and Chrome then switches the extension off for everyone who has it until they accept, so add one only for a provider that is seen working.
 - No capture from search results pages (`/search?...`). Search results don't carry per-title call numbers in the page state, so capture quality would be much worse than the record / list flows.
 - No automatic open of "Availability by location" overlay. We bypass that entirely by calling the API directly.
 - No write back to Booklister. The TSV-to-clipboard handoff means the main tool stays Firebase-free and unmodified by the extension. Eventually a postMessage path could be added, but it's not worth the cross-cutting complexity for v1.
@@ -984,7 +987,7 @@ All 7 pages share ONE social share image, `assets/img/og-image.jpg` (1200x630), 
 
 Tests use **Vitest** with **jsdom** environment. The test setup (`tests/setup.js`) loads `config.js` and `book-utils.js` into the global scope via indirect `eval` to match the browser's global loading pattern.
 
-Nine test files cover the pure / DOM-light surfaces of the codebase:
+Ten test files cover the pure / DOM-light surfaces of the codebase:
 
 - `tests/book-utils.test.js` — every function in `BookUtils` (cover validation, starred-book filtering, cover counting, URL builders, `flipAuthorName`, `toTitleCase`, `parseQuickAddTsv`, etc.)
 - `tests/config.test.js` — invariants on the `CONFIG` object (constants exist, layout math adds up, font list is well-formed, etc.)
@@ -993,10 +996,11 @@ Nine test files cover the pure / DOM-light surfaces of the codebase:
 - `tests/sri.test.js` — `applySri`, the CDN integrity stamper's tag rewriting
 - `tests/extension-sort.test.js` — the extension popup's sort comparators
 - `tests/extension-list.test.js` — the real content script on a trimmed saved list page: reading titles from the embedded data and from cards, and loading a long list
+- `tests/extension-covers.test.js` — the background script's cover fetch: allowed sites, image types, empty images
 - `tests/extension-popup.test.js` — the popup's First buttons against `CONFIG.FORMATS`, and that `STORE_LISTING.md` has notes for the manifest's version
 - `tests/trifold-check.test.js` — `check:bifold -- --only=<name>` fails when no capture has that name
 
-Roughly 900 test cases total across the nine files. Exact counts drift as utilities are added; check `npm run test` output rather than relying on a number cached here.
+Roughly 900 test cases total across the ten files. Exact counts drift as utilities are added; check `npm run test` output rather than relying on a number cached here.
 
 `app.js` is not tested directly due to its heavy DOM dependency and IIFE encapsulation. The strategy is to push as much logic as possible out of `app.js` and into `book-utils.js` (or `config.js` for constants) where it can be tested in isolation.
 

@@ -137,6 +137,8 @@ export default [
         requestAnimationFrame: "readonly",
         // Service worker globals (background.js)
         btoa: "readonly",
+        Blob: "readonly",
+        createImageBitmap: "readonly",
         importScripts: "readonly",
         // Extension API. All extension code calls `browser.*` (the
         // webextension-polyfill provides it in Chrome/Edge; Firefox

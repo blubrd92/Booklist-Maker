@@ -27,7 +27,8 @@
     "*://*.bibliocommons.com/*",
     "*://gateway.bibliocommons.com/*",
     "*://*.syndetics.com/*",
-    "*://*.hoopladigital.com/*"
+    "*://*.hoopladigital.com/*",
+    "*://*.btol.com/*"
   ],
 
   "background": {

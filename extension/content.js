@@ -264,6 +264,18 @@
     .filter((card) => card.textContent.trim()).length;
 
   /**
+   * A card's cover address, turned to the large size. A cover comes in three
+   * sizes whose addresses differ only in one part: Syndetics' SC.GIF, MC.GIF
+   * and LC.JPG, Content Cafe's Type=S, M and L (and content= likewise). The
+   * embedded state always gives the large one.
+   */
+  function largeCover(src) {
+    return /^https?:\/\/([^/?#]+\.)?btol\.com\//i.test(src)
+      ? src.replace(/([?&](?:content|type)=)[SM](?=&|$)/gi, '$1L')
+      : src.replace(/([?&]issn=\/)[SM]C\.GIF/i, '$1LC.JPG');
+  }
+
+  /**
    * One list card as the same brief extractListBibs gives, or null for an
    * item that is not a title in this catalog (a list can hold web links).
    */
@@ -280,10 +292,7 @@
     // call number. E-books have no call number, and then no dash either.
     const printInfo = text('.item__additional-print-info');
     const dash = printInfo.lastIndexOf(' — ');
-    // A cover comes in three sizes whose addresses differ only in this part
-    // (SC.GIF, MC.GIF, LC.JPG); the embedded state always gives the large one.
-    const src = (card.querySelector('img.cp-jacket-cover')?.src || '')
-      .replace(/([?&]issn=\/)[SM]C\.GIF/i, '$1LC.JPG');
+    const src = largeCover(card.querySelector('img.cp-jacket-cover')?.src || '');
 
     return {
       bibId: record[1],
