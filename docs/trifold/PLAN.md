@@ -68,7 +68,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | 9.4 | Drafts in two lengths | done | (Replaced by CP-G.2: one description per press, and new script files.) Tool side on `trifold`; works with the old script too. The owner deploys the script (files sent in chat December 25, 2026; not in the repo). Short drafts at most 265 characters. A47. |
 | 10.1 | Quick Add can draft every title it adds | done | A box in Multiple titles, off every time; 3 at a time, with progress and Stop at the foot of the preview. Not yet run against the real script (NOTES 10.1 says what to watch). A48, A49, A54, A55. |
 | 10.2 | The tour in either format | done | One Format step; the tri-fold's sample list has 18 titles, 15 starred. The five new titles' cover IDs were looked up on Open Library (English editions; the pictures themselves not seen from here). A56. |
-| 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. (It loaded by itself until CP-G.1.) In 1.2.0. The owner tries it on a real long list before the upload, and decides one privacy.html sentence (NOTES 11.1). A50 to A53. |
+| 11.1 | Extension: lists longer than 20 titles | done | The popup presses the page's own "Show next" button and offers every title; the first 20 start checked. (It loaded by itself until CP-G.1.) In 1.2.0. The owner tries it on a real long list before the upload. A50 to A53. |
 | 11.2 | Extension: buttons for the tri-fold's counts | done | First 13/14/15 and 18/19/20, grouped by format; version 1.2.0. The owner uploads it at the launch, not before. A42, A43. |
 | CP-G | **Checkpoint G**: round two, for the owner to try | waiting | Page: https://claude.ai/artifact/BFXTetp8zBp1X4qJBQnZBK (extension packages and the drafter script sent in chat December 25, 2026). Every row left waits for the owner. |
 | CP-G.1 | Extension: load the next 20 when asked | done | The popup opens with the first 20 and "Load next 20" brings one batch per press, unchecked. Owner: "I don't want to give the user that many all at once." O24, A60 to A62. |
@@ -558,7 +558,11 @@ phone, preview chip):
    (`npm run package:extension`, `npm run build:store`, notes in
    `extension/STORE_LISTING.md`). `extension.html` describes its new buttons
    from the moment of the merge, and the stores' reviews take a while.
-8. The sentences below are already in the pages; nothing to do.
+8. The sentences below are already in the pages, and so is the wording on
+   privacy.html, terms.html and for-libraries.html about Quick Add's drafting
+   box and "Load next 20" (owner approved December 26, 2026). **Before the
+   merge, set "Effective" and "Last updated" on privacy.html and terms.html to
+   the launch date.** No notice on the page: nothing new is collected.
 
 **Sentences that stop being true at launch.** The owner said to update
 them (December 25, 2026), so they are already changed on `trifold` and go live

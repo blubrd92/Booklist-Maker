@@ -794,16 +794,8 @@ for the owner".
      normal: the site counts an item it shows no card for.
   4. Close the popup and open it again: every loaded title is still there.
   "Reload page." should appear only after a press that brought nothing.
-- **For the owner to decide before the upload: one sentence in privacy.html**
-  (not edited here). Its Helper section says the extension copies a title to
-  the clipboard and "That is the entire extent of what it does." It now also
-  presses a button on the page when asked, which makes the page ask the
-  library's catalog for more. Proposed instead of that sentence: "On a list
-  longer than 20 titles, when you press Load next 20 it also presses the
-  page's own button for showing more, so your catalog loads the next titles
-  just as if you had pressed it yourself. That is the entire extent of what it
-  does." The dates at
-  the top of the page change with it.
+- privacy.html's Helper section says what Load next 20 does (owner approved the
+  wording December 26, 2026).
 - `tests/fixtures/bibliocommons-long-list.html` is that page trimmed to what
   the reader needs; its comment says which parts are ours. Never commit the
   saved page itself: it names a staff account.
@@ -844,11 +836,6 @@ is in PLAN.md, "Checkpoint E: launch".
 
 ### Drafting every title Quick Add adds
 
-- (10.1) **terms.html (lines 121 and 133), privacy.html (line 88) and
-  for-libraries.html (line 83) describe a draft as a click on the wand**
-  (terms also names the auto-draft on add). A ticked box in Quick Add sends
-  the same things for up to 20 titles; a phrase in each would say so
-  ("or tick the box in Quick Add that drafts every title you add").
 - (10.1) "Paste from clipboard" adds at once, so whoever presses it first
   never sees the drafting checkbox below it, nor the exact count. Moving the
   two checkboxes above that button would fix it. Not done: it moves the
