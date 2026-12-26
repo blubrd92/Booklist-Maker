@@ -723,10 +723,10 @@ body.has-library-config .header-credit {
 /* Quick Add modal-specific tweaks. Re-uses .modal-overlay / .modal-content. */
 .modal-content-narrow { max-width: 460px; }
 .quick-add-help {
-  margin: 0 0 14px;
-  font-size: 0.85rem;
+  margin: 0;
+  font-size: 0.8rem;
   color: var(--text-light);
-  line-height: 1.5;
+  line-height: 1.6;
 }
 .quick-add-help code {
   background: var(--bg-color);
@@ -734,64 +734,76 @@ body.has-library-config .header-credit {
   border-radius: 3px;
   font-size: 0.85em;
 }
-.quick-add-extension-tip {
-  margin-top: -6px;
-  font-size: 0.8rem;
-  font-style: italic;
-  opacity: 0.85;
-}
-.quick-add-extension-tip a {
-  font-style: normal;
-}
-/* Spreadsheet-format help is collapsed by default behind a small disclosure
-   so the modal stays compact for the common (button / extension) flows;
-   manual-paste users expand it once and read the format details. */
+/* What to copy from a spreadsheet, closed until someone needs it. */
 .quick-add-help-details {
-  margin: 0 0 6px;
+  margin: 8px 0 0;
 }
 .quick-add-help-details summary {
-  font-size: 0.78rem;
+  width: fit-content;
+  font-size: 0.8rem;
   font-weight: 500;
-  color: var(--text-light);
+  color: var(--primary-color);
   cursor: pointer;
   padding: 2px 0;
   user-select: none;
   list-style-position: inside;
 }
 .quick-add-help-details summary:hover {
-  color: var(--text-color);
-}
-.quick-add-help-details[open] summary {
-  margin-bottom: 4px;
+  color: var(--primary-hover);
 }
 .quick-add-help-details > .quick-add-help {
-  margin: 0 0 6px;
+  margin: 4px 0 0;
+}
+.quick-add-extension-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-light);
+  border-top: 1px solid var(--border-color);
+}
+.quick-add-extension-tip i {
+  margin-top: 3px;
+  color: var(--primary-color);
+}
+.quick-add-extension-tip a {
+  font-weight: 600;
+  color: var(--primary-hover);
 }
 
-.quick-add-paste-row {
+.quick-add-options {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin: 10px 0 8px;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--bg-color);
+  border-radius: var(--radius);
 }
 .quick-add-paste-btn {
-  flex-shrink: 0;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  font-weight: 500;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
   font-family: inherit;
-  color: var(--primary-color);
+  color: var(--primary-hover);
   background: var(--primary-light);
-  border: 1px solid transparent;
-  border-radius: 6px;
+  border: 1px solid #c5cae9;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
 .quick-add-paste-btn:hover {
+  background: #dfe3f5;
   border-color: var(--primary-color);
 }
 .quick-add-paste-btn:focus-visible {
@@ -800,19 +812,40 @@ body.has-library-config .header-credit {
   box-shadow: 0 0 0 3px rgba(92, 107, 192, 0.2);
 }
 .quick-add-paste-status {
-  font-size: 0.75rem;
+  margin-top: 6px;
+  font-size: 0.8rem;
   color: var(--text-light);
   text-align: center;
 }
-.quick-add-paste-status.is-success { color: var(--success-color); }
+.quick-add-paste-status:empty { display: none; }
+.quick-add-paste-status.is-success { color: var(--success-hover); }
 .quick-add-paste-status.is-error { color: var(--danger-color); }
+.quick-add-multi-pane .quick-add-divider {
+  margin: 12px 0;
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
 .quick-add-field {
   margin-bottom: 14px;
 }
 .quick-add-field:last-of-type {
   margin-bottom: 0;
 }
-.quick-add-field > label {
+/* Author and Call Number side by side; one above the other on phones. */
+.quick-add-field-row {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 14px;
+  margin-top: 16px;
+}
+.quick-add-field-row .quick-add-field { margin-bottom: 0; }
+.quick-add-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-light);
+}
+.quick-add-field > label:not(.quick-add-checkbox-label) {
   display: block;
   font-size: 0.85rem;
   font-weight: 600;
@@ -849,20 +882,21 @@ body.has-library-config .header-credit {
 .quick-add-checkbox-label {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 0.78rem;
+  gap: 8px;
+  font-size: 0.85rem;
   font-weight: 400;
-  color: var(--text-light);
+  color: var(--text-color);
   cursor: pointer;
 }
+.quick-add-field .quick-add-checkbox-label { margin-top: 8px; }
 .quick-add-checkbox-label input[type="checkbox"] {
   margin: 0;
+  accent-color: var(--primary-color);
   cursor: pointer;
 }
 .quick-add-draft-cost {
-  margin: 2px 0 0 19px; /* under the label's words, not its box */
-  font-size: 0.78rem;
+  margin: 2px 0 0 21px; /* under the label's words, not its box */
+  font-size: 0.8rem;
   color: var(--text-light);
 }
 .quick-add-error {
@@ -941,6 +975,10 @@ body.has-library-config .header-credit {
   border-radius: var(--radius);
   background: white;
   color: var(--text-color);
+  /* One line per title, columns lined up. The extension's rows end in a
+     whole cover image as text; wrapped, each filled the box with it. */
+  white-space: pre;
+  tab-size: 20;
   resize: vertical;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -4247,7 +4285,6 @@ body:has(.sidebar.collapsed) .draft-run { left: 50%; }
     width: 44px;
     height: 44px;
   }
-  .quick-add-paste-btn { min-height: 44px; }
   .zoom-btn {
     width: 44px;
     height: 44px;
@@ -4408,7 +4445,8 @@ body:has(.sidebar.collapsed) .draft-run { left: 50%; }
     bottom: calc(126px + env(safe-area-inset-bottom, 0px));
   }
   .draft-run-stop { min-height: 44px; padding: 4px 18px; }
-  .quick-add-draft-cost { margin-left: 30px; } /* beside the 24px box */
+  .quick-add-draft-cost { margin-left: 32px; } /* beside the 24px box */
+  .quick-add-field-row { grid-template-columns: 1fr; }
   .zoom-row { padding: 4px 3px; }
   .zoom-row + .zoom-row {
     border-top: none;

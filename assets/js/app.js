@@ -8529,7 +8529,10 @@ const BooklistApp = (function() {
       });
       // Live-update submit-button enablement for Multi tab and clear
       // stale error as the user edits.
-      multiText.addEventListener('input', function() {
+      multiText.addEventListener('input', function(e) {
+        // A paste leaves the caret at the end of the last row, which can
+        // be a whole cover's worth of text off to the right.
+        if (e.inputType === 'insertFromPaste') requestAnimationFrame(() => { multiText.scrollLeft = 0; });
         updateQuickAddSubmitEnabled();
         updateQuickAddDraftCost();
         if (multiError && !multiError.hidden) {

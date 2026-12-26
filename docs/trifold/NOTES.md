@@ -834,13 +834,6 @@ The one list of ideas and leftovers waiting for the owner; nothing here is
 done, and nobody should do one unasked. What launching needs is not here: it
 is in PLAN.md, "Checkpoint E: launch".
 
-### Drafting every title Quick Add adds
-
-- (10.1) "Paste from clipboard" adds at once, so whoever presses it first
-  never sees the drafting checkbox below it, nor the exact count. Moving the
-  two checkboxes above that button would fix it. Not done: it moves the
-  public tool's Title Case box too.
-
 ### Bifold behavior the chunks found and left alone
 
 - (2.1) After a title is deleted from the list, its search result's button
