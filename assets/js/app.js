@@ -10408,6 +10408,13 @@ const BooklistApp = (function() {
       // Older drafts carry images inline; newer ones point at '__draftimg:'
       // entries. _unpackDraft handles both (it is a no-op on the old shape).
       const parsed = await _unpackDraft(JSON.parse(raw));
+      if (parsed.startFormat) {
+        // Left by "Reset everything": the page as it opens, in that format.
+        const blank = serializeState();
+        blank.ui.format = parsed.startFormat;
+        applyState(blank, { silent: true });
+        return;
+      }
       applyState(parsed, { silent: true });
       if (!BookUtils.isDraftStateEffectivelyEmpty(parsed)) {
         showNotification('Draft restored from this browser.', 'success');
@@ -10444,9 +10451,15 @@ const BooklistApp = (function() {
     // request blocked by another tab) can't strand the reset: _resetting
     // stays true until the page reloads, so the reload MUST happen. Worst
     // case the clear didn't finish, but the reload re-runs cleanup anyway.
+    //
+    // The format is how someone is working, not part of the list, so it
+    // outlives the reset: a draft holding nothing else goes in the emptied
+    // store, which restoreDraftLocalIfPresent opens as a blank list.
+    const format = getFormat();
     try {
       await Promise.race([
-        _clearImageDB(),
+        _clearImageDB().then(() => (format === CONFIG.DEFAULT_FORMAT ? null
+          : _putImageIDB('draft', JSON.stringify({ schema: 'booklist-v1', startFormat: format })))),
         new Promise(resolve => setTimeout(resolve, 1500)),
       ]);
     } catch { /* best-effort; reload regardless */ }

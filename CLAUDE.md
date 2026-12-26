@@ -83,6 +83,8 @@ branch's own alias starts on when nothing is remembered.
 - **`getFormat()` is the format on screen.** `_savedFormat` is only what Save
   writes back (it can be `'trifold'` where that cannot show). Switch with
   `setFormat()`; `setFormatState()` alone records without re-rendering.
+  "Reset everything" keeps it: `resetToBlank` leaves a draft holding only
+  `startFormat`, which `restoreDraftLocalIfPresent` opens as a blank list.
 - **Every list holds 20 slots; walk `getFormatBooks()`, not `myBooklist`,**
   for anything that stars, counts, transforms or gathers covers. Titles past
   the format's slots are hidden, never changed or dropped. Stars and extra
@@ -908,6 +910,7 @@ Manifest V3 browser extension ("Booklister Helper") that captures book records f
 
 **What it does NOT do (and the reasons)**:
 
+- No covers from Content Café (`contentcafe2.btol.com`, Baker & Taylor's cover service), which some catalogs' image addresses still point at. The service shut down on December 15, 2025, so the images are gone and not merely blocked (asked and decided December 26, 2026). Adding any cover host means a new `host_permissions` entry, and Chrome then switches the extension off for everyone who has it until they accept, so add one only for a provider that is seen working.
 - No capture from search results pages (`/search?...`). Search results don't carry per-title call numbers in the page state, so capture quality would be much worse than the record / list flows.
 - No automatic open of "Availability by location" overlay. We bypass that entirely by calling the API directly.
 - No write back to Booklister. The TSV-to-clipboard handoff means the main tool stays Firebase-free and unmodified by the extension. Eventually a postMessage path could be added, but it's not worth the cross-cutting complexity for v1.

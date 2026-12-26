@@ -73,6 +73,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-G | **Checkpoint G**: round two, for the owner to try | waiting | Page: https://claude.ai/artifact/BFXTetp8zBp1X4qJBQnZBK (extension packages and the drafter script sent in chat December 25, 2026). Every row left waits for the owner. |
 | CP-G.1 | Extension: load the next 20 when asked | done | The popup opens with the first 20 and "Load next 20" brings one batch per press, unchecked. Owner: "I don't want to give the user that many all at once." O24, A60 to A62. |
 | CP-G.2 | One draft per press, sized for the format on screen | done | Up to 295 characters on the bifold, 260 on the tri-fold (O26); a switch changes no description. The owner deploys the script (final files sent in chat December 26, 2026, replacing the earlier ones; not in the repo). O25, A63 to A66. |
+| CP-G.3 | Reset everything keeps the format | done | Owner asked. A blank tri-fold instead of a jump back to the bifold. A69. |
 
 ## Rules for every chunk
 
