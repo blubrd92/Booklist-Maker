@@ -96,7 +96,7 @@ for (const [format, f] of Object.entries(FORMATS)) for (const [where, viewport] 
     } });
     const text = steps.map(s => s.text).join('\n');
     const total = steps.length;
-    check(total === 36 && steps.every((s, i) => s.counter === `${i + 1} / ${total}`), 'the full tour runs to its end, 36 steps counted without a gap', J(steps.map(s => s.counter)));
+    check(total === 35 && steps.every((s, i) => s.counter === `${i + 1} / ${total}`), 'the full tour runs to its end, 35 steps counted without a gap', J(steps.map(s => s.counter)));
     check(steps.every(s => s.format === format && s.switchOff), 'every step is in the user\'s format with the switch off', J(steps.filter(s => s.format !== format || !s.switchOff).map(s => s.counter)));
     const out = steps.filter(s => s.panel[0] < 0 || s.panel[1] < 0 || s.panel[2] > s.win[0] || s.panel[3] > s.win[1]);
     check(!out.length, 'every step\'s panel is inside the window', J(out.map(s => [s.counter, s.panel])));

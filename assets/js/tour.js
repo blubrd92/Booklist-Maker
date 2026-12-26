@@ -151,17 +151,8 @@
       icon: 'fa-solid fa-magnifying-glass',
       steps: [
         {
-          target: '.tab-btn[aria-controls="tab-search"]',
-          text: "The Search tab is where you find books to add to your list. Type a keyword, title, or author and hit Search. Open Library is the catalog behind the scenes.",
-          state: 'evaluating',
-          prepare: function() {
-            openSidebarTab('tab-search');
-          },
-          padding: 4,
-        },
-        {
           target: '#search-form',
-          text: "Start here. Type a keyword, title, or author into the search field and hit the Search button. Let me run a demo search for Discworld, a fantasy series by Terry Pratchett.",
+          text: "The Search tab is where you find books to add to your list. Type a keyword, title, or author and hit Search, and Open Library looks it up. Let me run a demo search for Discworld, a fantasy series by Terry Pratchett.",
           state: 'searching',
           prepare: function() {
             openSidebarTab('tab-search');

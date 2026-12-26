@@ -756,7 +756,7 @@ for the owner".
 - `takeTour`, `loadFullList`, `savedList`, `listDifferences` and
   `stubTourLookups` are in lib.mjs. `takeTour` follows the panel's text, so two
   steps in a row must not say the same thing.
-- A step added to the tour changes 36 in 10.2.mjs.
+- A step added to the tour changes 35 in 10.2.mjs.
 - 1.2, 3.2, 6.1, 6.2, 6.3 and 9.2 asserted a tour in the bifold; they now
   assert the tri-fold's own blank start.
 - Compared with 10.1 where the tri-fold is not offered, all 35 bifold steps are
