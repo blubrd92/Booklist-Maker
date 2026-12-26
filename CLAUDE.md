@@ -101,7 +101,7 @@ branch's own alias starts on when nothing is remembered.
   Missing ones read as the bifold or the default, so old files open unchanged.
 - **The Magic button asks for the length the format on screen needs**
   (`FORMATS[f].drafterTarget`, read at each request through
-  `BookUtils.getDrafterConfig`): up to 295 characters on the bifold, 265 on
+  `BookUtils.getDrafterConfig`): up to 295 characters on the bifold, 260 on
   the tri-fold. A switch never changes a description, drafted or not; the fit
   warning covers what is too long.
 - **Panels a format does not use stay in the page, `hidden`**
@@ -1353,7 +1353,7 @@ The Magic button's Apps Script was moved to Claude Haiku 5.5 and tuned over abou
 - *Language-aware word targets.* English blurbs at 45 words use about 250 of the 295 characters; Spanish ones use more because the words are longer. A per-language target would let English fill the space. Needs a few Spanish runs' characters-per-word measured first.
 - *Simplifications, if the code ever feels heavy:* retire the legacy `?title=&author=` plain-text mode of the script's `doGet` (the console replaced it); retire the style checker if it stays off; drop the writer angles if real lists show the three drafts converging anyway (they cost nothing, but on titles with one famous hook, such as *The Wee Free Men* or *Mrs. Caliban*, all three drafts opened the same way).
 
-**Shorter descriptions on the tri-fold** (December 2026, chunk CP-G.2; `docs/trifold/DECISIONS.md` O25). On the tri-fold the tool sends 40 to 42 words instead of 42 to 45, and nothing else differs. A script with the matching change takes any `TARGET_WORDS_MAX` below its own default as a request for the shorter length and accepts 205 to 265 characters instead of 230 to 295; a request at the default does exactly what it did. Without it, the script answers the lower target in its usual range, so a tri-fold description can pass 265. Whether the deployed script has it is the owner's to say: the replacement was handed over outside the repo. (An earlier version that wrote two descriptions per press was handed over the same day; this one replaces it.)
+**Shorter descriptions on the tri-fold** (December 2026, chunk CP-G.2; `docs/trifold/DECISIONS.md` O25). On the tri-fold the tool sends 40 to 42 words instead of 42 to 45, and nothing else differs. A script with the matching change takes any `TARGET_WORDS_MAX` below its own default as a request for the shorter length and accepts 205 to 260 characters instead of 230 to 295; a request at the default does exactly what it did. Without it, the script answers the lower target in its usual range, so a tri-fold description can pass 260. Whether the deployed script has it is the owner's to say: the replacement was handed over outside the repo. (An earlier version that wrote two descriptions per press was handed over the same day; this one replaces it.)
 
 **Coupling to remember:** the word target lives in two places (`CONFIG.DRAFTER_DEFAULTS` here and the script's fallback), so a change to either needs both, and `FORMATS.trifold.drafterTarget` has to stay below it or the script will not take it as the shorter length. Anything that changes what the tool sends to the script also changes the Magic button sentences in `privacy.html` and `terms.html`.
 

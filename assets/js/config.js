@@ -155,7 +155,7 @@
     //   box by default (each format remembers its own setting).
     // - drafterTarget: the word target the Magic button asks for in this
     //   format, over DRAFTER_DEFAULTS (BookUtils.getDrafterConfig). A max
-    //   below the usual one tells the script to hold the description to 265
+    //   below the usual one tells the script to hold the description to 260
     //   characters instead of 295. At the measured characters a word, 40 to
     //   42 words are 216 to 239 in English (5.4 to 5.7) and 248 to 281 in
     //   Spanish (6.2 to 6.7).

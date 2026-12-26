@@ -718,12 +718,12 @@ for the owner".
 - **The script's half is with the owner**, outside the repo, and may not be
   deployed. Without it a tri-fold description may come out up to 295
   characters, and most English ones cost an extra revision (A63). With it,
-  one can still pass 265 when the shortened text fails its fact check: the
+  one can still pass 260 when the shortened text fails its fact check: the
   script then sends the longer one, as it does at 295 for the bifold.
 - 9.4.mjs plays a gated library: `LIBRARY_REQUIRES_AUTH`, a stub
   `firebaseAuth`, and the script's address answered by a route. An undo step
   for the format switch needs a real click, not `radio.click()`.
-- **If Checkpoint F changes the 265**: `SHORTER_BAND` in the script, the words
+- **If Checkpoint F changes the 260** (265 until December 26, O26): `SHORTER_BAND` in the script, the words
   in `CONFIG.FORMATS.trifold.drafterTarget`, and the tests that name them.
 
 ## 10.1
