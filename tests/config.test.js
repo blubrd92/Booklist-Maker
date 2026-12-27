@@ -521,10 +521,10 @@ describe('CONFIG.FORMATS', () => {
     return Number(decl[1]);
   }
 
-  // Launching the tri-fold changes the next line to true, on purpose, so the
-  // flag never flips by accident (docs/trifold/PLAN.md, Checkpoint E).
-  it('the flag ships off and the default format is the bifold', () => {
-    expect(C().TRIFOLD_ENABLED).toBe(false);
+  // Launched December 26, 2026. Pinned so the flag never flips by accident;
+  // pulling the tri-fold back changes it too (docs/trifold/PLAN.md, Checkpoint E).
+  it('the flag ships on and the default format is the bifold', () => {
+    expect(C().TRIFOLD_ENABLED).toBe(true);
     expect(C().DEFAULT_FORMAT).toBe('bifold');
     expect(Object.keys(FORMATS()).sort()).toEqual(['bifold', 'trifold']);
   });

@@ -39,12 +39,10 @@
     // up to 1.2 million. Too low a limit changes covers people already have.
     TILTED_SEARCH_LIMIT: 300000,
 
-    // Tri-fold format (docs/trifold/). Off on booklister.org until the
-    // owner launches it; BookUtils.isTrifoldAvailable also accepts
-    // ?trifold=1 on localhost and *.pages.dev previews, plus the preview
-    // chip's toggle on *.pages.dev. Do not turn this on as part of
-    // building the format.
-    TRIFOLD_ENABLED: false,
+    // Tri-fold format (docs/trifold/), launched December 26, 2026. To pull
+    // it back set this to false, never revert the code: older code cuts a
+    // 20-title list to 15 (docs/trifold/PLAN.md, "Checkpoint E: launch").
+    TRIFOLD_ENABLED: true,
     // localStorage key for the preview chip's Tri-fold toggle ('1' / '0').
     // Read and written on *.pages.dev only (app.js, preview-helper.js).
     PREVIEW_TRIFOLD_STORAGE_KEY: 'booklister.previewTrifold',

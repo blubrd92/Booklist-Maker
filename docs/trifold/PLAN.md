@@ -56,7 +56,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-D | **Checkpoint D**: covers | approved 2026-12-25 | Page: https://claude.ai/artifact/PGA1DnQ8yUSPBiCHohejzT. Owner: keep the 22 pt header and the even 3 x 6 grid; star the next titles on a switch (CP-D.1). |
 | CP-D.1 | Star the next titles on a switch | done | The switch to the tri-fold stars titles after the last starred one until its cover has 15 (or 18); not with added covers or an uploaded front cover. A40. |
 | 8.1 | Tour, phone, help text, CLAUDE.md | done | Four tour sentences where the switch shows; a Classic cover with no header closes up; CLAUDE.md section "Formats: bifold and tri-fold". Launch rehearsal passed, one fix round. A35 to A37. |
-| CP-E | **Checkpoint E**: launch (owner turns the flag on) | waiting | Page: https://claude.ai/artifact/HtQXUPHES8c3tuhhpn1ppz. Nothing merges into `main` until the owner says launch. |
+| CP-E | **Checkpoint E**: launch (owner turns the flag on) | launched 2026-12-26 | Page: https://claude.ai/artifact/HtQXUPHES8c3tuhhpn1ppz. The owner said "Launch". |
 | CP-E.1 | Two messages the owner asked for | done | A too-long paste says a tri-fold holds up to 20; a tri-fold's PDF message says how to fold it. A38. |
 | CP-E.2 | Quick Add keeps the rows that didn't fit | done | Closing the window no longer drops them, in both formats. A39. |
 | CP-E.3 | The page holds still | done | A paste no longer slides the sheet, and the empty title boxes are there from the first paint. Both formats. A41. |

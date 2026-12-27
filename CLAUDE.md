@@ -58,8 +58,8 @@ resource. Both commands need network access to cdnjs.
 
 A list prints as a **bifold** (up to 15 titles) or a **tri-fold** (up to 20:
 three panels a side, four titles a panel), switched in the preview toolbar
-(`#format-control`). `CONFIG.TRIFOLD_ENABLED` decides whether the tri-fold is
-offered; while it is `false`, production hosts show no trace of it and render
+(`#format-control`), launched December 26, 2026. `CONFIG.TRIFOLD_ENABLED`
+(`true`) decides whether the tri-fold is offered; were it `false`, production hosts show no trace of it and render
 a tri-fold file as a bifold without losing anything in it. Launching is that
 flag, the config test line that pins it, and `npm run stamp`; the steps, and why pulling it back means the flag
 and never a revert, are in `docs/trifold/PLAN.md`, "Checkpoint E: launch".
