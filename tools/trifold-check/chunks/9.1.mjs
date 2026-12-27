@@ -16,8 +16,9 @@
  *   - what sheet 3's author line is chosen from (Oswald at 12, 11 and 10 pt),
  *     what a missing Calibri costs, and how many whole lists fit
  *   - the same numbers for sheets 3B and 3C, sheet 3 with 12 pt titles, regular
- *     and bold (O23). 3C is the type the tri-fold starts with, and its sheet
- *     goes through every check below too
+ *     and bold (O23), and 3D, 11 pt bold titles over a 10 pt author line
+ *     (O27). 3D is the type the tri-fold starts with, and its sheet goes
+ *     through every check below too
  *   - every sheet at its own description length: no panel too full (the
  *     tool's own fit warning), 10 px or more between titles in every full
  *     panel as the PDF draws it, whole blurbs no longer than the length
@@ -32,7 +33,7 @@
 import { join } from 'node:path';
 import { SAMPLE_TITLES, TOOL_DIR, countPdfPages, launchBrowser, openApp, pdfMediaBoxes, serveRepo } from '../lib.mjs';
 import { QR_URL } from '../print-kit.mjs';
-import { FLOOR, MAX_DRAFT, POOL_SIZE, REAL_SIZE, SHEETS, SHEET_3B, SHEET_3C, SHEET_TITLES, buildSheets, familyOf, measureCandidates, otherNamed } from '../type-study.mjs';
+import { FLOOR, MAX_DRAFT, POOL_SIZE, REAL_SIZE, SHEETS, SHEET_3B, SHEET_3C, SHEET_3D, SHEET_TITLES, buildSheets, familyOf, measureCandidates, otherNamed } from '../type-study.mjs';
 import { DESCRIPTIONS, fitDescription } from '../type-study-text.mjs';
 
 let failures = 0;
@@ -50,7 +51,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
  * under the cover, the gap at 295 characters (tightest 5% / typical), A18's
  * least gap, small-letter heights (author / description / title, pt), author line
  * width against today's, and the 20 real titles' one-line author lines
- * and gap at 295. The last rows are sheets 3B and 3C.
+ * and gap at 295. The last rows are sheets 3B, 3C and 3D.
  */
 const EXPECT = [
   { lengths: [255, 270, 255, 245], bylines: 21, titles: 38, per: [31, 50], gap: [-7.3, 4.9], a18: -1.5, x: [6.0, 5.3, 6.5], width: 1, realBylines: 6, realGap: [-14.2, 2.4] },
@@ -59,6 +60,7 @@ const EXPECT = [
   { lengths: [250, 260, 250, 225], bylines: 58, titles: 53, per: [28, 44], gap: [-17.6, -6.9], a18: -12.7, x: [5.8, 6.0, 7.5], width: 0.73, realBylines: 15, realGap: [-29.3, -15.7] },
   { lengths: [305, 310, 290, 265], bylines: 49, titles: 57, per: [31, 48], gap: [16.1, 27.3], a18: 10.7, x: [6.4, 5.5, 6.9], width: 0.81, realBylines: 12, realGap: [4.4, 16.1] },
   { lengths: [295, 310, 290, 265], bylines: 49, titles: 50, per: [31, 48], gap: [10.2, 22.0], a18: 10.7, x: [6.4, 5.5, 6.9], width: 0.81, realBylines: 12, realGap: [3.9, 15.6] },
+  { lengths: [315, 315, 290, 295], bylines: 58, titles: 56, per: [31, 48], gap: [21.0, 31.3], a18: 10.2, x: [5.8, 5.5, 6.4], width: 0.73, realBylines: 15, realGap: [10.2, 21.5] },
 ];
 /** What sheet 3's author line is chosen against, and what a missing Calibri costs: length allowed, the same with real titles, one-line author lines of 60. */
 const ALSO = [
@@ -72,8 +74,8 @@ const ALSO = [
   ['Sheet 3B with author 10', 305, 290, 58],
   ['Sheet 3B with Source Sans 3 authors, 11', 300, 265, 36],
 ];
-/** Whole 18-title lists with 10 px in every full panel, sheets 2, 3, 3B and 3C: at 265 and 295 characters, invented then real titles (what 9.4 rests on). */
-const LISTS = { 2: [1, 0.85, 0.86, 0.05], 3: [1, 0.72, 0.90, 0.10], '3B': [1, 0.98, 0.92, 0.34], '3C': [1, 0.90, 0.89, 0.23] };
+/** Whole 18-title lists with 10 px in every full panel, sheets 2, 3, 3B, 3C and 3D: at 265 and 295 characters, invented then real titles (what 9.4 rests on). */
+const LISTS = { 2: [1, 0.85, 0.86, 0.05], 3: [1, 0.72, 0.90, 0.10], '3B': [1, 0.98, 0.92, 0.34], '3C': [1, 0.90, 0.89, 0.23], '3D': [1, 1, 1, 0.83] };
 /** What each family is drawn with on this machine. */
 const DRAWN_AS = { Georgia: 'Gelasio', Calibri: 'Carlito' };
 
@@ -94,13 +96,13 @@ try {
   check(SHEETS.length <= 4, `at most four sheets (${SHEETS.length})`);
   const typeOf = s => J(['title', 'author', 'desc'].map(k => [s[k].font, s[k].sizePt, s[k].bold]));
   check(typeOf(SHEETS[0]) === typeOf(bifold), "sheet 1 is the bifold's starting type, which the tri-fold had until 9.3", `${typeOf(SHEETS[0])}, tool ${typeOf(bifold)}`);
-  const inUse = [...SHEETS, SHEET_3B, SHEET_3C].find(s => typeOf(s) === typeOf(trifold));
+  const inUse = [...SHEETS, SHEET_3B, SHEET_3C, SHEET_3D].find(s => typeOf(s) === typeOf(trifold));
   check(inUse, `the tri-fold starts with the type of a sheet measured here (sheet ${inUse?.id}), so its numbers are below`, `tool ${typeOf(trifold)}`);
-  const faces = [...SHEETS, SHEET_3B, SHEET_3C].flatMap(s => [s.title.font, s.author.font, s.desc.font]);
+  const faces = [...SHEETS, SHEET_3B, SHEET_3C, SHEET_3D].flatMap(s => [s.title.font, s.author.font, s.desc.font]);
   check(faces.every(f => offered.includes(f)), 'every face is one the tool offers', J(faces.filter(f => !offered.includes(f))));
   check(SHEETS.every(s => s.desc.sizePt >= 10), 'no description under 10 pt');
 
-  const all = await measureCandidates(browser, origin, [...ALSO.map(([name]) => otherNamed(name)), ...SHEETS, SHEET_3B, SHEET_3C], { atOnce: 5 });
+  const all = await measureCandidates(browser, origin, [...ALSO.map(([name]) => otherNamed(name)), ...SHEETS, SHEET_3B, SHEET_3C, SHEET_3D], { atOnce: 5 });
   const also = all.slice(0, ALSO.length), measured = all.slice(ALSO.length);
   measured.forEach((m, i) => {
     const e = EXPECT[i];
@@ -136,7 +138,10 @@ try {
       `sheet ${again.id} is sheet 3 with 12 pt ${bold ? 'bold ' : ''}titles, printed at the same description length`, J([again, measured[2].sheetLength]));
   }
 
-  const sheets = await buildSheets(browser, origin, measured.filter(m => m.id !== SHEET_3B.id), { outDir: join(TOOL_DIR, 'out', '9.1-check'), atOnce: 4 });
+  check(J([SHEET_3D.desc, SHEET_3D.printAt]) === J([three.desc, measured[2].sheetLength]) && J([SHEET_3D.title, SHEET_3D.author]) === J([{ ...three.title, sizePt: 11, bold: true }, { ...three.author, sizePt: 10 }]),
+    'sheet 3D is sheet 3 with 11 pt bold titles and 10 pt author lines, printed at the same description length', J(SHEET_3D));
+
+  const sheets = await buildSheets(browser, origin, measured.filter(m => ![SHEET_3B.id, SHEET_3C.id].includes(m.id)), { outDir: join(TOOL_DIR, 'out', '9.1-check'), atOnce: 4 });
   const names = SAMPLE_TITLES.slice(0, SHEET_TITLES).map(([t]) => t);
   for (const s of sheets) {
     const n = `sheet ${s.id}`;

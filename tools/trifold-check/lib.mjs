@@ -1360,6 +1360,14 @@ export async function measureTitleBlocks(page, { printMode = false } = {}) {
           else byLine.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
         }
         byLine.sort((a, b) => a.top - b.top);
+        // The line's own box, not its glyphs' (see measureTextLines): theirs
+        // reach over the line above, so the first line under the cover box
+        // could read as beside it.
+        const lineHeight = parseFloat(window.getComputedStyle(desc).lineHeight) / k;
+        for (const l of byLine) {
+          const mid = (l.top + l.bottom) / 2;
+          Object.assign(l, { top: mid - lineHeight / 2, bottom: mid + lineHeight / 2 });
+        }
         // The fields' boxes, not their glyphs: a glyph's box reaches past
         // its 1.1 line height, so the last line's would read as text
         // running past a block that holds it.

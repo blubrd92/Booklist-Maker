@@ -651,11 +651,12 @@ for the owner".
 
 ## CP-F.1
 
-- The tri-fold's titles are 12 pt bold. The study has the type as `SHEET_3C`
+- **Since CP-F.2 the titles are 11 pt bold and the author lines 10 (`SHEET_3D`,
+  A72)**; the figures below are 12 / 11's. The study has that as `SHEET_3C`
   (`SHEET_3B` is 12 pt regular), kept out of `SHEETS`: the four stay as the
   owner printed them, and a full re-run rewrites `out/review/9.1/`
   (`--sheet=3C` writes only its own sheet, to `out/review/CP-F.1/`). 9.1.mjs
-  measures all six and builds all but 3B.
+  measures all seven and builds all but 3B and 3C.
 - 9.1's shares of lists that fit, above, are for 13 pt titles. Now: 100% at
   265 and 90% at 295 characters, 89% and 23% with real titles (A57).
 - Bold on the bifold's title no longer shows on the tri-fold, which starts

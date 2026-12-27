@@ -67,14 +67,16 @@ export const SHEETS = [
 ];
 
 /**
- * Sheet 3 again with other titles: 12 pt (3B), and 12 pt bold (3C), which the
- * owner chose and the tri-fold starts with (O23). Printed one at a time
+ * Sheet 3 again with other titles: 12 pt (3B), 12 pt bold (3C, O23), and 11 pt
+ * bold over a 10 pt author line (3D), which the owner chose after printing 3C
+ * and the tri-fold starts with (O27). Printed one at a time
  * (--sheet=), so the first four stay as the owner has them, and at sheet 3's
- * own description length, so only the titles differ.
+ * own description length, so only the titles (and 3D's author line) differ.
  */
 export const SHEET_3B = { id: '3B', name: 'Titles 12 pt', title: face(OSWALD, 12), author: face(OSWALD, 11), desc: face(SOURCE, 11), printAt: 290 };
 export const SHEET_3C = { ...SHEET_3B, id: '3C', name: 'Titles 12 pt bold', title: face(OSWALD, 12, true) };
-const AGAIN = [SHEET_3B, SHEET_3C];
+export const SHEET_3D = { ...SHEET_3B, id: '3D', name: 'Titles 11 pt bold, authors 10', title: face(OSWALD, 11, true), author: face(OSWALD, 10) };
+const AGAIN = [SHEET_3B, SHEET_3C, SHEET_3D];
 export const AGAIN_DIR = join(TOOL_DIR, 'out', 'review', 'CP-F.1');
 
 /** Measured beside them, not printed. The first is sheet 1 where Calibri is missing and the browser falls back to Arial. */

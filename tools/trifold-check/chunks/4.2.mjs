@@ -56,9 +56,9 @@ const SPEC = {
   bifold: { box: [110, 132], minHeight: 132, gap: 10, column: { 528: 360 }, content: { 528: 480 } },
 };
 // PLAN.md 4.2: at least 10 px between blocks. The least gap of each case in
-// the type the tool starts with (A57); a new type changes these numbers.
+// the type the tool starts with (A72); a new type changes these numbers.
 const MIN_GAP = 10;
-const LEAST_GAP = { a: 26.8, b: 21.5, c: 10.7 };
+const LEAST_GAP = { a: 31.3, b: 31.3, c: 10.2 };
 const TITLE_PANELS = ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'];
 const SHORT = { 'inside-left-panel': 'inside left', 'inside-middle-panel': 'middle', 'inside-right-panel': 'inside right', 'flap-panel': 'flap', 'back-cover-panel': 'back' };
 const SHORT_DESCRIPTION = 'Short.';

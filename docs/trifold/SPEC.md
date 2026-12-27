@@ -70,9 +70,9 @@ its cover box.
   audiobooks) keep their proportions. The owner rejected top-aligning covers
   and rejected wrapping text around the image instead of the box.
 - **Type**: the tri-fold starts with its own, narrower type: title Oswald
-  12 pt bold, author line Oswald 11 pt (not bold), description Source Sans 3
-  11 pt. (The bifold: Georgia 13, Calibri bold 12, Calibri 11.) Provisional
-  until the owner has seen it on paper (O22, O23, DECISIONS.md A46, A57),
+  11 pt bold, author line Oswald 10 pt (not bold), description Source Sans 3
+  11 pt. (The bifold: Georgia 13, Calibri bold 12, Calibri 11.) The owner's
+  pick after printing it (O27, DECISIONS.md A72),
   and still user-adjustable through the existing controls. The Title, Author
   and Description boxes show and change the format on screen; each format
   keeps its own (DECISIONS.md A45). A font, color, bold or italic changed on
