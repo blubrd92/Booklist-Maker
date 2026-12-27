@@ -2741,6 +2741,7 @@ describe('BookUtils.getPageLayout', () => {
     for (const p of l.pages) {
       expect(p.centreFold).toBe(true);
       expect(p.foldsPx).toEqual([]);
+      expect(p.foldTicks).toBe(false);
     }
     expect(l.hiddenPanelIds.sort()).toEqual(['flap-panel', 'inside-middle-panel']);
   });
@@ -2760,6 +2761,8 @@ describe('BookUtils.getPageLayout', () => {
     expect(l.pages[0].foldsPx).toEqual([348, 702]);
     expect(l.pages[1].foldsPx).toEqual([354, 708]);
     for (const p of l.pages) expect(p.centreFold).toBe(false);
+    // Printed fold ticks: only on the inside, which faces you while you fold.
+    expect(l.pages.map(p => p.foldTicks)).toEqual([false, true]);
     expect(l.hiddenPanelIds).toEqual([]);
   });
 

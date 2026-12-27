@@ -1338,7 +1338,7 @@
      * format has and this one does not (the markup carries every
      * format's panels). An unknown format reads as the default.
      * @param {string} format - a CONFIG.FORMATS key
-     * @returns {{pages: Array<{id: string, panels: Array<{id: string, widthPx: number}>, centreFold: boolean, foldsPx: number[]}>, hiddenPanelIds: string[]}}
+     * @returns {{pages: Array<{id: string, panels: Array<{id: string, widthPx: number}>, centreFold: boolean, foldsPx: number[], foldTicks: boolean}>, hiddenPanelIds: string[]}}
      */
     getPageLayout: function(format) {
       const formats = CONFIG.FORMATS || {};
@@ -1359,6 +1359,7 @@
           panels: pageSpec.panels.map(function(p) { return { id: p.id, widthPx: p.widthPx }; }),
           centreFold: folds.indexOf(total / 2) !== -1,
           foldsPx: folds.filter(function(f) { return f !== total / 2; }),
+          foldTicks: !!pageSpec.foldTicks,
         };
       });
       const hidden = [];

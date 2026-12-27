@@ -1858,6 +1858,12 @@ input[type="color"]:hover {
   position: absolute; top: 0; bottom: 0; width: 1px;
   border-left: 1px dashed #ccc; transform: translateX(-0.5px);
 }
+/* What prints of a fold: a tick at the top and the bottom (FORMATS'
+   foldTicks), in the panels' own margins and 16px (1/6 in) from the
+   paper's edge, which office printers can reach. */
+.fold-tick { display: none; position: absolute; left: 0; width: 1px; height: 10px; background: #999; }
+.fold-tick-top { top: 16px; }
+.fold-tick-bottom { bottom: 16px; }
 
 /* padding-bottom: 27px is 3px more than .panel's default 24px. The
    extra 3px is a buffer so the last line of the bottom book's
@@ -2844,6 +2850,8 @@ body.has-custom-qr #generate-qr-button:disabled {
    layout for that measurement; not display: none, which costs it focus. */
 .editable-field.fit-not-printed { position: absolute !important; }
 .print-mode .list-item-controls, .print-mode .page-divider, .print-mode .fold-line, .print-mode .placeholder-text { display: none !important; }
+.print-mode .fold-line.has-ticks { display: block !important; border: none; }
+.print-mode .fold-tick { display: block; }
 .print-mode .cover-uploader, .print-mode .custom-uploader, .print-mode .editable-field:not(#qr-code-text), .print-mode #front-cover-uploader {
   border: none !important; outline: none !important; background: transparent !important;
 }

@@ -147,6 +147,9 @@
     //   the page beside the title bar (BookUtils.planTilted; measured in
     //   DECISIONS.md A34). null = the bifold's own patterns in app.js,
     //   hand-tuned for 12, 16 and 20 covers.
+    // - pages[].foldTicks: print a small gray tick at the top and bottom of
+    //   each fold. Only on the tri-fold's inside, the side that faces you
+    //   while you fold it (DECISIONS.md A73).
     // - foldHint: how to fold it, added to the "PDF download started"
     //   message. '' = the bifold, which needs no telling. It names the
     //   front cover, not left or right, because those swap when the sheet
@@ -222,7 +225,7 @@
             { id: 'back-cover-panel', widthPx: 354, role: 'back', name: 'back' },
             { id: 'front-cover-panel', widthPx: 354, role: 'front', name: 'front cover' },
           ] },
-          { id: 'print-page-2', panels: [
+          { id: 'print-page-2', foldTicks: true, panels: [
             { id: 'inside-left-panel', widthPx: 354, role: 'titles', name: 'inside left' },
             { id: 'inside-middle-panel', widthPx: 354, role: 'titles', name: 'inside middle' },
             { id: 'inside-right-panel', widthPx: 348, role: 'titles', name: 'inside right' },

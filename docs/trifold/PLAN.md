@@ -76,6 +76,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-G.2 | One draft per press, sized for the format on screen | done | Up to 295 characters on the bifold, 260 on the tri-fold (O26); a switch changes no description. The owner deploys the script (final files sent in chat December 26, 2026, replacing the earlier ones; not in the repo). O25, A63 to A66. |
 | CP-G.3 | Reset everything keeps the format | done | Owner asked. A blank tri-fold instead of a jump back to the bifold. A69. |
 | CP-G.4 | A better-looking Quick Add | done | Owner asked; nothing it does changed. A71. |
+| CP-G.5 | Fold ticks on the tri-fold's inside | done | Owner asked. A73. |
 
 ## Rules for every chunk
 

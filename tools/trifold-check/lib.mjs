@@ -1219,7 +1219,7 @@ export async function measurePageLayout(page, { printMode = false } = {}) {
       });
       const folds = Array.from(pageEl.querySelectorAll(':scope > .fold-line')).map(el => {
         const r = el.getBoundingClientRect();
-        return { x: px(r.left + r.width / 2 - pr.left), shown: shows(el) };
+        return { x: px(r.left + r.width / 2 - pr.left), shown: shows(el) && window.getComputedStyle(el).borderLeftStyle === 'dashed' }; // not the ticks, which print (A73)
       });
       const divider = pageEl.querySelector(':scope > .page-divider');
       res[id] = { width: px(pr.width), panels, folds, divider: !!divider && shows(divider) };

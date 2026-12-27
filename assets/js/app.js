@@ -9117,6 +9117,15 @@ const BooklistApp = (function() {
         line.className = 'fold-line';
         line.setAttribute('aria-hidden', 'true');
         line.style.left = `${x}px`;
+        // On screen the dashed line shows the fold; what prints is these.
+        if (pageLayout.foldTicks) {
+          line.classList.add('has-ticks');
+          line.append(...['top', 'bottom'].map(edge => {
+            const tick = document.createElement('span');
+            tick.className = `fold-tick fold-tick-${edge}`;
+            return tick;
+          }));
+        }
         pageEl.appendChild(line);
       });
     });
