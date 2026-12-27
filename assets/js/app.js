@@ -117,7 +117,9 @@ const BooklistApp = (function() {
   // as a fallback, flagged by _brandingShowsFallback. The uploader stays
   // the truth for the format on screen (the tour writes it directly), so
   // read through captureShownBranding() before using these.
-  const _brandingLogos = { bifold: null, trifold: null };
+  // trifoldRemoved: the tri-fold's logo was deleted, so its box stays empty
+  // instead of showing the bifold's.
+  const _brandingLogos = { bifold: null, trifold: null, trifoldRemoved: false };
   let _brandingShowsFallback = false;
   // Settles when the front cover is in the shown format's shape again; null
   // when no rebuild for that is under way ("Front cover per format" section).
@@ -9352,8 +9354,8 @@ const BooklistApp = (function() {
   /**
    * Show the current format's logo in the back panel's uploader, or the
    * bifold's, fitted, with a hint to upload a tri-fold one
-   * (BookUtils.pickBrandingLogo). The fallback hint and the hidden
-   * delete button are editor only; print mode never shows the hint.
+   * (BookUtils.pickBrandingLogo). The fallback hint is editor only;
+   * print mode never shows it.
    */
   function renderBrandingLogo() {
     const uploader = elements.brandingUploader;
@@ -9373,10 +9375,15 @@ const BooklistApp = (function() {
     }
   }
 
-  /** Make src the current format's own logo (null removes it) and show it. */
+  /**
+   * Make src a format's own logo and show the current format's. null
+   * deletes it: the box is then empty, in the tri-fold too, even where it
+   * was showing the bifold's.
+   */
   function setBrandingLogo(format, src) {
     captureShownBranding();
     _brandingLogos[format] = src || null;
+    if (format === 'trifold') _brandingLogos.trifoldRemoved = !src;
     renderBrandingLogo();
   }
 
@@ -9884,9 +9891,11 @@ const BooklistApp = (function() {
         branding: brandingSrc,
         brandingIsLibraryDefault,
         // The tri-fold's own logo; null while it has none (the tri-fold
-        // then shows the bifold one). Files without it open as before.
+        // then shows the bifold one, or nothing if its logo was deleted).
+        // Files without these open as before.
         brandingTrifold: brandingTrifoldSrc,
         brandingTrifoldIsLibraryDefault,
+        brandingTrifoldRemoved: _brandingLogos.trifoldRemoved,
         // customQr is the user-uploaded override of the auto-generated QR.
         // Null when no custom upload — the auto-generated QR (driven by
         // ui.qrCodeUrl) renders instead.
@@ -10282,6 +10291,7 @@ const BooklistApp = (function() {
     _brandingLogos.trifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(
       BookUtils.pickLoadedTrifoldLogo(loaded.images, libraryBrandingPath('bifold'), libraryBrandingPath('trifold'))
     )) || null;
+    _brandingLogos.trifoldRemoved = !_brandingLogos.trifold && loaded.images?.brandingTrifoldRemoved === true;
     _brandingShowsFallback = false;
     renderBrandingLogo();
 
@@ -11673,9 +11683,8 @@ const BooklistApp = (function() {
       brandingDeleteBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        // Removes only the current format's logo. The tri-fold's fallback
-        // (the bifold logo, shown while it has none) has no delete button.
-        if (_brandingShowsFallback) return;
+        // Empties the current format's box and leaves the other format's
+        // logo alone, also where the tri-fold was showing the bifold's.
         pushUndo('upload-branding');
         setBrandingLogo(getFormat(), null);
         debouncedSave();
@@ -11695,14 +11704,20 @@ const BooklistApp = (function() {
         e.preventDefault();
         e.stopPropagation();
         // The current format's library logo. A tri-fold whose library has
-        // no tri-fold logo restores the bifold one, which it then shows
-        // as its fallback.
-        let format = getFormat();
-        if (!libraryBrandingPath(format)) format = 'bifold';
+        // no tri-fold logo goes back to showing the bifold's, which is
+        // restored too if it is gone (never replaced: it may be the
+        // user's own).
+        const format = getFormat();
         const libraryBranding = libraryBrandingPath(format);
-        if (!libraryBranding) return;
+        if (!libraryBranding && !libraryBrandingPath('bifold')) return;
         pushUndo('upload-branding');
-        setBrandingLogo(format, libraryBranding);
+        if (libraryBranding) {
+          setBrandingLogo(format, libraryBranding);
+        } else {
+          _brandingLogos.trifoldRemoved = false;
+          if (_brandingLogos.bifold) renderBrandingLogo();
+          else setBrandingLogo('bifold', libraryBrandingPath('bifold'));
+        }
         debouncedSave();
       });
     }
@@ -12881,6 +12896,7 @@ const BooklistApp = (function() {
     applyUploaderImage(elements.frontCoverUploader, null);
     _brandingLogos.bifold = null;
     _brandingLogos.trifold = null;
+    _brandingLogos.trifoldRemoved = false;
     _brandingShowsFallback = false;
     renderBrandingLogo();
 
@@ -13506,8 +13522,8 @@ const BooklistApp = (function() {
     }
 
     // Libraries own their displayName and their logos
-    // (brandingImagePath, and brandingImagePathTrifold where the library
-    // has a tri-fold logo). Fonts, layout, and extended mode are per-USER
+    // (brandingImagePath, and brandingImagePathTrifold where
+    // library-config.js found a tri-fold logo beside it). Fonts, layout, and extended mode are per-USER
     // preferences that start from the Booklister defaults — not
     // per-library — so we don't touch them here.
 
@@ -13530,10 +13546,9 @@ const BooklistApp = (function() {
       if (!_brandingLogos.bifold) setBrandingLogo('bifold', config.brandingImagePath);
     }
     // The tri-fold's own library logo (SPEC.md section 6), applied the
-    // same way: only where the tri-fold has none, and the body class lets
-    // Use Default bring it back, over the bifold fallback included.
+    // same way: only where the tri-fold has none. One that was deleted
+    // stays deleted; Use Default brings it back.
     if (config.brandingImagePathTrifold && elements.brandingUploader) {
-      document.body.classList.add('has-library-branding-trifold');
       captureShownBranding();
       // Not beside a bifold logo of the user's own: a draft with one and
       // no tri-fold logo shows the user's in both formats, whether it is
@@ -13541,7 +13556,7 @@ const BooklistApp = (function() {
       // (BookUtils.pickLoadedTrifoldLogo).
       const usersOwn = _brandingLogos.bifold
         && !BookUtils.isLibraryLogo(_brandingLogos.bifold, config.brandingImagePath);
-      if (!_brandingLogos.trifold && !usersOwn) setBrandingLogo('trifold', config.brandingImagePathTrifold);
+      if (!_brandingLogos.trifold && !_brandingLogos.trifoldRemoved && !usersOwn) setBrandingLogo('trifold', config.brandingImagePathTrifold);
     }
 
     // Auto-draft description toggle — only meaningful on branded

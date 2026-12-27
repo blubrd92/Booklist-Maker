@@ -77,6 +77,7 @@ One short note per row, for the next session. A chunk's commit is found with
 | CP-G.3 | Reset everything keeps the format | done | Owner asked. A blank tri-fold instead of a jump back to the bifold. A69. |
 | CP-G.4 | A better-looking Quick Add | done | Owner asked; nothing it does changed. A71. |
 | CP-G.5 | Fold ticks on the tri-fold's inside | done | Owner asked. A73. |
+| CP-G.6 | Tri-fold logo found by itself, and deletable | done | Owner asked after launch. A74. |
 
 ## Rules for every chunk
 
@@ -541,11 +542,8 @@ review page must also say:
   would name a tri-fold nobody can make, so change them back too.
 - **San Rafael's tri-fold logo is in the repo** (`assets/img/libraries/sanrafael/
   logo-trifold.png`, made from its bifold logo December 27, 2026, both with
-  sanrafael.gov/library). It shows only once "Has a tri-fold logo" is checked for
-  San Rafael in the admin console, after the launch.
-- Add tri-fold logos to real libraries only after the new admin console is
-  live, and refresh open admin tabs: today's console erases the field when a
-  library is saved.
+  sanrafael.gov/library). A library's tri-fold logo shows as soon as the file is
+  there (A74); nothing to turn on in the admin console.
 
 **The steps** (rehearsed in 8.1 with the flag on: tests, both checks, tour,
 phone, preview chip):

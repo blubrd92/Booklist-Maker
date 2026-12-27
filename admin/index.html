@@ -168,15 +168,7 @@
           <div class="admin-field">
             <label for="admin-field-branding-path">Branding image path</label>
             <input type="text" id="admin-field-branding-path" autocomplete="off" spellcheck="false" readonly placeholder="assets/img/libraries/&lt;id&gt;/logo.png">
-            <p class="admin-field-hint">Automatically derived from the library ID. Before users can see the logo, commit a <code>logo.png</code> file at exactly this path in the Booklister GitHub repo.</p>
-          </div>
-
-          <div class="admin-field admin-field-checkbox">
-            <label class="admin-checkbox-label">
-              <input type="checkbox" id="admin-field-has-trifold-logo">
-              <span>Has a tri-fold logo</span>
-            </label>
-            <p class="admin-field-hint">Check only after a tri-fold logo (1900 × 900 px) is committed at <code id="admin-trifold-logo-path">assets/img/libraries/&lt;id&gt;/logo-trifold.png</code>. Unchecked, tri-folds show the logo above, fitted into the smaller box.</p>
+            <p class="admin-field-hint">Automatically derived from the library ID. Before users can see the logo, commit a <code>logo.png</code> file at exactly this path in the Booklister GitHub repo. To give tri-folds a logo of their own, add <code>logo-trifold.png</code> (1900 × 900 px) in the same folder: it is used as soon as it is there. Without one, tri-folds show <code>logo.png</code>, fitted into the smaller box.</p>
           </div>
 
           <div class="admin-field admin-field-checkbox">
@@ -419,6 +411,6 @@
     }, 8000);
   </script>
 
-  <script type="module" src="admin.js?v=e40c28e8e5"></script>
+  <script type="module" src="admin.js?v=43ae4f86e1"></script>
 </body>
 </html>

@@ -2057,8 +2057,8 @@ export async function dispatchLibraryConfig(page, config, id = 'test') {
 }
 
 /*
- * Stand-ins for the three Firebase modules admin/admin.js imports from
- * gstatic, served through page.route. Auth signs in one user at once;
+ * Stand-ins for the three Firebase modules admin/admin.js and the tool's
+ * library-config.js import from gstatic, served through page.route. Auth signs in one user at once;
  * Firestore reads and writes an in-page map, window.__fsStore, keyed by
  * document path ('libraries-public/test'), and every setDoc (and batch
  * set) is logged to window.__setDocCalls as { path, data }.
@@ -2068,7 +2068,7 @@ const FIREBASE_STUBS = {
     export function initializeApp() { return {}; }
     export async function deleteApp() {}`,
   'firebase-auth.js': `
-    export function getAuth() { return {}; }
+    export function getAuth() { return { currentUser: window.__fsUser || null }; }
     export class GoogleAuthProvider { setCustomParameters() {} }
     export async function signInWithPopup() {}
     export async function signInWithEmailAndPassword() {}
@@ -2114,6 +2114,16 @@ const FIREBASE_STUBS = {
     }`,
 };
 
+/** Serve FIREBASE_STUBS to every page of a context. */
+export async function routeFirebaseStubs(context) {
+  await context.route('https://www.gstatic.com/firebasejs/**', route => {
+    const name = route.request().url().split('/').pop().split('?')[0];
+    const body = FIREBASE_STUBS[name];
+    if (!body) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body });
+  });
+}
+
 /**
  * Open the admin console (admin/index.html) signed in as a super-admin,
  * against stubbed Firebase modules and the documents in `docs`
@@ -2127,12 +2137,7 @@ export async function openAdminConsole(browser, origin, { docs = {}, viewport = 
     window.__fsStore = { 'admins/stub-admin': {}, ...store };
     window.__setDocCalls = [];
   }, docs);
-  await context.route('https://www.gstatic.com/firebasejs/**', route => {
-    const name = route.request().url().split('/').pop().split('?')[0];
-    const body = FIREBASE_STUBS[name];
-    if (!body) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body });
-  });
+  await routeFirebaseStubs(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

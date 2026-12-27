@@ -236,11 +236,13 @@ for the owner".
 ## 3.3
 
 - `applyLibraryConfig` fills `_brandingLogos.trifold` from
-  `brandingImagePathTrifold` where empty and adds
-  `body.has-library-branding-trifold` (Use Default over the fallback, A14).
-  Fill-if-empty, like the bifold, so draft restore vs. config order decides
-  (A15). The admin form writes the field only when "Has a tri-fold logo"
-  is checked (`trifoldBrandingPathFromId` in admin.js).
+  `brandingImagePathTrifold` where empty. **Since A74** that path comes from
+  `findTrifoldLogo` in library-config.js (a HEAD request for the file), not
+  from Firestore; `_brandingLogos.trifoldRemoved` (saved as
+  `images.brandingTrifoldRemoved`) marks a deleted tri-fold logo, whose box
+  stays empty. To give a check a tri-fold library logo, dispatch it yourself
+  (`dispatchLibraryConfig`) or run the real loader as CP-G.6.mjs does
+  (`routeFirebaseStubs`).
 - lib.mjs: `dispatchLibraryConfig(page, config, id)` (3.2 uses it too),
   `openAdminConsole(browser, origin, { docs })` (the real admin.js signed
   in as a super-admin over stubbed gstatic Firebase modules served by

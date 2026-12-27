@@ -99,7 +99,9 @@ branch's own alias starts on when nothing is remembered.
 - **Saved fields**: `ui.format`, `ui.descriptionWrap`,
   `ui.collageCoverCountTrifold`, `styles.coverTitle.trifoldSizesPt`,
   `styles.trifoldListStyles`,
-  `images.brandingTrifold` and `images.brandingTrifoldIsLibraryDefault`.
+  `images.brandingTrifold`, `images.brandingTrifoldIsLibraryDefault` and
+  `images.brandingTrifoldRemoved` (its logo was deleted: the box stays empty
+  instead of showing the bifold's).
   Missing ones read as the bifold or the default, so old files open unchanged.
 - **The Magic button asks for the length the format on screen needs**
   (`FORMATS[f].drafterTarget`, read at each request through
@@ -833,7 +835,6 @@ Document shape (current; intentionally minimal):
 {
   displayName: "San Rafael Public Library",
   brandingImagePath: "assets/img/libraries/sanrafael/logo.png",
-  brandingImagePathTrifold: "assets/img/libraries/sanrafael/logo-trifold.png", // optional; only when the admin form's "Has a tri-fold logo" is checked
   autoDraftDescriptionsDefault: true,  // optional; defaults to true if missing
   disableAutodrafter: false,           // optional; defaults to false if missing
   requireSourceText: false,            // optional; defaults to false if missing
@@ -841,6 +842,8 @@ Document shape (current; intentionally minimal):
   drafterDailyLimitPerPerson: 100      // optional, gated only; default drafts/day per person
 }
 ```
+
+**A tri-fold logo is not a field.** `findTrifoldLogo` in `library-config.js` asks the site whether `logo-trifold.png` sits beside `logo.png` (a HEAD request, 3 seconds at most) and puts its path on the config as `brandingImagePathTrifold`, which `app.js` reads. Committing the file (1900 x 900 px) is all it takes; without it the tri-fold shows the bifold logo, fitted.
 
 **`drafterDailyLimit` / `drafterDailyLimitPerPerson`** are read and enforced by the description drafter's Apps Script. The tool only shows the per-person one (Quick Add's line on what a drafting run uses; `CONFIG.DRAFTER_DAILY_LIMIT` without it). Missing means the script's defaults. Set from the admin library form (shown only for gated libraries with the drafter on); because that form saves with `setDoc` (whole-doc replace), a limit not in the form would be erased on the next save, which is why both live there.
 

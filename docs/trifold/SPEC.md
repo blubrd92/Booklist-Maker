@@ -142,7 +142,8 @@ screen.
   1900 x 900 px ideal" (use the bifold hint's wording and characters).
 - Upload, replace, delete and Use Default act on the current format's logo.
 - **No tri-fold logo yet**: the bifold logo is shown fitted (contained) in the
-  tri-fold box, with a hint suggesting a tri-fold upload. Never blank.
+  tri-fold box, with a hint suggesting a tri-fold upload. Blank only once it
+  is deleted there (A74), which leaves the bifold's own logo alone.
 - Saved state: `images.brandingTrifold` plus
   `images.brandingTrifoldIsLibraryDefault`, through the same IndexedDB
   image-ref pipeline as `images.branding`. Files without them open with their
@@ -150,14 +151,9 @@ screen.
   the tri-fold logo exactly as it treats the bifold one (library default is
   not user content), with tests.
 - **Branded instances**: a library's tri-fold logo lives at
-  `assets/img/libraries/<id>/logo-trifold.png`. The admin console's library
-  form gets a checkbox "Has a tri-fold logo"; when checked, save writes
-  `brandingImagePathTrifold` (derived from the ID the way
-  `brandingPathFromId` derives the current path); unchecked, the field is
-  absent. The form saves with `setDoc` (whole-document replace), so the field
-  must be in the form or it is erased on the next save.
-  `applyLibraryConfig` loads both. No Firestore rules change is needed
-  (library documents have no field whitelist).
+  `assets/img/libraries/<id>/logo-trifold.png`. `library-config.js` looks for
+  that file and hands `applyLibraryConfig` its path; nothing is saved in
+  Firestore or set in the admin console (A74, replacing P3's checkbox).
 
 ## 7. Front cover
 

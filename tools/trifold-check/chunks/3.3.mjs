@@ -15,24 +15,18 @@
  *     library default on Save, and the draft still counts as empty
  *   - with no brandingImagePathTrifold, the tri-fold shows the bifold
  *     library logo as its fallback
- *   - Use Default restores the current format's library logo: the
- *     tri-fold's over its fallback (the button sits clear of the hint and
- *     print mode hides it), the bifold's in an empty box, and the bifold's
- *     where the library has no tri-fold logo
- *   - a draft saved with no tri-fold logo reloads with the library's
- *     tri-fold logo once the config arrives
- *   - admin console (real admin.js, stubbed Firebase modules): the "Has a
- *     tri-fold logo" checkbox round-trips brandingImagePathTrifold through
- *     the whole-document setDoc: checked writes the derived path, unchecked
- *     leaves the field off, other fields are kept, and create mode starts
- *     unchecked
+ *   - deleting a logo empties the box in either format, and Use Default
+ *     there restores the current format's library logo, or the bifold's
+ *     where the library has no tri-fold logo (A74)
+ *   - a deleted tri-fold logo stays deleted when the draft reloads
+ *
+ * How the tool finds a tri-fold logo, and the admin console, are CP-G.6's.
  */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  REPO_ROOT, dispatchLibraryConfig, launchBrowser, openAdminConsole, openApp, readLogo, readSetDocCalls,
-  reloadDraft, saveBooklist, serveRepo, settle,
+  REPO_ROOT, dispatchLibraryConfig, launchBrowser, openApp, readLogo, reloadDraft, saveBooklist, serveRepo, settle,
 } from '../lib.mjs';
 
 let failures = 0;
@@ -76,7 +70,6 @@ const readUseDefault = (page, printMode = false) => page.evaluate(printMode => {
   if (printMode) area.classList.remove('print-mode');
   return res;
 }, printMode);
-const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (a, box) => a.x >= box.x - TOL && a.y >= box.y - TOL
   && a.x + a.w <= box.x + box.w + TOL && a.y + a.h <= box.y + box.h + TOL;
 
@@ -115,16 +108,13 @@ try {
   check(await page.evaluate(s => window.BookUtils.isDraftStateEffectivelyEmpty(s), saved),
     'a list holding only the two library logos still counts as an empty draft');
 
-  /* Use Default, tri-fold: delete leaves the fallback; Use Default sits clear of the hint */
+  /* Use Default, tri-fold: delete empties the box, which offers it */
   await switchTo(page, 'trifold');
   await clickDelete(page);
   m = await readLogo(page);
-  check(isBifoldLogo(m.src) && m.fallback && m.hintShown, 'tri-fold delete leaves the bifold library logo as the fallback',
-    `src ${m.src}, fallback ${m.fallback}`);
+  check(!m.hasImage && !m.fallback && !m.hintShown, 'tri-fold delete empties the box', `hasImage ${m.hasImage}, fallback ${m.fallback}`);
   let ud = await readUseDefault(page);
-  check(ud.display !== 'none', 'Use Default is offered over the tri-fold\'s fallback (the library has a tri-fold logo)', ud.display);
-  check(inside(ud, m.box) && m.hint && !overlaps(ud, m.hint), 'Use Default sits inside the logo box, clear of the fallback hint',
-    `button ${ud.x.toFixed(1)},${ud.y.toFixed(1)} ${ud.w.toFixed(1)} x ${ud.h.toFixed(1)}; hint ${m.hint ? `${m.hint.y.toFixed(1)}+${m.hint.h.toFixed(1)}` : 'none'}`);
+  check(ud.display !== 'none' && inside(ud, m.box), 'Use Default is offered inside the empty tri-fold box', JSON.stringify(ud));
   check((await readUseDefault(page, true)).display === 'none', 'print mode hides Use Default');
   await clickUseDefault(page);
   m = await readLogo(page);
@@ -159,20 +149,20 @@ try {
   check(isTrifoldLogo(m.src) && !m.fallback, 'and Use Default there restores the tri-fold library logo', `src ${m.src}`);
   check(a.errors.length === 0, 'no page errors (both logos)', a.errors.join(' | '));
 
-  /* A draft with no tri-fold logo reloads with the library's */
+  /* A deleted tri-fold logo stays deleted over a reload */
   await clickDelete(page);
   await switchTo(page, 'bifold');
   await clickUseDefault(page);
   await switchTo(page, 'trifold');
   saved = await saveBooklist(page);
   check(isBifoldLogo(saved.images.branding) && saved.images.brandingTrifold === null,
-    'set-up: a draft holding the bifold library logo and no tri-fold logo', `trifold ${saved.images.brandingTrifold}`);
+    'set-up: a draft holding the bifold library logo and a deleted tri-fold logo', `trifold ${saved.images.brandingTrifold}`);
   await reloadDraft(page, { format: 'trifold' });
   m = await readLogo(page);
-  check(isBifoldLogo(m.src) && m.fallback, 'after the reload, before the config arrives, the tri-fold shows the fallback', `src ${m.src}`);
+  check(!m.hasImage, 'after the reload, before the config arrives, the tri-fold box is empty', `src ${m.src}`);
   await dispatchLibraryConfig(page, BOTH);
   m = await readLogo(page);
-  check(isTrifoldLogo(m.src) && !m.fallback, 'once the config arrives the tri-fold shows the library\'s tri-fold logo', `src ${m.src}`);
+  check(!m.hasImage && (await readUseDefault(page)).display !== 'none', 'and once it arrives, still empty, offering Use Default', `src ${m.src}`);
   await a.context.close();
 
   /* ---------------------------------------------------------------- */
@@ -219,11 +209,17 @@ try {
     `${m.img.w.toFixed(1)} x ${m.img.h.toFixed(1)}`);
   ud = await readUseDefault(page);
   check(ud.display === 'none', 'no tri-fold library logo: no Use Default over the fallback (nothing to restore)', ud.display);
-  check(!(await page.evaluate(() => document.body.classList.contains('has-library-branding-trifold'))),
-    'no tri-fold library logo: body.has-library-branding-trifold is not set');
   saved = await saveBooklist(page);
   check(saved.images.brandingTrifold === null && saved.images.brandingTrifoldIsLibraryDefault === false,
     'Save writes no tri-fold logo', `${saved.images.brandingTrifold}, ${saved.images.brandingTrifoldIsLibraryDefault}`);
+  // The fallback deleted: empty, and Use Default brings it back.
+  await clickDelete(page);
+  m = await readLogo(page);
+  ud = await readUseDefault(page);
+  check(!m.hasImage && ud.display !== 'none', 'deleting the fallback empties the tri-fold box and offers Use Default', `hasImage ${m.hasImage}, ${ud.display}`);
+  await clickUseDefault(page);
+  m = await readLogo(page);
+  check(isBifoldLogo(m.src) && m.fallback, 'Use Default there shows the bifold library logo again', `src ${m.src}, fallback ${m.fallback}`);
   // Bifold deleted: the tri-fold is empty and Use Default brings back the bifold (A13).
   await switchTo(page, 'bifold');
   await clickDelete(page);
@@ -237,80 +233,6 @@ try {
   check(isBifoldLogo(m.src) && m.fallback, 'Use Default there restores the bifold library logo, shown as the fallback', `src ${m.src}`);
   check(d.errors.length === 0, 'no page errors (bifold logo only)', d.errors.join(' | '));
   await d.context.close();
-
-  /* ---------------------------------------------------------------- */
-  /* Admin console: "Has a tri-fold logo" round-trips the field        */
-  /* ---------------------------------------------------------------- */
-  const adm = await openAdminConsole(browser, origin, {
-    docs: { 'libraries-public/test': { displayName: 'Test Library', brandingImagePath: BIFOLD_PATH, autoDraftDescriptionsDefault: true, disableAutodrafter: true, requireSourceText: false } },
-  });
-  page = adm.page;
-  const box = '#admin-field-has-trifold-logo';
-  const openEdit = async () => {
-    await page.evaluate(() => {
-      const row = Array.from(document.querySelectorAll('#admin-libraries-tbody tr'))
-        .find(tr => tr.querySelector('.admin-lib-id').textContent === 'test');
-      row.querySelector('.admin-row-btn').click();
-    });
-    await page.waitForFunction(() => !document.getElementById('admin-library-modal').hidden);
-  };
-  const saveForm = async () => {
-    const before = (await readSetDocCalls(page)).length;
-    await page.click('#admin-library-save-btn');
-    await page.waitForFunction(n => (window.__setDocCalls || []).length > n && document.getElementById('admin-library-modal').hidden, before);
-    // loadLibraries re-renders the table after the save.
-    await page.waitForFunction(() => document.querySelectorAll('#admin-libraries-tbody tr').length > 0);
-    const calls = await readSetDocCalls(page);
-    return calls[calls.length - 1];
-  };
-  const pathHint = () => page.evaluate(() => document.getElementById('admin-trifold-logo-path').textContent);
-
-  await openEdit();
-  check(await page.isVisible(box) && !(await page.isChecked(box)),
-    'admin: a library without brandingImagePathTrifold opens with "Has a tri-fold logo" unchecked');
-  check(await page.evaluate(() => document.querySelector('label:has(#admin-field-has-trifold-logo)').textContent.trim()) === 'Has a tri-fold logo',
-    'admin: the checkbox reads "Has a tri-fold logo"');
-  check(await pathHint() === TRIFOLD_PATH, `admin: the hint names ${TRIFOLD_PATH}`, await pathHint());
-  let call = await saveForm();
-  check(call.path === 'libraries-public/test' && !('brandingImagePathTrifold' in call.data) && call.data.brandingImagePath === BIFOLD_PATH,
-    'admin: saved unchecked, the document has no brandingImagePathTrifold', JSON.stringify(call));
-
-  await openEdit();
-  await page.check(box);
-  call = await saveForm();
-  check(call.data.brandingImagePathTrifold === TRIFOLD_PATH && call.data.brandingImagePath === BIFOLD_PATH
-      && call.data.displayName === 'Test Library' && call.data.disableAutodrafter === true,
-    'admin: checked, save writes brandingImagePathTrifold (derived from the ID) and keeps the other fields', JSON.stringify(call.data));
-
-  await openEdit();
-  check(await page.isChecked(box), 'admin: reopened, the checkbox reads the saved field as checked');
-  call = await saveForm();
-  check(call.data.brandingImagePathTrifold === TRIFOLD_PATH,
-    'admin: an unrelated re-save (whole-document setDoc) keeps brandingImagePathTrifold', JSON.stringify(call.data));
-
-  await openEdit();
-  await page.uncheck(box);
-  call = await saveForm();
-  check(!('brandingImagePathTrifold' in call.data) && call.data.brandingImagePath === BIFOLD_PATH,
-    'admin: unchecked and saved, the field is removed', JSON.stringify(call.data));
-  await openEdit();
-  check(!(await page.isChecked(box)), 'admin: reopened after that, the checkbox is unchecked');
-  await page.click('#admin-library-cancel-btn');
-
-  // Create mode.
-  await page.click('#admin-add-library-btn');
-  await page.waitForFunction(() => !document.getElementById('admin-library-modal').hidden);
-  check(!(await page.isChecked(box)), 'admin: a new library starts with "Has a tri-fold logo" unchecked');
-  await page.fill('#admin-field-library-id', 'newlib');
-  check(await pathHint() === 'assets/img/libraries/newlib/logo-trifold.png', 'admin: the hint follows the typed library ID', await pathHint());
-  await page.fill('#admin-field-display-name', 'New Library');
-  await page.check(box);
-  call = await saveForm();
-  check(call.path === 'libraries-public/newlib' && call.data.brandingImagePathTrifold === 'assets/img/libraries/newlib/logo-trifold.png'
-      && call.data.brandingImagePath === 'assets/img/libraries/newlib/logo.png',
-    'admin: a new library saved checked gets both derived paths', JSON.stringify(call));
-  check(adm.errors.length === 0, 'no page errors (admin console)', adm.errors.join(' | '));
-  await adm.context.close();
 } finally {
   await browser.close();
   server.close();
