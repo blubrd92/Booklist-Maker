@@ -137,6 +137,8 @@ export default [
         requestAnimationFrame: "readonly",
         // Service worker globals (background.js)
         btoa: "readonly",
+        Blob: "readonly",
+        createImageBitmap: "readonly",
         importScripts: "readonly",
         // Extension API. All extension code calls `browser.*` (the
         // webextension-polyfill provides it in Chrome/Edge; Firefox
@@ -196,6 +198,9 @@ export default [
       "tests/",
       // Vendored third-party library, shipped as-is; not our code to lint.
       "extension/vendor/",
+      // Gitignored scratch output of the tri-fold checks (diff images,
+      // one-off probes); never committed, so never linted.
+      "tools/trifold-check/out/",
     ],
   },
 ];

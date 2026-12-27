@@ -150,10 +150,34 @@ browser.contextMenus.onClicked.addListener((info) => {
 // the manifest already grants (and never the gateway API), only image
 // types, and only up to a size no real cover approaches. Plain http is
 // still accepted on those hosts because older Syndetics links use it.
-const COVER_HOST_SUFFIXES = ['syndetics.com', 'hoopladigital.com', 'bibliocommons.com'];
+// btol.com is Content Cafe (contentcafe2.btol.com).
+const COVER_HOST_SUFFIXES = ['syndetics.com', 'hoopladigital.com', 'btol.com', 'bibliocommons.com'];
 const BLOCKED_COVER_HOSTS = ['gateway.bibliocommons.com'];
 const COVER_TYPES = /^image\/(jpe?g|png|gif|webp)$/i;
 const MAX_COVER_BYTES = 5 * 1024 * 1024; // real covers are ~30-500 KB
+
+/** The image type a file's first bytes name, for a server that doesn't say. */
+function sniffImageType(bytes) {
+  const starts = (...sig) => sig.every((b, i) => bytes[i] === b);
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+  return '';
+}
+
+/**
+ * Some providers answer for a title they have no cover for with an empty
+ * image a pixel or so across. Embedded, that would count as a cover.
+ */
+async function isEmptyImage(blob) {
+  if (typeof createImageBitmap !== 'function') return false;
+  try {
+    const { width, height } = await createImageBitmap(blob);
+    return width < 10 || height < 10;
+  } catch {
+    return false; // Not ours to judge; the type check has passed.
+  }
+}
 
 function isAllowedCoverUrl(url) {
   let u;
@@ -191,14 +215,15 @@ async function fetchImageAsDataUrl(url) {
     if (declared > MAX_COVER_BYTES) return { ok: false, reason: 'too-large' };
     const blob = await resp.blob();
     if (blob.size > MAX_COVER_BYTES) return { ok: false, reason: 'too-large' };
-    const mime = blob.type.split(';')[0].trim().toLowerCase();
-    if (!COVER_TYPES.test(mime)) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let mime = blob.type.split(';')[0].trim().toLowerCase();
+    if (!COVER_TYPES.test(mime)) mime = sniffImageType(bytes);
+    if (!mime) {
       // Defensive: if the server returns text/html (a 200 error page
       // disguised as HTTP success) we'd otherwise embed garbage.
       return { ok: false, reason: 'not-an-image' };
     }
-    const buf = await blob.arrayBuffer();
-    const bytes = new Uint8Array(buf);
+    if (await isEmptyImage(new Blob([bytes], { type: mime }))) return { ok: false, reason: 'no-cover' };
     let binary = '';
     for (let i = 0; i < bytes.length; i++) {
       binary += String.fromCharCode(bytes[i]);

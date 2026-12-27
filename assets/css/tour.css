@@ -405,10 +405,12 @@ body.tour-active #speechBubble {
   align-self: center;
 }
 
-#tour-button:hover {
+#tour-button:hover:not(:disabled) {
   background: #fff;
   color: var(--primary-color, #5c6bc0);
 }
+/* While a PDF is being made (updateExportLocks in app.js). */
+#tour-button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Phones (the tool's 768px phone layout): the panel spans the width and
    positionPanel() in tour.js docks it to the top or bottom edge, away from

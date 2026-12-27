@@ -18,7 +18,9 @@ PDF export already use (the export scales by `CONFIG.PDF_CANVAS_SCALE`,
    owner says otherwise (stage 8). While it is false, booklister.org shows no
    trace of the tri-fold: no control, no markup visible, no behavior change.
    On `*.pages.dev` previews and on localhost, `?trifold=1` makes the format
-   available, mirroring how `?library=` works there.
+   available, mirroring how `?library=` works there. On previews the
+   preview chip also has a remembered Tri-fold switch, and the `trifold`
+   branch alias starts with it on (CLAUDE.md, Tri-fold section).
 3. **Everything in CLAUDE.md still applies**: no Firebase on the public tool,
    the IIFE/module split, `npm run stamp` after any local CSS/JS edit, lint
    and tests before committing, the `.font-select` and `[hidden]` traps, the
@@ -67,8 +69,17 @@ its cover box.
   covers (common on children's books) and square ones (music, many
   audiobooks) keep their proportions. The owner rejected top-aligning covers
   and rejected wrapping text around the image instead of the box.
-- **Type**: unchanged defaults (title 13 pt, author 12 pt, description 11 pt)
-  and still user-adjustable through the existing controls.
+- **Type**: the tri-fold starts with its own, narrower type: title Oswald
+  11 pt bold, author line Oswald 10 pt (not bold), description Source Sans 3
+  11 pt. (The bifold: Georgia 13, Calibri bold 12, Calibri 11.) The owner's
+  pick after printing it (O27, DECISIONS.md A72),
+  and still user-adjustable through the existing controls. The Title, Author
+  and Description boxes show and change the format on screen; each format
+  keeps its own (DECISIONS.md A45). A font, color, bold or italic changed on
+  the bifold carries to the tri-fold until it is changed there; sizes never do.
+- **Description length**: the Magic button writes one description, for the
+  format on screen: at most 295 characters on the bifold, 260 on the
+  tri-fold. Switching never changes a description (DECISIONS.md O25).
 - **Text column**: the rest of the panel's content width after the cover box
   and the 10 px gap. (The bifold fixes it at 360 px; the tri-fold column
   follows the panel.)
@@ -83,10 +94,15 @@ its cover box.
     `.line-spacing`, `.align-toggle`).
   - Bifold with wrapping off must render exactly as today
     (`check:bifold`).
-- **Measured fit** (4 per panel, wrapping on, mixed cover shapes): about
-  65 px between blocks at typical description lengths; about 15 px when
-  every description is at the Magic button's ~293-character ceiling.
-  Nothing runs off the page.
+- **Measured fit** (4 per panel, wrapping on, mixed cover shapes, the type
+  above; least gap between two blocks): 76 px with descriptions of 157
+  characters, 65 at 190 and 49 at 223; 22 px at 285 characters with the author
+  lines the app writes (`By Name - CALL`), and 11 px with every description
+  at the Magic button's ~293-character ceiling. Nothing overflows, so none
+  of these show the fit warning (`chunks/4.2.mjs`). With the
+  bifold's type the last two were 4 px and 0, 4.4 px short in the inside left.
+  Real titles and author lines are longer: DECISIONS.md A57 has the lengths
+  they allow, and A18 the owner's open question, how full is too full.
 
 ## 4. How many titles, and where
 
@@ -177,10 +193,11 @@ setting, adapted to the narrow cover rather than squeezed onto it.
   existing UI conventions, logged in `DECISIONS.md` and reviewed at the
   stage 2 checkpoint. If it lands in the header, it needs a
   `MOBILE_MENU_CONTROLS` entry.
-- The tour always runs in bifold and restores the user's format afterwards.
+- The tour runs in the format the user is in and gives everything back
+  afterwards (O19; until chunk 10.2 it always ran in the bifold).
 
 ## 9. Out of scope
 
-Magic button draft length, the Looks feature (dark), the browser extension,
-the privacy and terms pages (no data handling changes), a text-only panel on
-the flap (possible later; panels come from one table).
+The Looks feature (dark), the privacy and terms pages (no data handling changes), a text-only panel on
+the flap (possible later; panels come from one table). Draft length and the browser extension were out
+of scope until round two (O19, PLAN.md stages 9 to 11).

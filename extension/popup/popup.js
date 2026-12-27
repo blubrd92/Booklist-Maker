@@ -22,6 +22,9 @@ const selectAllBtn = document.getElementById('select-all');
 const firstNBtns = document.querySelectorAll('.first-n-btn');
 const selectNoneBtn = document.getElementById('select-none');
 const sortSelect = document.getElementById('sort-select');
+const loadStripEl = document.getElementById('load-strip');
+const loadStatusEl = document.getElementById('load-status');
+const loadMoreBtn = document.getElementById('load-more');
 
 // Record-mode els
 const recordPreviewEl = document.getElementById('record-preview');
@@ -35,9 +38,10 @@ const copyBtn = document.getElementById('copy-list');
 const clearBtn = document.getElementById('clear-list');
 const savedIndicator = document.getElementById('saved');
 
-// A Booklister booklist holds 13-15 titles depending on whether the QR
-// and branding blocks are on. The toolbar exposes one button per choice
-// (First 13 / 14 / 15) so each click runs the action regardless of state
+// A Booklister booklist holds 13-15 titles as a bifold and 18-20 as a
+// tri-fold, depending on whether the QR and branding blocks are on. The
+// toolbar exposes one button per choice (popup.html's data-n is the only
+// place the numbers live) so each click runs the action regardless of state
 // — a <select> would only fire `change` on actual value change, leaving
 // the user unable to re-apply the value already shown.
 const RECORD_PATH_RE = /\/v2\/record\//;
@@ -52,6 +56,7 @@ let activeTabId = null;
 let pageOrderBooks = []; // curator's order, as extracted from the page
 let books = []; // [{bibId, title, subTitle, author, callNumber, coverUrl}, ...]
 let selected = new Set(); // bibIds
+const rowOf = new Map(); // book -> its row in the list
 
 // ── Tab switching ──
 function showTab(name) {
@@ -90,6 +95,8 @@ function renderBookRow(book, { selectable }) {
   thumb.className = 'thumb';
   thumb.alt = '';
   // Raw http(s) cover URL; an <img> tag loads it directly, no CORS needed.
+  // Lazy, because a long list has hundreds.
+  thumb.loading = 'lazy';
   if (book.coverUrl) thumb.src = book.coverUrl;
 
   const info = document.createElement('div');
@@ -132,15 +139,23 @@ function showCaptureSubview(which) {
 }
 
 // ── Capture pane: list mode ──
+// Rows are kept and only new or misplaced ones are put in, so titles that
+// arrive while someone scrolls or tabs through the list don't move them.
 function renderList() {
-  listEl.replaceChildren();
-  for (const book of books) {
-    listEl.appendChild(renderBookRow(book, { selectable: true }));
-  }
+  books.forEach((book, i) => {
+    let row = rowOf.get(book);
+    if (!row) {
+      row = renderBookRow(book, { selectable: true });
+      rowOf.set(book, row);
+    }
+    row.querySelector('input').checked = selected.has(book.bibId);
+    if (listEl.children[i] !== row) listEl.insertBefore(row, listEl.children[i] || null);
+  });
 }
 
 function updateCount() {
-  const n = selected.size;
+  // Not selected.size: a title that is on the list twice has two rows.
+  const n = books.filter((b) => selected.has(b.bibId)).length;
   selectedCountEl.textContent = `${n} of ${books.length} selected`;
   captureListBtn.disabled = n === 0;
   captureListBtn.textContent = n === 0
@@ -148,12 +163,14 @@ function updateCount() {
     : `Capture ${n} ${n === 1 ? 'title' : 'titles'}`;
 }
 
+// All and First N work on the titles loaded so far, once, when pressed:
+// titles loaded later come in unchecked.
 selectAllBtn.addEventListener('click', () => {
   selected = new Set(books.map((b) => b.bibId));
   renderList();
   updateCount();
 });
-// Each First-N button selects that many books. Three separate buttons
+// Each First-N button selects that many books. Separate buttons
 // (not one <select>) so the click always runs the action, including
 // when the user re-clicks the same N.
 for (const btn of firstNBtns) {
@@ -174,13 +191,79 @@ selectNoneBtn.addEventListener('click', () => {
 // Re-order the rows per the Sort dropdown. Selection is untouched (it's
 // a bibId Set). Sort intentionally resets to List order on every popup
 // open — it's a per-capture mode, not a persisted preference.
-if (sortSelect) {
-  sortSelect.addEventListener('change', () => {
-    books = window.BooklisterHelperSort.sortBooks(pageOrderBooks, sortSelect.value);
-    renderList();
-    updateCount();
-  });
+sortSelect.addEventListener('change', () => {
+  books = window.BooklisterHelperSort.sortBooks(pageOrderBooks, sortSelect.value);
+  listEl.replaceChildren();
+  renderList();
+  updateCount();
+});
+
+// ── Lists longer than the 20 titles the page starts with ──
+// Nothing is loaded until the user asks. One press of "Load next 20" is one
+// press of the page's own button, which the content script does (loadNext in
+// content.js), answering with the list as it then is.
+let lastReply = null; // { state, loaded, total, batch, ... } as the page last told us
+let loadingMore = false;
+
+function showLoadState() {
+  const { state, loaded, total, batch } = lastReply;
+  const left = total - loaded;
+  const progress = left > 0 ? `${loaded} of ${total}` : String(loaded);
+  // Not while trying again: it would also leave a second failure unannounced.
+  if (state === 'failed' && !loadingMore) loadStatusEl.textContent = `Stopped at ${progress}`;
+  // The page's button went and never came back: Try again could not help.
+  else if (state === 'stuck') loadStatusEl.textContent = `Stopped at ${progress}. Reload page.`;
+  else loadStatusEl.textContent = left > 0 || state === 'more' || loadingMore ? `Showing ${progress}` : '';
+
+  if (loadingMore) loadMoreBtn.textContent = 'Loading…';
+  else if (state === 'failed') loadMoreBtn.textContent = 'Try again';
+  else if (left > 0) loadMoreBtn.textContent = left < batch ? `Load last ${left}` : `Load next ${batch}`;
+  else loadMoreBtn.textContent = 'Load more';
+  // Not `disabled`, which would take the keyboard's focus off it.
+  loadMoreBtn.setAttribute('aria-disabled', String(loadingMore));
+  const gone = state !== 'more' && state !== 'failed';
+  // The Sort box, because Enter pressed once more does no harm there.
+  if (gone && document.activeElement === loadMoreBtn) sortSelect.focus();
+  loadMoreBtn.classList.toggle('hidden', gone);
+  loadStripEl.classList.toggle('hidden', gone && !loadStatusEl.textContent);
 }
+
+function addTitles(bibs) {
+  const known = new Map(pageOrderBooks.map((b) => [b.bibId, b]));
+  const added = [];
+  for (const bib of bibs) {
+    const book = known.get(bib.bibId);
+    if (!book) {
+      added.push(bib);
+    } else if (!book.coverUrl && bib.coverUrl) {
+      // Its card was read before the page had put the cover in.
+      book.coverUrl = bib.coverUrl;
+      rowOf.get(book).querySelector('.thumb').src = bib.coverUrl;
+    }
+  }
+  if (added.length === 0) return;
+  pageOrderBooks = pageOrderBooks.concat(added);
+  books = window.BooklisterHelperSort.sortBooks(pageOrderBooks, sortSelect.value);
+  renderList();
+  updateCount();
+}
+
+loadMoreBtn.addEventListener('click', async () => {
+  if (loadingMore) return;
+  loadingMore = true;
+  showLoadState();
+  let reply = null;
+  try {
+    reply = await browser.tabs.sendMessage(activeTabId, { type: 'load-next-titles', shown: lastReply.loaded });
+  } catch {
+    // The tab was reloaded or left.
+  }
+  loadingMore = false;
+  if (reply) addTitles(reply.bibs);
+  lastReply = reply || { ...lastReply, state: 'failed' };
+  showLoadState();
+  if (books.length === 0 && lastReply.state === 'done') showNoTitles();
+});
 
 captureListBtn.addEventListener('click', () => {
   if (selected.size === 0 || activeTabId === null) return;
@@ -201,6 +284,11 @@ captureListBtn.addEventListener('click', () => {
   window.close();
 });
 
+function showNoTitles() {
+  captureMessage.textContent = 'No titles found on this list page.';
+  showCaptureSubview('message');
+}
+
 async function initListMode() {
   showCaptureSubview('loading');
   let resp;
@@ -211,20 +299,25 @@ async function initListMode() {
     showCaptureSubview('message');
     return;
   }
-  if (!resp || !resp.ok || !Array.isArray(resp.bibs) || resp.bibs.length === 0) {
-    captureMessage.textContent = 'No titles found on this list page.';
-    showCaptureSubview('message');
+  const bibs = resp && resp.ok && Array.isArray(resp.bibs) ? resp.bibs : [];
+  // A first page of nothing but web links can still have titles after it.
+  if (bibs.length === 0 && resp?.state !== 'more') {
+    showNoTitles();
     return;
   }
-  pageOrderBooks = resp.bibs;
-  if (sortSelect) sortSelect.value = 'list';
+  pageOrderBooks = bibs;
+  sortSelect.value = 'list';
   books = pageOrderBooks.slice();
-  // Default selection: everything. The All / First N / None controls and
-  // the per-row checkboxes let the user narrow it down.
-  selected = new Set(books.map((b) => b.bibId));
+  // Default selection: the titles the page arrived with, which is the whole
+  // list up to 20, and the same start whether a long one's later titles were
+  // already loaded or not. The All / First N / None controls and the per-row
+  // checkboxes take it from there.
+  selected = new Set(books.slice(0, resp.firstPage || books.length).map((b) => b.bibId));
   renderList();
   updateCount();
   showCaptureSubview('list');
+  lastReply = resp;
+  showLoadState();
 }
 
 // ── Capture pane: record mode ──

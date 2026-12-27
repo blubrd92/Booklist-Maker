@@ -7,7 +7,14 @@
 
   const CONFIG = {
     // Layout
+    // The bifold's title slots (CONFIG.FORMATS.bifold.maxBooks[0]).
     TOTAL_SLOTS: 15,
+    // Slots every list holds underneath, in every format: the largest
+    // format's title limit (the tri-fold's 20). A format shows and counts
+    // only its first FORMATS[f].maxBooks[0] (BookUtils.getFormatBooks),
+    // so a bifold hides titles 16-20 rather than dropping them, and a
+    // file saved before the tri-fold (15 slots) is padded to this.
+    LIST_SLOTS: 20,
     SLOTS_PER_INSIDE_PANEL: 5,
     BACK_COVER_START_INDEX: 10,
 
@@ -25,12 +32,246 @@
     // Collage generation
     MIN_COVERS_FOR_COLLAGE: 12,
     MAX_COVERS_FOR_COLLAGE: 20,
-    COLLAGE_COVER_COUNTS: [12, 16, 20],
-    // Collage canvas geometry in inches (rendered at PDF_DPI, so
-    // 5x8in = 3000x4800px). Shared by createCollageCanvas and the
-    // Looks gallery preview renders so both use identical geometry.
-    COLLAGE_WIDTH_IN: 5,
-    COLLAGE_HEIGHT_IN: 8,
+    // The most work BookUtils.planTilted spends looking for the best Tilted
+    // cover, in covers placed plus lines compared (it finishes the placement
+    // it is on). A title bar of up to 30% of the page needs 250,000 or less
+    // at every setting measured; without a limit one filling the page took
+    // up to 1.2 million. Too low a limit changes covers people already have.
+    TILTED_SEARCH_LIMIT: 300000,
+
+    // Tri-fold format (docs/trifold/), launched December 26, 2026. To pull
+    // it back set this to false, never revert the code: older code cuts a
+    // 20-title list to 15 (docs/trifold/PLAN.md, "Checkpoint E: launch").
+    TRIFOLD_ENABLED: true,
+    // localStorage key for the preview chip's Tri-fold toggle ('1' / '0').
+    // Read and written on *.pages.dev only (app.js, preview-helper.js).
+    PREVIEW_TRIFOLD_STORAGE_KEY: 'booklister.previewTrifold',
+    // Smallest header size worked out from the bifold's, in points (the
+    // size boxes' own min). One the user types is kept as typed.
+    HEADER_SIZE_MIN_PT: 8,
+    // The list text styles that carry from the bifold to a format that
+    // has none of its own (BookUtils.getListStyles). Sizes do not.
+    LIST_STYLES_CARRIED: ['font', 'color', 'bold', 'italic'],
+    // The format a list has when nothing says otherwise (ui.format).
+    DEFAULT_FORMAT: 'bifold',
+
+    // Everything format-specific, one entry per format, in CSS pixels at
+    // 96 px/in (the unit of the preview and the PDF export). The numbers
+    // come from docs/trifold/SPEC.md. The bifold entry must equal what
+    // the code uses today; tests/config.test.js ties it to the older
+    // constants above and below (TOTAL_SLOTS, MAX_BOOKS_*,
+    // COVER_THUMB_*, FRONT_COVER_*, BRANDING_*), which stay
+    // until the code reading them moves to this table.
+    //
+    // - label: what the format switch calls the format, for messages.
+    // - pages: the two printed pages, left to right, each panel with its
+    //   element id (no '#'), width, role: 'titles' (title blocks
+    //   only), 'back' (titles, then the QR block and the logo), 'front'
+    //   (the cover), and name: what the fit warning calls the panel
+    //   (user-facing, lower case). Each page's widths sum to the 1056 px
+    //   sheet.
+    // - panelPaddingPx: left, right and top padding of every panel, and
+    //   the bottom padding unless a title block is last in the panel, in
+    //   which case it is titleLastPaddingBottomPx (the descender buffer).
+    // - titlesPerPanel / titleOrder: list order fills the panels in
+    //   titleOrder, titlesPerPanel each; the back panel gives one title's
+    //   place to each back element shown (QR block, logo).
+    // - maxBooks: title limit indexed by how many back elements are
+    //   shown (0, 1 or 2). maxBooks[0] is also the format's slot count:
+    //   the leading slots of the list it shows and counts
+    //   (BookUtils.getFormatSlotCount); the rest of LIST_SLOTS is hidden.
+    // - coverBox / blockGapPx / textColumnPx: a title block's cover box,
+    //   the gap after it, and the text column (null: the rest of the
+    //   panel's content width).
+    // - qr: the QR block's height and gap, and the on-page size of the
+    //   code itself (always generated at QR_SIZE_PX).
+    // - logoBox / frontCoverBox: on-page boxes; *UploadHint is the
+    //   [works, ideal] pixel size the uploader's hint text names.
+    // - collageCanvas: the generated cover in canvas pixels. Stored in
+    //   pixels, not inches, because the tri-fold's 3.1875 in is 1912.5 px
+    //   at 600 DPI and a canvas would truncate that to 1912.
+    // - coverCounts / defaultCoverCount / extraCoversGrid: the collage
+    //   cover counts offered, the default, and whether covers past the
+    //   default count can come from the extra covers grid (without it,
+    //   every cover comes from the list). No count belongs to two formats
+    //   (BookUtils.countUsesExtraCovers).
+    // - starsOnSwitch: whether switching to this format stars the next
+    //   titles its cover needs (BookUtils.pickSwitchStars, DECISIONS.md
+    //   A40).
+    // - keepsUploadOnCountChange: whether picking another count leaves an
+    //   uploaded front cover in its box (DECISIONS.md A28). The bifold
+    //   empties or replaces it, as it always has.
+    // - classicGrids: Classic's [columns, rows] for each cover count.
+    // - classicSideShare: the space at each side of a Classic row, as a
+    //   share of the space between its covers, by cover count (missing =
+    //   1, all equal). The tri-fold's six rows of 18 leave more width over
+    //   than they can use (DECISIONS.md A31).
+    // - classicNoHeaderAspect: with no header, Classic's rows close up over
+    //   the title bar's place and covers may grow as tall as this width /
+    //   height (2:3, a book's own shape) to fill the page (DECISIONS.md
+    //   A35). null = the bifold, which leaves the bar's margins empty, as
+    //   it always has.
+    // - coversStandOnShelf: with shelves on and Stretch off, whether a
+    //   square or wide cover stands on its shelf (A31). The bifold centers
+    //   it above the shelf, as it always has.
+    // - honeycomb: the white line between cells, and how many heights the
+    //   comb is tried at above 100% Cover Size (BookUtils.planHoneycomb).
+    // - jigsaw: BookUtils.planJigsaw's options. For both, the tri-fold's
+    //   are what its narrow page needs (measured, DECISIONS.md A30) and
+    //   the bifold's are the original values.
+    // - masonry / staggered: null = the bifold's fixed columns and rows.
+    //   Otherwise BookUtils.planMasonry / planStaggered choose per list:
+    //   the fewest columns or rows, from this many up, at which every
+    //   title shows whole. maxCost: above it (gaps nearly lined up, or
+    //   slivers at the page edge; 0 is ideal) one more is tried; higher
+    //   means larger covers and more slivers. maxBarMove: how far Masonry
+    //   may move the title bar from Classic, Center and Lower, as a share
+    //   of the page (DECISIONS.md A32, A33).
+    // - headerSizesPt: the front cover header's starting sizes: shared
+    //   styling, then lines 1 to 3 of per-line styling. Every other
+    //   format's follow the bifold's in the proportion these two entries
+    //   set until one is typed there (BookUtils.getHeaderSizes). The
+    //   tri-fold's were measured at its 1913 px (DECISIONS.md A29).
+    // - listStyles: the starting type of each title's text, keyed by the
+    //   Text & Styling tab's boxes (title, author, desc). The bifold's
+    //   must match index.html (config test). Another format shows its own
+    //   until something is changed there, except that a font, color, bold
+    //   or italic changed on the bifold carries over
+    //   (LIST_STYLES_CARRIED, BookUtils.getListStyles; DECISIONS.md A45).
+    //   The tri-fold's are the owner's pick after printing it (O27, A72),
+    //   from the type study's sheet 3 (A44).
+    // - tiltedCoverShare: Tilted at 100% Cover Size draws covers whose
+    //   whole set, one of each title with its gutters, takes this share of
+    //   the page beside the title bar (BookUtils.planTilted; measured in
+    //   DECISIONS.md A34). null = the bifold's own patterns in app.js,
+    //   hand-tuned for 12, 16 and 20 covers.
+    // - pages[].foldTicks: print a small gray tick at the top and bottom of
+    //   each fold. Only on the tri-fold's inside, the side that faces you
+    //   while you fold it (DECISIONS.md A73).
+    // - foldHint: how to fold it, added to the "PDF download started"
+    //   message. '' = the bifold, which needs no telling. It names the
+    //   front cover, not left or right, because those swap when the sheet
+    //   is turned over (DECISIONS.md A38).
+    // - wrapDescriptionDefault: whether descriptions flow under the cover
+    //   box by default (each format remembers its own setting).
+    // - drafterTarget: the word target the Magic button asks for in this
+    //   format, over DRAFTER_DEFAULTS (BookUtils.getDrafterConfig). A max
+    //   below the usual one tells the script to hold the description to 260
+    //   characters instead of 295. At the measured characters a word, 40 to
+    //   42 words are 216 to 239 in English (5.4 to 5.7) and 248 to 281 in
+    //   Spanish (6.2 to 6.7).
+    FORMATS: {
+      bifold: {
+        label: 'Bifold',
+        pages: [
+          { id: 'print-page-1', panels: [
+            { id: 'back-cover-panel', widthPx: 528, role: 'back', name: 'back cover' },
+            { id: 'front-cover-panel', widthPx: 528, role: 'front', name: 'front cover' },
+          ] },
+          { id: 'print-page-2', panels: [
+            { id: 'inside-left-panel', widthPx: 528, role: 'titles', name: 'inside left' },
+            { id: 'inside-right-panel', widthPx: 528, role: 'titles', name: 'inside right' },
+          ] },
+        ],
+        panelPaddingPx: 24,
+        titleLastPaddingBottomPx: 27,
+        titlesPerPanel: 5,
+        titleOrder: ['inside-left-panel', 'inside-right-panel', 'back-cover-panel'],
+        maxBooks: [15, 14, 13],
+        coverBox: { widthPx: 110, heightPx: 132 },
+        blockGapPx: 10,
+        textColumnPx: 360,
+        // placeholderFontPt: the empty blurb's hint text size, null = the
+        // blurb's own size.
+        qr: { blockHeightPx: 144, codePx: 144, gapPx: 14, placeholderFontPt: null },
+        logoBox: { widthPx: 480, heightPx: 144 },
+        logoUploadHint: [[1500, 450], [3000, 900]],
+        frontCoverBox: { widthPx: 480, heightPx: 768 },
+        frontCoverUploadHint: [[1500, 2400], [3000, 4800]],
+        collageCanvas: { widthPx: 3000, heightPx: 4800 },
+        coverCounts: [12, 16, 20],
+        defaultCoverCount: 12,
+        extraCoversGrid: true,
+        starsOnSwitch: false,
+        keepsUploadOnCountChange: false,
+        classicGrids: { 12: [3, 4], 16: [4, 4], 20: [4, 5] },
+        classicSideShare: {},
+        classicNoHeaderAspect: null,
+        coversStandOnShelf: false,
+        honeycomb: { linePt: 6, phases: 4 },
+        jigsaw: { maxRows: 7, apart: false },
+        masonry: null,
+        staggered: null,
+        headerSizesPt: { simple: 40, lines: [35, 25, 20] },
+        listStyles: {
+          title: { font: "'Georgia', serif", sizePt: 13, color: '#000000', bold: false, italic: false },
+          author: { font: "'Calibri', sans-serif", sizePt: 12, color: '#000000', bold: true, italic: false },
+          desc: { font: "'Calibri', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
+        },
+        tiltedCoverShare: null,
+        foldHint: '',
+        wrapDescriptionDefault: false,
+        drafterTarget: {},
+      },
+      trifold: {
+        label: 'Tri-fold',
+        // The flap and the inside right are the two faces of one panel,
+        // 1/16 in narrower so it tucks in and the brochure closes flat.
+        pages: [
+          { id: 'print-page-1', panels: [
+            { id: 'flap-panel', widthPx: 348, role: 'titles', name: 'flap' },
+            { id: 'back-cover-panel', widthPx: 354, role: 'back', name: 'back' },
+            { id: 'front-cover-panel', widthPx: 354, role: 'front', name: 'front cover' },
+          ] },
+          { id: 'print-page-2', foldTicks: true, panels: [
+            { id: 'inside-left-panel', widthPx: 354, role: 'titles', name: 'inside left' },
+            { id: 'inside-middle-panel', widthPx: 354, role: 'titles', name: 'inside middle' },
+            { id: 'inside-right-panel', widthPx: 348, role: 'titles', name: 'inside right' },
+          ] },
+        ],
+        panelPaddingPx: 24,
+        titleLastPaddingBottomPx: 27,
+        titlesPerPanel: 4,
+        // Inside spread first, then the flap, then the back.
+        titleOrder: ['inside-left-panel', 'inside-middle-panel', 'inside-right-panel', 'flap-panel', 'back-cover-panel'],
+        maxBooks: [20, 19, 18],
+        // The bifold box's 5:6 shape at 86 %.
+        coverBox: { widthPx: 95, heightPx: 114 },
+        blockGapPx: 10,
+        textColumnPx: null,
+        // The empty blurb's 230-character hint fits the ~160 x 132 px box
+        // only at 8.5 pt or less (measured; decision A11), so 8 pt.
+        qr: { blockHeightPx: 144, codePx: 120, gapPx: 14, placeholderFontPt: 8 },
+        logoBox: { widthPx: 306, heightPx: 144 },
+        logoUploadHint: [[950, 450], [1900, 900]],
+        frontCoverBox: { widthPx: 306, heightPx: 768 },
+        frontCoverUploadHint: [[950, 2400], [1900, 4800]],
+        collageCanvas: { widthPx: 1913, heightPx: 4800 },
+        coverCounts: [15, 18],
+        defaultCoverCount: 15,
+        extraCoversGrid: false,
+        starsOnSwitch: true,
+        keepsUploadOnCountChange: true,
+        classicGrids: { 15: [3, 5], 18: [3, 6] },
+        classicSideShare: { 18: 0.6 },
+        classicNoHeaderAspect: 2 / 3,
+        coversStandOnShelf: true,
+        honeycomb: { linePt: 4, phases: 24 },
+        jigsaw: { maxRows: 10, apart: true },
+        masonry: { minColumns: 3, maxCost: 0.6, maxBarMove: 0.04 },
+        staggered: { minRows: 4, maxCost: 0.6 },
+        headerSizesPt: { simple: 20, lines: [22, 17, 14] },
+        listStyles: {
+          title: { font: "'Oswald', sans-serif", sizePt: 11, color: '#000000', bold: true, italic: false },
+          author: { font: "'Oswald', sans-serif", sizePt: 10, color: '#000000', bold: false, italic: false },
+          desc: { font: "'Source Sans 3', sans-serif", sizePt: 11, color: '#000000', bold: false, italic: false },
+        },
+        tiltedCoverShare: 0.6,
+        foldHint: 'Fold the front cover in last, so it ends on top.',
+        wrapDescriptionDefault: true,
+        drafterTarget: { TARGET_WORDS_MIN: 40, TARGET_WORDS_MAX: 42 },
+      },
+    },
 
     // QR Code
     QR_SIZE_PX: 900,
@@ -58,6 +299,9 @@
     // Timing
     NOTIFICATION_DURATION_MS: 3000,
     NOTIFICATION_DURATION_SUCCESS_MS: 1500,
+    // Messages of three or four sentences: titles hidden by a format
+    // switch, and an export with very tight panels.
+    NOTIFICATION_DURATION_LONG_MS: 9000,
     // Max notifications held while the tool is hidden (auth modal /
     // awaiting library config) before the oldest are dropped.
     MAX_DEFERRED_NOTIFICATIONS: 10,
@@ -74,6 +318,16 @@
     // bites on a remote cover whose host stops answering.
     IMAGE_LOAD_TIMEOUT_MS: 30000,
     PDF_RENDER_DELAY_MS: 300,
+    // Fit warning (docs/trifold/PLAN.md 4.3): a title panel warns when
+    // its contents need more than this many px beyond its content
+    // height. Absorbs subpixel layout rounding, nothing more.
+    FIT_WARNING_TOLERANCE_PX: 0.5,
+    // ...re-measured this long after the last change (typing, a style or
+    // a toggle). A check costs ~9 ms at zoom 1 and ~28 ms at other zooms
+    // (it re-lays the preview at the PDF's zoom 1; measured on a 20-title
+    // tri-fold), so it waits out a burst of keystrokes instead of running
+    // per keystroke.
+    FIT_CHECK_DELAY_MS: 150,
     // Font dropdown type-ahead: pause longer than this and the typed
     // buffer resets, so the next keystroke starts a fresh match.
     FONT_TYPEAHEAD_RESET_MS: 800,
@@ -444,6 +698,7 @@
     //     modal and shippable via a client push. The max is 45, down
     //     from 47: at 47 words a Spanish blurb (longer words) could run
     //     past the script's print ceiling and draw a trim revision.
+    //     The tri-fold asks for fewer: FORMATS.trifold.drafterTarget.
     //   MIN_CHARS / MAX_CHARS / LENGTH_TOLERANCE (Apps Script only)
     //     — the server-side acceptance contract. Owned by the Apps
     //     Script so the precision band can be tuned there without
@@ -458,6 +713,16 @@
       DRAFT_COUNT: 3,
       MAX_RETRIES: 2,
     },
+
+    // Quick Add's "Draft descriptions for these titles": how many titles are
+    // drafted at once. The script's hourly cap covers every library together
+    // (300 by default), so a higher number spends it faster.
+    DRAFT_RUN_AT_ONCE: 3,
+
+    // The script's own default for how many drafts a person has a day, for
+    // the sentence that says what a run uses. A library's
+    // drafterDailyLimitPerPerson is shown in its place; the script decides.
+    DRAFTER_DAILY_LIMIT: 100,
   };
 
   // Expose globally

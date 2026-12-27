@@ -22,6 +22,15 @@
        prepare   - optional function to set up the view (open tabs, scroll, etc.)
        padding   - optional extra px around spotlight (default 8)
        condition - optional; step is skipped when it returns false
+
+     The tour runs in the format the user is in, so a step that is not true
+     of both formats says so:
+       {covers}, {coverCounts}, {bifoldTitles}, {trifoldTitles} in any text
+                    become the numbers in CONFIG.FORMATS (fillNumbers)
+       trifoldText - replaces the text in a tri-fold, on phones too, so a
+                    step with a phoneText uses the next one instead
+       trifoldNote - added to the text (or phoneText) in a tri-fold; may be
+                    a function, and '' adds nothing
      ---------------------------------------------------------------- */
 
   /**
@@ -38,6 +47,20 @@
   function drafterEnabled() {
     // Same test as isDrafterAvailable() in app.js: gated instances only.
     return !!(window.LIBRARY_CONFIG && !window.LIBRARY_CONFIG.disableAutodrafter && window.LIBRARY_REQUIRES_AUTH === true);
+  }
+
+  // The format switch ships hidden; init() in app.js shows it where the
+  // tri-fold is available. The step about it is the only one that asks.
+  function formatsOffered() {
+    const control = document.getElementById('format-control');
+    return !!control && !control.hidden;
+  }
+
+  // The format on screen, which is the user's: enterTourMode keeps it and
+  // the switch is off until the tour ends.
+  function tourFormat() {
+    const preview = document.getElementById('preview-area');
+    return (preview && preview.dataset.format) || CONFIG.DEFAULT_FORMAT;
   }
 
   const SECTION_ORDER = [
@@ -70,6 +93,7 @@
         },
         {
           target: '#preview-area',
+          trifoldText: "This is your live preview. The first page is the outside of the sheet: the flap, the back cover, and the front cover. The second page is the inside, three panels with your book entries.",
           text: "This is your live preview. The first page shows the front cover and back page of your list. The second page shows the inner pages with your book entries.",
           state: 'evaluating',
           padding: 4,
@@ -96,6 +120,17 @@
           padding: 6,
         },
         {
+          // Not last: a conditional step must sit inside its section.
+          target: '#format-control',
+          text: "The Format switch sets how the sheet folds. A bifold folds once and holds up to {bifoldTitles} titles. A tri-fold folds twice, into narrower panels, and holds up to {trifoldTitles}. The tour stays in the format you picked, so the switch is off until it ends.",
+          state: 'evaluating',
+          condition: formatsOffered,
+          prepare: function() {
+            const mainContent = document.querySelector('.main-content');
+            if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'instant' });
+          },
+        },
+        {
           target: '#list-name-input',
           text: "And right up here, give your booklist a name. It becomes the PDF filename when you export, so make it descriptive. You can change it anytime.",
           state: 'idle',
@@ -116,17 +151,8 @@
       icon: 'fa-solid fa-magnifying-glass',
       steps: [
         {
-          target: '.tab-btn[aria-controls="tab-search"]',
-          text: "The Search tab is where you find books to add to your list. Type a keyword, title, or author and hit Search. Open Library is the catalog behind the scenes.",
-          state: 'evaluating',
-          prepare: function() {
-            openSidebarTab('tab-search');
-          },
-          padding: 4,
-        },
-        {
           target: '#search-form',
-          text: "Start here. Type a keyword, title, or author into the search field and hit the Search button. Let me run a demo search for Discworld, a fantasy series by Terry Pratchett.",
+          text: "The Search tab is where you find books to add to your list. Type a keyword, title, or author and hit Search, and Open Library looks it up. Let me run a demo search for Discworld, a fantasy series by Terry Pratchett.",
           state: 'searching',
           prepare: function() {
             openSidebarTab('tab-search');
@@ -197,17 +223,17 @@
           phoneText: "Now let me load a sample Discworld booklist so you can see what a full list looks like. Don't worry, your own list is saved and will come back when the tour ends. Each entry shows the cover, title, author, and description. Tap any title to edit, star, move, or delete it.",
           state: 'excited',
           prepare: function() {
-            BooklistApp.applyState(TOUR_SAMPLE_STATE, { silent: true });
+            BooklistApp.applyState(tourSampleState(), { silent: true });
             scrollPreviewTo('print-page-2');
           },
           padding: 4,
         },
         {
           target: '#inside-left-panel .list-item:first-child .star-button',
-          text: "The star icon marks a book for the front cover collage. Star at least 12 books if you want to create one. This sample list already has 12 starred.",
+          text: "The star icon marks a book for the front cover collage. Star at least {covers} books if you want to create one. This sample list already has {covers} starred.",
           phoneSheet: true,
           phoneTarget: '#book-edit-star-btn',
-          phoneText: "Tapping a title opens this editor. Star for cover marks the title for the front cover collage. Star at least 12 if you want to create one. This sample list already has 12 starred.",
+          phoneText: "Tapping a title opens this editor. Star for cover marks the title for the front cover collage. Star at least {covers} if you want to create one. This sample list already has {covers} starred.",
           state: 'evaluating',
           prepare: function() {
             scrollPreviewTo('print-page-2');
@@ -312,7 +338,7 @@
         },
         {
           target: '#generate-cover-button',
-          text: "This button creates the collage. You'll find it in the Front Cover tab, right under the title text box. You need at least 12 starred books with covers. Let me set up the cover title and styling first, then we'll look at layouts.",
+          text: "This button creates the collage. You'll find it in the Front Cover tab, right under the title text box. You need at least {covers} starred books with covers. Let me set up the cover title and styling first, then we'll look at layouts.",
           state: 'excited',
           prepare: function() {
             // Keep the "not yet generated" state so back-navigation is clean
@@ -328,6 +354,9 @@
         {
           target: '#front-cover-uploader',
           text: "This is Classic layout. It's clean and straightforward, great for showing off the covers without distraction.",
+          trifoldNote: function() {
+            return TOUR_TRIFOLD_BOOKS.some(needsStandIn) ? 'The plain covers at the end are stand-ins.' : '';
+          },
           state: 'evaluating',
           prepare: function() {
             scrollPreviewTo('print-page-1');
@@ -371,7 +400,8 @@
         },
         {
           target: '.collage-cover-count-group',
-          text: "Pick 12, 16, or 20 covers for the cover collage. The 16 and 20 modes open extra cover slots below where you can add supplementary images.",
+          text: "Pick {coverCounts} covers for the cover collage. The 16 and 20 modes open extra cover slots below where you can add supplementary images.",
+          trifoldText: "Pick {coverCounts} covers for the cover collage. Every one comes from a starred title on your list, so the bigger cover needs more titles.",
           state: 'evaluating',
           prepare: function() {
             openSidebarTab('tab-front-cover');
@@ -398,6 +428,7 @@
         {
           target: '.tab-btn[aria-controls="tab-text-styling"]',
           text: "The Text Styling tab controls fonts, sizes, and colors for book titles, authors, and descriptions on the list page.",
+          trifoldNote: 'A tri-fold starts with type settings of its own. Its descriptions also run on below the cover, unless you turn off "Wrap under the cover" in the Description box.',
           state: 'evaluating',
           prepare: function() {
             openSidebarTab('tab-text-styling');
@@ -406,6 +437,7 @@
         },
         {
           target: '#back-cover-panel',
+          trifoldText: "This is the back cover, the middle panel of page 1. Your last titles go here, and it's where the QR code, the branding logo, and a short blurb sit.",
           text: "This is the back cover. It shares page 1 with the front cover, and it's where the QR code, the branding logo, and a short blurb sit.",
           state: 'evaluating',
           prepare: function() {
@@ -425,6 +457,7 @@
         {
           target: '#branding-uploader',
           text: "Add your library's logo or branding here. It appears on the back cover, giving the list a polished, official look. I'll add an example one for now.",
+          trifoldNote: 'A tri-fold can have a logo of its own; until you add one, it shows the logo from your bifold.',
           state: 'idle',
           prepare: function() {
             openSidebarTab('tab-back-cover');
@@ -483,6 +516,7 @@
         },
         {
           target: '#export-pdf-button',
+          trifoldNote: 'To fold it, turn the inside toward you, fold the right panel in, then the left panel over it.',
           text: "When everything looks right, hit Generate PDF. For best results, print at Default or Actual Size scaling, double-sided, and flip on short edge. Your booklist is going to look great!",
           phoneText: "When everything looks right, tap Generate PDF. Print at Default or Actual Size scaling, double-sided, flipped on the short edge. The PDF is full print resolution, so an older phone may not manage it; if so I'll say so, and a computer can finish the job from your saved list.",
           state: 'excited',
@@ -516,6 +550,10 @@
      SAMPLE BOOKLIST STATE (loaded during tour to show a complete list)
      Compact version: only the selected cover_id per book, no base64 images.
      Covers load from Open Library; collage is generated live.
+
+     This is the bifold's list. A tri-fold's is made from it by
+     tourSampleState(). tools/og-image/build.mjs reads this constant by
+     name, as a template.
      ---------------------------------------------------------------- */
   const TOUR_SAMPLE_STATE = {
     schema: 'booklist-v1',
@@ -539,6 +577,9 @@
     ],
     extraCollageCovers: [],
     ui: {
+      format: 'bifold',
+      // Each format's wrap default (CONFIG.FORMATS.*.wrapDescriptionDefault).
+      descriptionWrap: { bifold: false, trifold: true },
       stretchCovers: false, stretchBlockCovers: false,
       showQr: true, showBranding: true,
       // true mirrors index.html's default-checked "Style each line
@@ -550,6 +591,7 @@
       collageLayout: 'classic', showShelves: false,
       titleBarPosition: 'classic', tiltDegree: -25, tiltOffsetDirection: 'vertical',
       collageCoverCount: 12,
+      collageCoverCountTrifold: 15,
       qrCodeUrl: '',
       qrCodeText: '',
     },
@@ -633,10 +675,25 @@
             spacingPt: 5,
           },
         ],
+        trifoldSizesPt: { simple: null, lines: [null, null, null] },
       },
+      trifoldListStyles: { title: {}, author: {}, desc: {} },
     },
-    images: { frontCover: null, frontCoverIsAutoGenerated: false, branding: null },
+    images: { frontCover: null, frontCoverIsAutoGenerated: false, branding: null, brandingTrifold: null },
   };
+
+  // The titles a tri-fold's sample list adds, filling its 18 places beside
+  // the QR code and logo. Pictures: put the Open Library cover ID (the
+  // number in covers.openlibrary.org/b/id/<number>-L.jpg) in cover_ids; a
+  // title without one gets a plain drawn cover (drawStandInCover), and the
+  // step's sentence about those goes once every title here has its own.
+  const TOUR_TRIFOLD_BOOKS = [
+    { title: 'Pyramids', cover_ids: [14646151], description: "Teppic has just qualified as an assassin when his father dies and he inherits the throne of Djelibeybi, a tiny desert kingdom bankrupted by its pyramids. The one he orders for his father is far too big, and it starts to bend time itself." },
+    { title: 'Guards! Guards!', cover_ids: [13095550], description: "A secret society summons a dragon to put a puppet king on the throne of Ankh-Morpork, and the dragon has plans of its own. All that stands in its way is the Night Watch: a drunken captain, two unpromising men, and a very tall, very honest recruit named Carrot." },
+    { title: 'Witches Abroad', cover_ids: [14645790], description: "Magrat Garlick inherits a wand and an errand: stop a servant girl in far-off Genua from marrying a prince. Granny Weatherwax and Nanny Ogg come along, on broomsticks, to face a fairy godmother who forces happy endings on people whether they want them or not." },
+    { title: 'Feet of Clay', cover_ids: [14648799], description: "Two harmless old men are murdered, someone is slowly poisoning the city's ruler, and Ankh-Morpork's tireless clay golems are behaving strangely. Commander Vimes and the City Watch have to work out who is doing it, and how, before the city finds itself with a king." },
+    { title: 'Going Postal', cover_ids: [14646992], description: "Con man Moist von Lipwig is hanged, wakes up alive, and is offered a job: bring Ankh-Morpork's ruined Post Office back to life. That means mountains of undelivered letters, a golem for a parole officer, and a ruthless rival who owns the message towers." },
+  ];
 
 
   /* ----------------------------------------------------------------
@@ -697,6 +754,8 @@
   // ----------------------------------------------------------------
   const TOUR_QR_URL = 'https://en.wikipedia.org/wiki/Terry_Pratchett';
   const TOUR_QR_BLURB = "Welcome to the Discworld, a world on the back of a giant turtle, where Pratchett will make you laugh, make you think, and break your heart. Scan the code to learn more about the author, then find the books on the shelf.";
+  // The tri-fold's blurb box is narrower and holds about 130 characters.
+  const TOUR_QR_BLURB_TRIFOLD = "Welcome to the Discworld, a world on the back of a giant turtle. Scan the code to learn more about Terry Pratchett.";
   const TOUR_BRANDING_SRC = 'assets/img/tour-branding-folio.png';
 
   // Per-line cover header styling: title lines, the purple→blue
@@ -739,6 +798,50 @@
     if (stretchToggle) stretchToggle.checked = true;
   }
 
+  const needsStandIn = book => !book.cover_ids.length;
+
+  // A plain cover, title and author on a color, for a sample title whose
+  // Open Library cover ID is not known. Deliberately not cover art.
+  function drawStandInCover(title, author, color) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 400, 600);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 60px Georgia, serif';
+    title.split(' ').forEach(function(word, i) { ctx.fillText(word, 200, 170 + i * 74, 350); });
+    ctx.font = '30px Georgia, serif';
+    ctx.fillText(author, 200, 540, 350);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  }
+
+  // The sample list for the format the tour runs in. The bifold's is
+  // TOUR_SAMPLE_STATE as it stands. A tri-fold's has TOUR_TRIFOLD_BOOKS
+  // after the same 13 titles, and the first ones starred up to its cover
+  // count.
+  function tourSampleState() {
+    if (tourFormat() !== 'trifold') return TOUR_SAMPLE_STATE;
+    const colors = ['#2c5282', '#9b2c2c', '#276749', '#6b46c1', '#975a16'];
+    const author = TOUR_SAMPLE_STATE.books[0].author;
+    const added = TOUR_TRIFOLD_BOOKS.map(function(book, i) {
+      return Object.assign({
+        key: 'tour-trifold-' + (i + 1), isBlank: false, author: author, callNumber: '[Call #]',
+        authorDisplay: 'By ' + author + ' - Fiction Pratchett', currentCoverIndex: 0,
+        customCoverData: needsStandIn(book) ? drawStandInCover(book.title, author, colors[i % colors.length]) : null,
+      }, book);
+    });
+    const books = TOUR_SAMPLE_STATE.books.filter(function(book) { return !book.isBlank; }).concat(added);
+    return Object.assign({}, TOUR_SAMPLE_STATE, {
+      books: books.map(function(book, i) {
+        return Object.assign({}, book, { includeInCollage: i < CONFIG.FORMATS.trifold.defaultCoverCount });
+      }),
+      ui: Object.assign({}, TOUR_SAMPLE_STATE.ui, { format: 'trifold' }),
+    });
+  }
+
   // Mark the given layout option selected in the layout picker.
   function selectTourLayout(layoutName) {
     const selector = document.getElementById('collage-layout-selector');
@@ -774,7 +877,7 @@
   function applyTourQrText() {
     const qrText = document.getElementById('qr-code-text');
     if (!qrText) return;
-    qrText.innerText = TOUR_QR_BLURB;
+    qrText.innerText = tourFormat() === 'trifold' ? TOUR_QR_BLURB_TRIFOLD : TOUR_QR_BLURB;
     qrText.style.color = '';
     qrText.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -903,15 +1006,14 @@
     uploader.classList.remove('has-image');
   }
 
-  // Pre-warm cover images from the embedded TOUR_SAMPLE_STATE so
+  // Pre-warm cover images from the embedded sample list so
   // they're in the browser cache by the time step 9 loads the sample
   // booklist. Called at tour START (beginTour), giving 8 steps of
   // reading time for the images to arrive. When renderBooklist later
   // creates <img> elements with these URLs, the browser serves them
   // from cache instantly instead of showing white placeholders.
   function preloadTourCovers() {
-    if (!TOUR_SAMPLE_STATE || !TOUR_SAMPLE_STATE.books) return;
-    TOUR_SAMPLE_STATE.books.forEach(function(book) {
+    tourSampleState().books.forEach(function(book) {
       if (book.cover_ids && book.cover_ids.length > 0) {
         const idx = book.currentCoverIndex || 0;
         const coverId = book.cover_ids[idx];
@@ -1300,7 +1402,7 @@
       const chain = SECTION_ORDER.slice(0, targetIdx + 1);
       const needsSample = chain.some(id => SECTIONS[id] && SECTIONS[id].needsSampleState);
       if (needsSample) {
-        BooklistApp.applyState(TOUR_SAMPLE_STATE, { silent: true });
+        BooklistApp.applyState(tourSampleState(), { silent: true });
         // Let renderBooklist settle and the .list-item cover images
         // begin loading. 300ms is enough for the DOM to materialize
         // and for warmed (or fast) image fetches to complete.
@@ -1390,7 +1492,29 @@
   }
 
   function stepText(step) {
-    return (step.phoneText && isPhoneLayout()) ? step.phoneText : step.text;
+    let text = (step.phoneText && isPhoneLayout()) ? step.phoneText : step.text;
+    if (tourFormat() === 'trifold') {
+      const note = typeof step.trifoldNote === 'function' ? step.trifoldNote() : step.trifoldNote;
+      text = (step.trifoldText || text) + (note ? ' ' + note : '');
+    }
+    return fillNumbers(text);
+  }
+
+  // "15 or 18", "12, 16, or 20"
+  function orList(numbers) {
+    const last = numbers[numbers.length - 1];
+    return numbers.length > 2 ? numbers.slice(0, -1).join(', ') + ', or ' + last : numbers.join(' or ');
+  }
+
+  function fillNumbers(text) {
+    const spec = CONFIG.FORMATS[tourFormat()];
+    const numbers = {
+      covers: spec.defaultCoverCount,
+      coverCounts: orList(spec.coverCounts),
+      bifoldTitles: CONFIG.FORMATS.bifold.maxBooks[0],
+      trifoldTitles: CONFIG.FORMATS.trifold.maxBooks[0],
+    };
+    return text.replace(/\{(\w+)\}/g, function(all, name) { return numbers[name] || all; });
   }
 
   function showCurrentStep() {

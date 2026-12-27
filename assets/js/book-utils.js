@@ -76,14 +76,14 @@
      * @param {Array} extraCovers - The extraCollageCovers array
      * @param {boolean|number} modeOrCount - Either the legacy boolean
      *   (true = extended/20, false = standard/12) or a numeric cover
-     *   count (12, 16, or 20). Extras only count when the mode requires
-     *   more than MIN_COVERS_FOR_COLLAGE books.
+     *   count (one of a format's coverCounts). Extras only count at the
+     *   bifold's 16 and 20 (countUsesExtraCovers).
      * @returns {number}
      */
     countTotalCovers: function(booklist, extraCovers, modeOrCount) {
       const count = BookUtils.getRequiredCovers(modeOrCount);
       const booksWithCovers = BookUtils.getStarredBooksWithCovers(booklist);
-      const extraCount = count > CONFIG.MIN_COVERS_FOR_COLLAGE
+      const extraCount = BookUtils.countUsesExtraCovers(count)
         ? extraCovers.filter(function(ec) {
             return ec.coverData && !isPlaceholderUrl(ec.coverData);
           }).length
@@ -94,8 +94,8 @@
     /**
      * Determines the required number of covers based on mode.
      * Accepts either the legacy boolean (true = 20, false = 12) or a
-     * numeric cover count (12, 16, or 20). Any unknown value falls
-     * back to MIN_COVERS_FOR_COLLAGE.
+     * cover count some format offers (bifold 12, 16, 20; tri-fold 15,
+     * 18). Any unknown value falls back to MIN_COVERS_FOR_COLLAGE.
      * @param {boolean|number} modeOrCount
      * @returns {number}
      */
@@ -105,11 +105,287 @@
           ? CONFIG.MAX_COVERS_FOR_COLLAGE
           : CONFIG.MIN_COVERS_FOR_COLLAGE;
       }
-      if (typeof modeOrCount === 'number' &&
-          CONFIG.COLLAGE_COVER_COUNTS.indexOf(modeOrCount) !== -1) {
+      if (typeof modeOrCount === 'number' && Object.keys(CONFIG.FORMATS).some(function(f) {
+        return CONFIG.FORMATS[f].coverCounts.indexOf(modeOrCount) !== -1;
+      })) {
         return modeOrCount;
       }
       return CONFIG.MIN_COVERS_FOR_COLLAGE;
+    },
+
+    /**
+     * Whether a cover count draws on the extra covers grid: the bifold's
+     * 16 and 20. Not its default 12, and none of the tri-fold's, whose
+     * covers all come from the list.
+     * @param {number} count
+     * @returns {boolean}
+     */
+    countUsesExtraCovers: function(count) {
+      return Object.keys(CONFIG.FORMATS).some(function(f) {
+        const spec = CONFIG.FORMATS[f];
+        return spec.extraCoversGrid && count > spec.defaultCoverCount && spec.coverCounts.indexOf(count) !== -1;
+      });
+    },
+
+    /**
+     * Who holds the places a cover count has past the first 12 (the extra
+     * covers grid): starred titles 13 and up first, then the added covers.
+     * @param {Object} opts
+     * @param {number} opts.starred - starred titles with a cover
+     * @param {number} opts.added - covers added to the grid
+     * @param {number} opts.room - places past 12 (0, 4 or 8)
+     * @returns {{fromList: number, used: number, waiting: number, crowdedOut: number}}
+     *   places held by titles; added covers with a place; without one; and
+     *   how many of those would have one but for the starred titles
+     */
+    placeExtraCovers: function(opts) {
+      const fromList = Math.min(opts.room, Math.max(0, opts.starred - CONFIG.MIN_COVERS_FOR_COLLAGE));
+      const used = Math.min(opts.added, opts.room - fromList);
+      return { fromList: fromList, used: used, waiting: opts.added - used, crowdedOut: Math.min(opts.added, opts.room) - used };
+    },
+
+    /**
+     * Each format's cover count as saved: ui.collageCoverCount for the
+     * bifold (the field every version has read), ui.collageCoverCountTrifold
+     * for the tri-fold. Missing or unknown values take the format's
+     * default; states from before collageCoverCount carry the boolean
+     * ui.extendedCollageMode (true = 20) instead.
+     * @param {*} ui - a state's ui, or null for the defaults
+     * @returns {{bifold: number, trifold: number}} a new object
+     */
+    readCoverCounts: function(ui) {
+      const src = ui || {};
+      const read = function(format, value) {
+        const spec = CONFIG.FORMATS[format];
+        return spec.coverCounts.indexOf(value) !== -1 ? value : spec.defaultCoverCount;
+      };
+      const bifold = typeof src.collageCoverCount === 'number' ? src.collageCoverCount
+        : src.extendedCollageMode ? CONFIG.MAX_COVERS_FOR_COLLAGE : CONFIG.MIN_COVERS_FOR_COLLAGE;
+      return {
+        bifold: read('bifold', bifold),
+        trifold: read('trifold', src.collageCoverCountTrifold),
+      };
+    },
+
+    /**
+     * The front cover header's sizes in a format, in points: shared
+     * styling, then lines 1 to 3. The bifold's are the ones given. Another
+     * format shows the sizes typed there (`own`), and for the rest the
+     * bifold's in the proportion of the two formats' starting sizes
+     * (CONFIG.FORMATS headerSizesPt), so a header made larger on the
+     * bifold stays larger on the tri-fold's narrow cover too.
+     * @param {string} format
+     * @param {Array<number>} bifoldSizes - four sizes; one that is no
+     *   size (an emptied box) counts as the bifold's starting size
+     * @param {Array<?number>} own - four sizes typed in `format`, null
+     *   where none was
+     * @returns {Array<number>} a new array
+     */
+    getHeaderSizes: function(format, bifoldSizes, own) {
+      const flat = function(f) { return [CONFIG.FORMATS[f].headerSizesPt.simple].concat(CONFIG.FORMATS[f].headerSizesPt.lines); };
+      const starts = flat('bifold');
+      const target = flat(format);
+      return starts.map(function(start, i) {
+        const base = bifoldSizes[i] > 0 ? bifoldSizes[i] : start;
+        if (format === 'bifold') return base;
+        if (own[i] > 0) return own[i];
+        // Never lifted above the bifold's own size by the floor.
+        return Math.max(Math.min(CONFIG.HEADER_SIZE_MIN_PT, base), Math.round(base * target[i] / start));
+      });
+    },
+
+    /**
+     * Which header sizes are a format's own after its size boxes were
+     * edited: a size that differs from what the box would show by itself.
+     * An emptied box, or the following size typed back, follows the
+     * bifold again; a size already typed there stays typed even while it
+     * happens to equal the following one.
+     * @param {string} format
+     * @param {Array<number>} bifoldSizes - as for getHeaderSizes
+     * @param {Array<?number>} own - the format's own sizes so far
+     * @param {Array<number>} shown - what the four boxes hold now
+     * @returns {Array<?number>} a new array
+     */
+    pickOwnHeaderSizes: function(format, bifoldSizes, own, shown) {
+      const following = BookUtils.getHeaderSizes(format, bifoldSizes, []);
+      return shown.map(function(size, i) {
+        if (!(size > 0)) return null;
+        return size !== following[i] || own[i] === size ? size : null;
+      });
+    },
+
+    /**
+     * The tri-fold's own header sizes as saved in
+     * styles.coverTitle.trifoldSizesPt ({ simple, lines }, null where the
+     * size follows the bifold's). Files without it follow throughout.
+     * @param {*} value
+     * @returns {Array<?number>} four entries: shared, then lines 1 to 3
+     */
+    readOwnHeaderSizes: function(value) {
+      const src = (value && typeof value === 'object') ? value : {};
+      const lines = Array.isArray(src.lines) ? src.lines : [];
+      return [src.simple, lines[0], lines[1], lines[2]].map(function(v) {
+        return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+      });
+    },
+
+    /**
+     * The type of each title's text in a format, for the Title, Author and
+     * Description boxes. The bifold's is the one given. Another format
+     * shows what was set there (`own`); then a font, color, bold or italic
+     * changed on the bifold (CONFIG.LIST_STYLES_CARRIED); then its own
+     * starting value (CONFIG.FORMATS listStyles). Sizes never carry: the
+     * columns are too different.
+     * @param {string} format
+     * @param {Object} bifold - { title, author, desc }, each { font,
+     *   sizePt, color, bold, italic }
+     * @param {Object} own - the same shape, holding only what was set in
+     *   `format`
+     * @returns {Object} the same shape, complete
+     */
+    getListStyles: function(format, bifold, own) {
+      const starts = CONFIG.FORMATS.bifold.listStyles;
+      const target = CONFIG.FORMATS[format].listStyles;
+      const styles = {};
+      Object.keys(starts).forEach(function(group) {
+        styles[group] = {};
+        Object.keys(starts[group]).forEach(function(field) {
+          const base = bifold[group][field];
+          const mine = own[group]?.[field];
+          const carries = CONFIG.LIST_STYLES_CARRIED.includes(field)
+            && base !== '' && base !== starts[group][field];
+          if (format === 'bifold') styles[group][field] = base;
+          else if (mine !== undefined) styles[group][field] = mine;
+          else styles[group][field] = carries ? base : target[group][field];
+        });
+      });
+      return styles;
+    },
+
+    /**
+     * Which list text styles are a format's own after its boxes were
+     * edited: those that differ from what the box would show by itself.
+     * An emptied size box, or a value set back, follows again; a value
+     * already set there stays set even while it happens to equal the
+     * following one.
+     * @param {string} format
+     * @param {Object} bifold - as for getListStyles
+     * @param {Object} own - the format's own styles so far
+     * @param {Object} shown - what the boxes hold now, complete
+     * @returns {Object} a new object, holding only the format's own
+     */
+    pickOwnListStyles: function(format, bifold, own, shown) {
+      const following = BookUtils.getListStyles(format, bifold, {});
+      const picked = {};
+      Object.keys(following).forEach(function(group) {
+        picked[group] = {};
+        Object.keys(following[group]).forEach(function(field) {
+          const value = shown[group][field];
+          if (field === 'sizePt' && !(value > 0)) return;
+          if (value !== following[group][field] || own[group]?.[field] === value) picked[group][field] = value;
+        });
+      });
+      return picked;
+    },
+
+    /**
+     * The tri-fold's own list text styles as saved in
+     * styles.trifoldListStyles ({ title, author, desc }, each holding only
+     * what was set there). Files without it follow throughout; a value the
+     * boxes could not show is dropped.
+     * @param {*} value
+     * @returns {Object} { title, author, desc }
+     */
+    readOwnListStyles: function(value) {
+      const isFlag = function(v) { return typeof v === 'boolean'; };
+      const valid = {
+        font: function(v) { return CONFIG.FONTS.some(function(font) { return font.value === v; }); },
+        sizePt: function(v) { return typeof v === 'number' && Number.isFinite(v) && v > 0; },
+        color: function(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v); },
+        bold: isFlag,
+        italic: isFlag,
+      };
+      const own = {};
+      Object.keys(CONFIG.FORMATS.bifold.listStyles).forEach(function(group) {
+        const src = value?.[group];
+        own[group] = {};
+        Object.keys(valid).forEach(function(field) {
+          const v = src?.[field];
+          // Color boxes hold lower case, and what they hold is compared.
+          if (valid[field](v)) own[group][field] = field === 'color' ? v.toLowerCase() : v;
+        });
+      });
+      return own;
+    },
+
+    /**
+     * How many of the shown titles keep their star when a state is
+     * applied. Both formats share the stars, and the tri-fold's 15 or 18
+     * is more than a 12-cover bifold draws, so a state from a version that
+     * knows this (it carries collageCoverCountTrifold), or a tri-fold list,
+     * keeps every star: the cover takes the first ones it needs. Any other
+     * state is from an older bifold-only version, where a missing star
+     * field reads as starred, and is cut as it always was: to 12, or to
+     * the 15 slots when the count takes extra covers.
+     * @param {*} ui - the state's ui
+     * @returns {number}
+     */
+    getRestoredStarLimit: function(ui) {
+      const src = ui || {};
+      if (src.collageCoverCountTrifold !== undefined || src.format === 'trifold') return Infinity;
+      return BookUtils.countUsesExtraCovers(BookUtils.readCoverCounts(src).bifold)
+        ? CONFIG.TOTAL_SLOTS : CONFIG.MIN_COVERS_FOR_COLLAGE;
+    },
+
+    /**
+     * The titles to star when a larger cover count is picked: unstarred
+     * ones with a cover, in list order, until `limit` are starred. Stars
+     * already there stay and count toward the limit.
+     * @param {Array} books - the format's slots
+     * @param {number} limit
+     * @returns {Array} the books to star, the same objects
+     */
+    pickAutoStars: function(books, limit) {
+      const room = Math.max(0, limit - BookUtils.getStarredBooks(books).length);
+      return books.filter(function(b) {
+        return !b.isBlank && !b.includeInCollage && BookUtils.hasValidCover(b);
+      }).slice(0, room);
+    },
+
+    /**
+     * The titles to star when a list is switched to a format whose cover
+     * needs more: the ones with a cover after the last starred title, until
+     * `needed` starred titles have one. Never an earlier title, so the
+     * first stars, which are the ones the other format's cover draws, stay
+     * the same. None for a list with fewer than `enough` to begin with: it
+     * had no full cover, so its stars are still being chosen.
+     * @param {Array} books - the new format's slots
+     * @param {number} needed - its cover count
+     * @param {number} enough - the cover count of the format just left
+     * @returns {Array} the books to star, the same objects
+     */
+    pickSwitchStars: function(books, needed, enough) {
+      const have = BookUtils.getStarredBooksWithCovers(books).length;
+      if (have < enough) return [];
+      const last = books.reduce(function(at, b, i) { return !b.isBlank && b.includeInCollage ? i : at; }, -1);
+      return books.slice(last + 1).filter(function(b) {
+        return !b.isBlank && BookUtils.hasValidCover(b);
+      }).slice(0, Math.max(0, needed - have));
+    },
+
+    /**
+     * Classic's grid for a number of covers (CONFIG.FORMATS[f].classicGrids
+     * and classicSideShare); a number no format offers gets the 12-cover
+     * grid. sideShare is the space at each side of a row as a share of the
+     * space between its covers.
+     * @param {number} count
+     * @returns {{cols: number, rows: number, sideShare: number}}
+     */
+    getClassicGrid: function(count) {
+      const key = Object.keys(CONFIG.FORMATS).find(function(k) { return !!CONFIG.FORMATS[k].classicGrids[count]; });
+      const spec = CONFIG.FORMATS[key || 'bifold'];
+      const n = key ? count : CONFIG.MIN_COVERS_FOR_COLLAGE;
+      return { cols: spec.classicGrids[n][0], rows: spec.classicGrids[n][1], sideShare: spec.classicSideShare[n] ?? 1 };
     },
 
     /**
@@ -956,7 +1232,7 @@
      *
      * Intentionally NOT checked (treated as "settings, not content"):
      * style customizations from captureStyleGroups, layout choice,
-     * tilt/title-bar settings, collage cover count, visibility toggles
+     * tilt/title-bar settings, both cover counts, visibility toggles
      * (showQr / showBranding). Those have no visible effect without
      * content, so a draft that has only these is still "empty" for
      * the purposes of the restored-toast.
@@ -991,6 +1267,801 @@
       return null;
     },
 
+    /**
+     * Which format a list is saved as and which one it renders in.
+     * `saved` is a known CONFIG.FORMATS key, else CONFIG.DEFAULT_FORMAT
+     * (a missing ui.format, from a file older than the tri-fold, is
+     * bifold). `shown` is `saved` when the tri-fold is available and the
+     * default otherwise, so a tri-fold list opened on booklister.org
+     * before launch renders as a bifold yet is saved back as 'trifold'.
+     * @param {*} value - ui.format as read from a state
+     * @param {boolean} trifoldAvailable - BookUtils.isTrifoldAvailable(...)
+     * @returns {{saved: string, shown: string}}
+     */
+    resolveFormat: function(value, trifoldAvailable) {
+      const formats = CONFIG.FORMATS || {};
+      const saved = (typeof value === 'string' && Object.prototype.hasOwnProperty.call(formats, value))
+        ? value
+        : CONFIG.DEFAULT_FORMAT;
+      const shown = (trifoldAvailable === true || saved === CONFIG.DEFAULT_FORMAT) ? saved : CONFIG.DEFAULT_FORMAT;
+      return { saved, shown };
+    },
+
+    /**
+     * Whether the tri-fold format may be offered on this page. Always
+     * when the flag is on. Otherwise:
+     * - localhost and 127.0.0.1: only when the query string carries
+     *   `trifold=1` (the check:bifold and tri-fold chunk scripts rely on
+     *   exactly this, so nothing else counts there).
+     * - Cloudflare Pages previews (`*.pages.dev`): `trifold=1` turns it
+     *   on and `trifold=0` off for that load; with neither, the preview
+     *   chip's remembered toggle decides (`remembered`, the raw
+     *   localStorage value: '1' on, '0' off); with nothing remembered,
+     *   it is on for the trifold branch's own alias
+     *   (`trifold.<project>.pages.dev`) and off everywhere else.
+     * - Every other host (booklister.org, library subdomains): never.
+     *   The parameter and `remembered` are ignored, so booklister.org
+     *   shows no trace of the format while CONFIG.TRIFOLD_ENABLED is
+     *   false.
+     * @param {{enabled?: boolean, hostname?: string, search?: string, remembered?: (string|null)}} opts
+     *   enabled: CONFIG.TRIFOLD_ENABLED; hostname / search: from
+     *   window.location; remembered: localStorage
+     *   CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY, read by the caller on
+     *   `*.pages.dev` only.
+     * @returns {boolean}
+     */
+    isTrifoldAvailable: function(opts) {
+      const o = opts || {};
+      if (o.enabled === true) return true;
+      const host = typeof o.hostname === 'string' ? o.hostname.toLowerCase() : '';
+      const localHost = host === 'localhost' || host === '127.0.0.1';
+      const previewHost = host.endsWith('.pages.dev');
+      if (!localHost && !previewHost) return false;
+      const search = typeof o.search === 'string' ? o.search : '';
+      const param = new URLSearchParams(search).get('trifold');
+      if (param === '1') return true;
+      if (localHost) return false;
+      if (param === '0') return false;
+      if (o.remembered === '1') return true;
+      if (o.remembered === '0') return false;
+      return host.split('.')[0] === 'trifold';
+    },
+
+    /**
+     * How the two printed pages are laid out in a format, from
+     * CONFIG.FORMATS: each page's panels with their width, and the fold
+     * lines (x offsets from the page's left edge, at every boundary
+     * between two panels). `centreFold` says whether one of those folds
+     * is the page's centre, which is the bifold's `.page-divider`;
+     * `foldsPx` lists only the others, which the editor draws as
+     * `.fold-line` elements. `hiddenPanelIds` are the panels some other
+     * format has and this one does not (the markup carries every
+     * format's panels). An unknown format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {{pages: Array<{id: string, panels: Array<{id: string, widthPx: number}>, centreFold: boolean, foldsPx: number[], foldTicks: boolean}>, hiddenPanelIds: string[]}}
+     */
+    getPageLayout: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      const shown = new Set();
+      const pages = spec.pages.map(function(pageSpec) {
+        const total = pageSpec.panels.reduce(function(sum, p) { return sum + p.widthPx; }, 0);
+        const folds = [];
+        let x = 0;
+        pageSpec.panels.forEach(function(p, i) {
+          shown.add(p.id);
+          x += p.widthPx;
+          if (i < pageSpec.panels.length - 1) folds.push(x);
+        });
+        return {
+          id: pageSpec.id,
+          panels: pageSpec.panels.map(function(p) { return { id: p.id, widthPx: p.widthPx }; }),
+          centreFold: folds.indexOf(total / 2) !== -1,
+          foldsPx: folds.filter(function(f) { return f !== total / 2; }),
+          foldTicks: !!pageSpec.foldTicks,
+        };
+      });
+      const hidden = [];
+      Object.keys(formats).forEach(function(k) {
+        formats[k].pages.forEach(function(pageSpec) {
+          pageSpec.panels.forEach(function(p) {
+            if (!shown.has(p.id) && hidden.indexOf(p.id) === -1) hidden.push(p.id);
+          });
+        });
+      });
+      return { pages: pages, hiddenPanelIds: hidden };
+    },
+
+    /**
+     * How many of a list's slots a format shows and counts: its title
+     * limit with no back elements (CONFIG.FORMATS[f].maxBooks[0]), 15 for
+     * the bifold and 20 for the tri-fold. Every list holds
+     * CONFIG.LIST_SLOTS underneath; slots past this count are kept, not
+     * shown. An unknown format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {number}
+     */
+    getFormatSlotCount: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      return formats[key].maxBooks[0];
+    },
+
+    /**
+     * The slots of a list a format shows and counts: the leading
+     * getFormatSlotCount(format) entries, the same objects (not copies).
+     * Anything that stars, counts or gathers covers walks this rather
+     * than the whole list, so a title the format hides (16-20 on the
+     * bifold) can never be starred onto its cover or counted toward it.
+     * @param {Array} booklist
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {Array}
+     */
+    getFormatBooks: function(booklist, format) {
+      if (!Array.isArray(booklist)) return [];
+      return booklist.slice(0, this.getFormatSlotCount(format));
+    },
+
+    /**
+     * Where a format's title slots go: its title panels in list order
+     * (CONFIG.FORMATS[f].titleOrder), each with the list index of its
+     * first slot and its number of slots (titlesPerPanel), and `back`
+     * true for the back panel, whose QR block and logo take some of its
+     * slots (see getBackTitleSlots). Bifold: inside left 1-5, inside
+     * right 6-10, back 11-15. Tri-fold: inside left 1-4, middle 5-8,
+     * inside right 9-12, flap 13-16, back 17-20. The slots add up to
+     * getFormatSlotCount(format). An unknown format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {Array<{id: string, start: number, slots: number, back: boolean}>}
+     */
+    getTitlePanels: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      const backIds = [];
+      spec.pages.forEach(function(pageSpec) {
+        pageSpec.panels.forEach(function(p) { if (p.role === 'back') backIds.push(p.id); });
+      });
+      return spec.titleOrder.map(function(id, i) {
+        return {
+          id: id,
+          start: i * spec.titlesPerPanel,
+          slots: spec.titlesPerPanel,
+          back: backIds.indexOf(id) !== -1,
+        };
+      });
+    },
+
+    /**
+     * How many back-panel elements (QR block, logo) are shown.
+     * @param {boolean} showQr
+     * @param {boolean} showBranding
+     * @returns {number} 0, 1 or 2
+     */
+    countBackElements: function(showQr, showBranding) {
+      return (showQr ? 1 : 0) + (showBranding ? 1 : 0);
+    },
+
+    /**
+     * A format's title limit with `backElements` (0-2) of the QR block and
+     * logo shown: CONFIG.FORMATS[f].maxBooks[n]. Bifold 15 / 14 / 13,
+     * tri-fold 20 / 19 / 18. Out-of-range counts are clamped.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {number} backElements
+     * @returns {number}
+     */
+    getMaxBooks: function(format, backElements) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const limits = formats[key].maxBooks;
+      const n = Math.max(0, Math.min(limits.length - 1, Math.floor(Number(backElements) || 0)));
+      return limits[n];
+    },
+
+    /**
+     * How many title blocks the back panel shows: its slots less one per
+     * shown QR block or logo (each takes one title's place). Bifold
+     * 5 / 4 / 3, tri-fold 4 / 3 / 2.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {number} backElements - 0, 1 or 2
+     * @returns {number}
+     */
+    getBackTitleSlots: function(format, backElements) {
+      const back = this.getTitlePanels(format).filter(function(p) { return p.back; })[0];
+      if (!back) return 0;
+      const max = this.getMaxBooks(format, backElements);
+      return Math.max(0, back.slots - (this.getFormatSlotCount(format) - max));
+    },
+
+    /**
+     * Whether a format's title panel carries its blocks' controls (drag
+     * handle, position box, star, delete) on the right instead of the
+     * left: true for a title panel that is the last panel of its page, so
+     * its controls hang off the sheet's right edge rather than over the
+     * page. The bifold's inside right; the tri-fold's inside right too
+     * (the flap, back, inside left and middle keep them on the left).
+     * False for any id the format has no title panel for. An unknown
+     * format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {string} panelId - a panel element id (no '#')
+     * @returns {boolean}
+     */
+    isControlsRightPanel: function(format, panelId) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      if (formats[key].titleOrder.indexOf(panelId) === -1) return false;
+      return formats[key].pages.some(function(pageSpec) {
+        const last = pageSpec.panels[pageSpec.panels.length - 1];
+        return !!last && last.id === panelId;
+      });
+    },
+
+    /**
+     * What the fit warning calls a format's panel: its `name` in
+     * CONFIG.FORMATS ('inside left', 'inside middle', 'flap', 'back'...),
+     * or the id itself for a panel the format does not have. An unknown
+     * format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @param {string} panelId - a panel element id (no '#')
+     * @returns {string}
+     */
+    getPanelName: function(format, panelId) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      let name = null;
+      formats[key].pages.forEach(function(pageSpec) {
+        pageSpec.panels.forEach(function(p) { if (p.id === panelId && p.name) name = p.name; });
+      });
+      return name || String(panelId);
+    },
+
+    /**
+     * Whether a panel's contents fit its space (PLAN.md 4.3): `needPx` is
+     * the sum of its pieces' natural heights (each title block, QR block
+     * or logo as tall as its contents, unsqueezed), `overPx` how far that
+     * passes `availablePx` (the panel's content height; negative is room
+     * to spare), and `overfull` whether it passes by more than the
+     * tolerance (CONFIG.FIT_WARNING_TOLERANCE_PX unless given), which only
+     * absorbs subpixel rounding. Non-finite or negative pieces count 0.
+     * @param {number} availablePx
+     * @param {number[]} piecesPx
+     * @param {number} [tolerancePx]
+     * @returns {{needPx: number, overPx: number, overfull: boolean}}
+     */
+    getPanelFit: function(availablePx, piecesPx, tolerancePx) {
+      const tol = (typeof tolerancePx === 'number' && isFinite(tolerancePx)) ? tolerancePx : CONFIG.FIT_WARNING_TOLERANCE_PX;
+      const pieces = Array.isArray(piecesPx) ? piecesPx : [];
+      const need = pieces.reduce(function(sum, h) {
+        return sum + ((typeof h === 'number' && isFinite(h) && h > 0) ? h : 0);
+      }, 0);
+      const avail = (typeof availablePx === 'number' && isFinite(availablePx)) ? availablePx : 0;
+      const over = need - avail;
+      return { needPx: need, overPx: over, overfull: over > tol };
+    },
+
+    /**
+     * Whether the QR blurb's text runs into its neighbours on the back
+     * panel. The blurb's block keeps its height (SPEC.md section 5)
+     * however long the text, so a long blurb spills out of it, evenly
+     * above and below, and getPanelFit's sum cannot see it. The panel
+     * spreads its pieces evenly, so the space either side of the block is
+     * (available - pieces) / (pieces - 1); past the first or last piece
+     * the limit is the panel's content edge.
+     * @param {Object} opts
+     * @param {number} opts.availablePx - the panel's content height
+     * @param {number[]} opts.piecesPx - the heights of the pieces that
+     *   print, top to bottom, the QR block among them
+     * @param {number} opts.index - the QR block's place in piecesPx
+     * @param {number} opts.abovePx - how far the text passes the block's top
+     * @param {number} opts.belowPx - how far it passes the block's bottom
+     * @param {number} [opts.freeBelowPx] - more room below the gap (an
+     *   empty logo box, which prints nothing)
+     * @param {number} [tolerancePx] - CONFIG.FIT_WARNING_TOLERANCE_PX unless given
+     * @returns {{overPx: number, crosses: boolean}} overPx: how far the
+     *   text passes the nearer limit (negative is room left)
+     */
+    getBlurbFit: function(opts, tolerancePx) {
+      const tol = (typeof tolerancePx === 'number' && isFinite(tolerancePx)) ? tolerancePx : CONFIG.FIT_WARNING_TOLERANCE_PX;
+      const n = opts.piecesPx.length;
+      const spare = Math.max(0, -this.getPanelFit(opts.availablePx, opts.piecesPx).overPx);
+      const gap = n > 1 ? spare / (n - 1) : 0;
+      const roomAbove = opts.index > 0 ? gap : 0;
+      // Alone in the panel, the block sits at the top.
+      const roomBelow = n === 1 ? spare : (opts.index < n - 1 ? gap + (opts.freeBelowPx || 0) : 0);
+      const over = Math.max(opts.abovePx - roomAbove, opts.belowPx - roomBelow);
+      return { overPx: over, crosses: over > tol };
+    },
+
+    /**
+     * The panels a message names: "the inside left panel", "the inside
+     * left and back panels", "the a, b and c panels"; '' for none.
+     * @param {string[]} names - as getPanelName gives them, in order
+     * @returns {{text: string, count: number}}
+     */
+    joinPanelNames: function(names) {
+      const list = (Array.isArray(names) ? names : []).filter(function(n) {
+        return typeof n === 'string' && n.trim();
+      });
+      if (!list.length) return { text: '', count: 0 };
+      if (list.length === 1) return { text: 'the ' + list[0] + ' panel', count: 1 };
+      return {
+        text: 'the ' + list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] + ' panels',
+        count: list.length,
+      };
+    },
+
+    /**
+     * The fit warning's sentence for the panels that do not fit, named
+     * as getPanelName gives them, in the order given; '' for none.
+     * "The text is very tight in the inside left panel, and lines may
+     * touch when printed. Shorten a description or author line there
+     * until this message clears." Two or more end "in each until ...".
+     * `blurb` names the QR code text as something to shorten: 'only'
+     * where it alone is too long (getBlurbFit), 'also' where title text is too.
+     * @param {string[]} names
+     * @param {{blurb: (string|null)}} [options]
+     * @returns {string}
+     */
+    formatFitWarning: function(names, options) {
+      const panels = this.joinPanelNames(names);
+      if (!panels.count) return '';
+      const blurb = options && options.blurb;
+      const what = blurb === 'only' ? 'the QR code text'
+        : blurb === 'also' ? 'a description, an author line or the QR code text'
+          : 'a description or author line';
+      return 'The text is very tight in ' + panels.text + ', and lines may touch when printed. Shorten '
+        + what + (panels.count === 1 ? ' there' : ' in each') + ' until this message clears.';
+    },
+
+    /**
+     * The fit warning's visible toolbar line, names first so a narrow
+     * toolbar's ellipsis can only cut the end of the list, never the
+     * instruction before a name: "Text too tight: inside left, inside
+     * middle, inside right"; '' for none. formatFitWarning's sentence
+     * goes in the line's title and the screen-reader status.
+     * @param {string[]} names
+     * @returns {string}
+     */
+    formatFitWarningShort: function(names) {
+      const list = (Array.isArray(names) ? names : []).filter(function(n) {
+        return typeof n === 'string' && n.trim();
+      });
+      if (!list.length) return '';
+      return 'Text too tight: ' + list.join(', ');
+    },
+
+    /**
+     * What a finished export adds while the fit warning shows (the
+     * toolbar line may be scrolled out of view): "Check the inside left
+     * panel before you print. Its text is very tight."; '' for none.
+     * @param {string[]} names
+     * @returns {string}
+     */
+    formatFitWarningExport: function(names) {
+      const panels = this.joinPanelNames(names);
+      if (!panels.count) return '';
+      return 'Check ' + panels.text + ' before you print. '
+        + (panels.count === 1 ? 'Its' : 'Their') + ' text is very tight.';
+    },
+
+    /**
+     * How many filled titles sit past the first `shown` slots, where the
+     * format on screen does not show them.
+     * @param {Array} booklist
+     * @param {number} shown - the format's title limit (getMaxBooks)
+     * @returns {number}
+     */
+    countHiddenTitles: function(booklist, shown) {
+      return (Array.isArray(booklist) ? booklist : []).filter(function(b, i) {
+        return i >= shown && !!b && !b.isBlank;
+      }).length;
+    },
+
+    /**
+     * The notice after a switch to a format that hides titles: "The
+     * bifold has room for 13 titles. The other 5 are hidden, not deleted.
+     * Switch back to Tri-fold to see them."
+     * @param {Object} opts
+     * @param {string} opts.format - the format now shown (CONFIG.FORMATS key)
+     * @param {string} opts.from - the format switched from
+     * @param {number} opts.room - titles the shown format has room for
+     * @param {number} opts.hidden - filled titles it hides
+     * @param {number} opts.seen - how many of those `from` shows (fewer
+     *   where its QR block or logo hid some already)
+     * @returns {string}
+     */
+    formatHiddenTitlesNotice: function(opts) {
+      const label = CONFIG.FORMATS[opts.format].label.toLowerCase();
+      return 'The ' + label + ' has room for ' + opts.room + ' titles. '
+        + (opts.hidden === 1 ? 'The other one is' : 'The other ' + opts.hidden + ' are')
+        + ' hidden, not deleted. Switch back to ' + CONFIG.FORMATS[opts.from].label + ' to see '
+        + (opts.hidden === 1 ? 'it' : opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + '.';
+    },
+
+    /**
+     * What a switch that starred titles says: "Starred the next 3 titles
+     * for the tri-fold's front cover." '' when it starred none.
+     * @param {string} format - the format now shown (CONFIG.FORMATS key)
+     * @param {number} count - titles it starred
+     * @returns {string}
+     */
+    formatSwitchStarsNotice: function(format, count) {
+      if (!count) return '';
+      return 'Starred the next ' + (count === 1 ? 'title' : count + ' titles') + ' for the '
+        + CONFIG.FORMATS[format].label.toLowerCase() + '\'s front cover.';
+    },
+
+    /**
+     * The notice after a switch that could not draw the front cover,
+     * because the format now shown has too few covers: "The front cover is
+     * still the tri-fold's: the bifold has 10 of the 12 covers a new one
+     * needs. Star or add more covers to redraw it." A kept cover whose size
+     * is no format's (one from an older version) is not said to be anyone's.
+     * @param {Object} opts
+     * @param {string} opts.format - the format now shown (CONFIG.FORMATS key)
+     * @param {boolean} opts.kept - a generated cover stayed in the box; false
+     *   when one was still being drawn and there is none to keep
+     * @param {?string} opts.madeFor - the format the kept cover was drawn
+     *   for (getCollageFormat), or null
+     * @param {number} opts.needed - covers the cover count asks for
+     * @param {number} opts.have - covers the shown format has for it
+     * @returns {string}
+     */
+    formatCoverShortNotice: function(opts) {
+      const name = function(f) { return CONFIG.FORMATS[f].label.toLowerCase(); };
+      const what = !opts.kept ? 'No new front cover was made'
+        : opts.madeFor ? 'The front cover is still the ' + name(opts.madeFor) + '\'s'
+          : 'The front cover was not redrawn';
+      return what + ': the ' + name(opts.format) + ' has ' + opts.have + ' of the ' + opts.needed
+        + ' covers a new one needs. Star or add more covers'
+        + (opts.kept ? ' to redraw it.' : ', then press Create Cover.');
+    },
+
+    /**
+     * The notice after a switch to a format whose starred titles take
+     * places its added covers held: "3 of your added covers don't fit
+     * beside 15 starred titles. They're kept: unstar titles to use them."
+     * '' when the stars took none.
+     * @param {Object} opts - placeExtraCovers' result, plus:
+     * @param {number} opts.starred - starred titles with a cover
+     * @returns {string}
+     */
+    formatCrowdedExtrasNotice: function(opts) {
+      if (!opts.crowdedOut) return '';
+      const one = opts.waiting === 1;
+      return opts.waiting + ' of your added covers ' + (one ? 'doesn\'t' : 'don\'t') + ' fit beside ' + opts.starred
+        + ' starred titles. ' + (one ? 'It\'s kept: unstar a title to use it.'
+          : 'They\'re kept: unstar titles to use ' + (opts.waiting > opts.crowdedOut ? 'more of them.' : 'them.'));
+    },
+
+    /**
+     * Under Quick Add's "Draft descriptions for these titles": what it uses.
+     * @param {number} count - titles this press of Add would draft; 0 when
+     *   the box has none yet
+     * @param {number} perDay - drafts a person usually has a day
+     * @returns {string}
+     */
+    formatDraftCost: function(count, perDay) {
+      return 'Uses ' + (count > 0 ? count : 'one') + ' of your drafts for today'
+        + (count > 0 ? '' : ' per title') + '. The usual limit is ' + perDay + ' a day.';
+    },
+
+    /**
+     * The line that shows a Quick Add drafting run is going.
+     * @param {Object} run
+     * @param {number} run.settled - titles finished, drafted or not
+     * @param {number} run.total
+     * @param {number} run.flying - titles being drafted now
+     * @param {boolean} run.stopped - no more will be asked for
+     * @returns {string}
+     */
+    formatDraftProgress: function(run) {
+      if (run.stopped) return 'Finishing the last ' + (run.flying === 1 ? 'one' : run.flying);
+      return 'Drafting ' + Math.min(run.settled + 1, run.total) + ' of ' + run.total;
+    },
+
+    /**
+     * What a Quick Add drafting run says when it ends; '' when every title
+     * it was for has gone from the list.
+     * @param {Object} run
+     * @param {number} run.done - drafted
+     * @param {number} run.failed - marked "[Description unavailable]"
+     * @param {number} run.left - left as they were, once it stopped
+     * @param {string} run.refusal - the drafter's own sentence, if that is
+     *   what stopped it
+     * @returns {string}
+     */
+    formatDraftRunResult: function(run) {
+      const total = run.done + run.failed + run.left;
+      if (!total) return '';
+      const of = run.done === total ? String(total) : run.done + ' of ' + total;
+      const parts = [
+        run.refusal || (run.left ? 'Stopped.' : ''),
+        'Drafted ' + of + (total === 1 ? ' description.' : ' descriptions.'),
+        run.failed ? run.failed + ' could not be drafted.' : '',
+        run.done ? 'Read ' + (run.done === 1 ? 'it' : 'them') + ' before you print.' : '',
+      ];
+      return parts.filter(Boolean).join(' ');
+    },
+
+    /**
+     * What a finished export adds when the app-made front cover it printed
+     * is still in the other format's shape; '' otherwise.
+     * @param {Object} opts
+     * @param {string} opts.format - the format printed
+     * @param {?string} opts.madeFor - the format the cover was drawn for
+     *   (getCollageFormat), or null
+     * @returns {string}
+     */
+    formatCoverExportNotice: function(opts) {
+      if (!opts.madeFor || opts.madeFor === opts.format) return '';
+      return 'The front cover could not be redrawn for the ' + CONFIG.FORMATS[opts.format].label.toLowerCase()
+        + ', so check it before you print.';
+    },
+
+    /**
+     * Which format a generated front cover was drawn for, by its size in
+     * pixels (each format's collageCanvas has its own).
+     * @param {number} width
+     * @param {number} height
+     * @returns {?string} a CONFIG.FORMATS key, or null for any other size
+     */
+    getCollageFormat: function(width, height) {
+      return Object.keys(CONFIG.FORMATS).find(function(f) {
+        const canvas = CONFIG.FORMATS[f].collageCanvas;
+        return canvas.widthPx === width && canvas.heightPx === height;
+      }) || null;
+    },
+
+    /**
+     * The "no empty slots" message where filled titles are hidden, '' when
+     * none are. "No empty title slots. 5 of your titles are hidden in
+     * this format. Switch to Tri-fold to see them, or remove a title
+     * first." With no roomier format to switch to (`other` null), the QR
+     * block or logo is what hides them, and the message says that. Where
+     * `other` would hide them all too (titles 19 and 20 beside the QR
+     * block and logo), it takes both steps, and the message says both:
+     * the bifold never shows them, whatever its toggles.
+     * @param {Object} opts
+     * @param {number} opts.hidden - filled titles the format hides
+     * @param {number} opts.seen - how many of those `other` would show
+     * @param {?string} opts.other - a CONFIG.FORMATS key, or null
+     * @returns {string}
+     */
+    formatNoEmptySlots: function(opts) {
+      if (!opts.hidden) return '';
+      const one = opts.hidden === 1;
+      const count = 'No empty title slots. ' + opts.hidden + ' of your titles ' + (one ? 'is' : 'are') + ' hidden ';
+      if (!opts.other) {
+        return count + 'to make room for the QR code or logo. Remove a title first, or turn off the QR / branding toggles to see '
+          + (one ? 'it' : 'them') + '.';
+      }
+      return count + 'in this format. Switch to ' + CONFIG.FORMATS[opts.other].label
+        + (opts.seen ? '' : ' and turn off the QR / branding toggles') + ' to see '
+        + (one ? 'it' : opts.seen && opts.seen < opts.hidden ? opts.seen + ' of them' : 'them') + ', or remove a title first.';
+    },
+
+    /**
+     * Where a paste has more titles than `format` holds: the roomiest
+     * format that holds more, "A tri-fold holds up to 20." '' when none does.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {string}
+     */
+    formatRoomierNote: function(format) {
+      const self = this;
+      const room = function(key) { return self.getMaxBooks(key, 0); };
+      const best = Object.keys(CONFIG.FORMATS).reduce(function(a, b) { return room(b) > room(a) ? b : a; }, format);
+      return best === format ? '' : 'A ' + CONFIG.FORMATS[best].label.toLowerCase() + ' holds up to ' + room(best) + '.';
+    },
+
+    /**
+     * The tri-fold logo a loaded state gives the list. Normally the one
+     * it carries: null there means the user deleted it. A state from
+     * before the tri-fold has no `brandingTrifold` key at all; if its
+     * bifold logo is this library's own, the list was using the library's
+     * logos, so it gets the library's tri-fold one too.
+     * @param {?Object} images - the state's `images`
+     * @param {?string} libraryBifold - the library's logo path, '' or null for none
+     * @param {?string} libraryTrifold - its tri-fold logo path
+     * @returns {?string}
+     */
+    pickLoadedTrifoldLogo: function(images, libraryBifold, libraryTrifold) {
+      const im = images || {};
+      if (Object.prototype.hasOwnProperty.call(im, 'brandingTrifold')) return im.brandingTrifold || null;
+      return this.isLibraryLogo(im.branding, libraryBifold) ? (libraryTrifold || null) : null;
+    },
+
+    /**
+     * Whether a logo is the library's own default: the same path, with or
+     * without a leading slash or a booklister.org origin.
+     * @param {?string} src
+     * @param {?string} path - the library's configured path
+     * @returns {boolean}
+     */
+    isLibraryLogo: function(src, path) {
+      if (typeof src !== 'string' || !src || !path) return false;
+      const bare = function(p) {
+        return String(p).replace(/^https?:\/\/([a-z0-9-]+\.)*booklister\.org(?=\/)/i, '').replace(/^\//, '');
+      };
+      return bare(src) === bare(path);
+    },
+
+    /**
+     * The back panel's QR block and logo box for a format, in CSS px,
+     * from CONFIG.FORMATS: the QR block spans the back's content width
+     * (its panel width less padding both sides) at qr.blockHeightPx, with
+     * the code qr.codePx square and qr.gapPx before it; the logo box is
+     * logoBox. Bifold: 480 x 144 block, 144 code, 480 x 144 logo.
+     * Tri-fold: 306 x 144 block, 120 code, 306 x 144 logo. An unknown
+     * format reads as the default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {{qrBlock: {widthPx: number, heightPx: number}, qrCodePx: number,
+     *   qrGapPx: number, logoBox: {widthPx: number, heightPx: number}}}
+     */
+    getBackPanelLayout: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      let back = null;
+      spec.pages.forEach(function(pageSpec) {
+        pageSpec.panels.forEach(function(p) { if (p.role === 'back') back = p; });
+      });
+      return {
+        qrBlock: { widthPx: back.widthPx - 2 * spec.panelPaddingPx, heightPx: spec.qr.blockHeightPx },
+        qrCodePx: spec.qr.codePx,
+        qrGapPx: spec.qr.gapPx,
+        qrPlaceholderFontPt: spec.qr.placeholderFontPt == null ? null : spec.qr.placeholderFontPt,
+        logoBox: { widthPx: spec.logoBox.widthPx, heightPx: spec.logoBox.heightPx },
+      };
+    },
+
+    /**
+     * A format's title block, in CSS px, from CONFIG.FORMATS (SPEC.md
+     * section 3): the cover box (coverBox), the block's minimum height
+     * (the box's height, so a short entry is never shorter than its
+     * cover), the gap between box and text (blockGapPx) and the text
+     * column (textColumnPx, or null where the column takes whatever the
+     * panel leaves after the box and the gap). Bifold: 110 x 132 box,
+     * min-height 132, gap 10, 360 px column. Tri-fold: 95 x 114 box,
+     * min-height 114, gap 10, column null. An unknown format reads as the
+     * default.
+     * @param {string} format - a CONFIG.FORMATS key
+     * @returns {{coverBox: {widthPx: number, heightPx: number}, minHeightPx: number,
+     *   gapPx: number, textColumnPx: (number|null)}}
+     */
+    getTitleBlockLayout: function(format) {
+      const formats = CONFIG.FORMATS || {};
+      const key = Object.prototype.hasOwnProperty.call(formats, format) ? format : CONFIG.DEFAULT_FORMAT;
+      const spec = formats[key];
+      return {
+        coverBox: { widthPx: spec.coverBox.widthPx, heightPx: spec.coverBox.heightPx },
+        minHeightPx: spec.coverBox.heightPx,
+        gapPx: spec.blockGapPx,
+        textColumnPx: spec.textColumnPx == null ? null : spec.textColumnPx,
+      };
+    },
+
+    /**
+     * Each format's "wrap descriptions under the cover box" setting
+     * (SPEC.md section 3), as saved in ui.descriptionWrap: one boolean
+     * per CONFIG.FORMATS key. A format missing from the value, or not a
+     * boolean there (a file older than the setting holds none), takes
+     * its wrapDescriptionDefault: tri-fold on, bifold off.
+     * @param {*} value - ui.descriptionWrap as read from a state
+     * @returns {Object<string, boolean>} a new object, every format keyed
+     */
+    readDescriptionWrap: function(value) {
+      const formats = CONFIG.FORMATS || {};
+      const src = (value && typeof value === 'object' && !Array.isArray(value)) ? value : {};
+      const out = {};
+      Object.keys(formats).forEach(function(key) {
+        out[key] = typeof src[key] === 'boolean' ? src[key] : !!formats[key].wrapDescriptionDefault;
+      });
+      return out;
+    },
+
+    /**
+     * Whether the page wraps descriptions: the shown format's setting,
+     * and never where the tri-fold is unavailable, so booklister.org
+     * renders every list as today while CONFIG.TRIFOLD_ENABLED is off (a
+     * file with the bifold's wrap turned on keeps it as saved).
+     * @param {Object<string, boolean>} wrap - readDescriptionWrap's result
+     * @param {string} format - the format shown
+     * @param {boolean} trifoldAvailable - BookUtils.isTrifoldAvailable(...)
+     * @returns {boolean}
+     */
+    wrapsDescription: function(wrap, format, trifoldAvailable) {
+      if (trifoldAvailable !== true) return false;
+      return !!(wrap && wrap[format] === true);
+    },
+
+    /**
+     * The tuning numbers a description is asked for with: DRAFTER_DEFAULTS,
+     * with the format's own word target where it has one.
+     * @param {string} format
+     * @returns {Object} a new object
+     */
+    getDrafterConfig: function(format) {
+      return Object.assign({}, CONFIG.DRAFTER_DEFAULTS, CONFIG.FORMATS[format].drafterTarget);
+    },
+
+    /**
+     * A list as loaded from a state, sized to CONFIG.LIST_SLOTS: entries
+     * past it are dropped and missing ones are blank slots
+     * (createBlankBook unless `makeBlank` is given).
+     * Files saved before the tri-fold hold 15 and are padded to 20;
+     * nothing within LIST_SLOTS is ever cut.
+     * @param {Array} books
+     * @param {function(): Object} [makeBlank]
+     * @returns {Array} a new array
+     */
+    padBooklist: function(books, makeBlank) {
+      const blank = typeof makeBlank === 'function' ? makeBlank : this.createBlankBook.bind(this);
+      const list = Array.isArray(books) ? books.slice(0, CONFIG.LIST_SLOTS) : [];
+      while (list.length < CONFIG.LIST_SLOTS) list.push(blank());
+      return list;
+    },
+
+    /**
+     * Whether a list entry's key is a copy of a search result's work.
+     * Keys stay unique across the whole 20-slot list, so a work added
+     * while a hidden slot already holds it is saved as `<workKey>#<uuid>`
+     * (DECISIONS.md A7). Search results know only the plain work key;
+     * this matches both forms. Open Library keys never contain '#'.
+     * @param {string} key - a book's key in the list
+     * @param {string} workKey - the search result's key
+     * @returns {boolean}
+     */
+    keyMatchesWork: function(key, workKey) {
+      if (typeof key !== 'string' || typeof workKey !== 'string' || !workKey) return false;
+      return key === workKey || key.startsWith(workKey + '#');
+    },
+
+    /**
+     * The work key a list entry's key was made from: the part before the
+     * first '#' (see keyMatchesWork), or the key itself.
+     * @param {string} key
+     * @returns {string} '' for a non-string
+     */
+    workKeyOf: function(key) {
+      if (typeof key !== 'string') return '';
+      const hash = key.indexOf('#');
+      return hash === -1 ? key : key.slice(0, hash);
+    },
+
+    /**
+     * The upload hint's size line, as the uploaders show it:
+     * "(1500 × 450 px works, 3000 × 900 px ideal)".
+     * @param {Array} hint - [[worksW, worksH], [idealW, idealH]], as in
+     *   CONFIG.FORMATS[f].logoUploadHint
+     * @returns {string} '' for a malformed hint
+     */
+    formatUploadHint: function(hint) {
+      if (!Array.isArray(hint) || hint.length !== 2
+        || !hint.every(function(p) { return Array.isArray(p) && p.length === 2; })) return '';
+      return '(' + hint[0][0] + ' \u00D7 ' + hint[0][1] + ' px works, '
+        + hint[1][0] + ' \u00D7 ' + hint[1][1] + ' px ideal)';
+    },
+
+    /**
+     * Which logo the back panel shows in a format (SPEC.md section 6).
+     * Each format has its own; a format other than the bifold with none
+     * shows the bifold's, fitted, as a fallback (never blank while the
+     * bifold has one).
+     * @param {{bifold: ?string, trifold: ?string}} logos - each format's
+     *   own logo (a data URL or path), null where it has none
+     * @param {string} format - 'bifold' | 'trifold'
+     * @returns {{src: ?string, fallback: boolean}}
+     */
+    pickBrandingLogo: function(logos, format) {
+      const l = logos || {};
+      const own = l[format] || null;
+      if (own) return { src: own, fallback: false };
+      if (format !== 'bifold' && l.bifold) return { src: l.bifold, fallback: true };
+      return { src: null, fallback: false };
+    },
+
     isDraftStateEffectivelyEmpty: function(state) {
       if (!state) return true;
       const books = Array.isArray(state.books) ? state.books : [];
@@ -1019,8 +2090,11 @@
       // when the user uploaded nothing. serializeState flags that case
       // via images.brandingIsLibraryDefault — don't count the library's
       // own default branding as user content.
+      // The tri-fold's own logo (images.brandingTrifold) is treated
+      // exactly the same way, with its own library-default flag.
       const brandingIsContent = !!images.branding && !images.brandingIsLibraryDefault;
-      const noImages = !images.frontCover && !brandingIsContent && !images.customQr;
+      const trifoldBrandingIsContent = !!images.brandingTrifold && !images.brandingTrifoldIsLibraryDefault;
+      const noImages = !images.frontCover && !brandingIsContent && !trifoldBrandingIsContent && !images.customQr;
       const ui = state.ui || {};
       const coverLineTexts = Array.isArray(ui.coverLineTexts) ? ui.coverLineTexts : [];
       const noText = !(ui.qrCodeText || '').trim()
@@ -1030,6 +2104,232 @@
       const listName = ((state.meta && state.meta.listName) || '').trim().toLowerCase();
       const noListName = !listName || listName === 'booklist';
       return allBlank && noExtras && noImages && noText && noListName;
+    },
+
+    /**
+     * Plans the Tilted cover for a format that sizes it by cover count
+     * (CONFIG.FORMATS[f].tiltedCoverShare; the bifold keeps the hand-tuned
+     * patterns in app.js). One rule for any number of covers:
+     *   - Size: at 100% Cover Size, one copy of every title with its gutters
+     *     takes `share` of the page left beside the title bar.
+     *   - Dealing: covers sit in tilted lines (columns when the offset is
+     *     vertical, rows when it is horizontal), odd lines half a step
+     *     along. Each line reads through the list in order, from whichever
+     *     title lets the page show every title as whole as it can and keeps
+     *     copies of a title apart. Where the lines sit is chosen the same way.
+     * The search starts from an even stagger (each line starts the same
+     * number of titles after the one before) and then tries every start for
+     * one line at a time. Same input, same plan.
+     * @param {Object} o
+     * @param {number} o.width
+     * @param {number} o.height
+     * @param {number} o.zoneTop - top of the strip the title bar hides
+     * @param {number} o.zoneBottom - its bottom; pass 0 and 0 for no title bar
+     * @param {number} o.tiltDegree - negative leans the covers left
+     * @param {string} o.offsetDirection - 'vertical' or 'horizontal'
+     * @param {number} o.scale - the Cover Size setting, 0.5 to 1.1
+     * @param {number} o.share - CONFIG.FORMATS[f].tiltedCoverShare
+     * @param {number} o.gutter
+     * @param {number[]} o.aspects - width / height of each cover, in list order
+     * @returns {{size: number, cells: Array, work: number}} size: the covers' width in
+     *   columns, height in rows. cells: { t (title index), cx, cy, w, h, vis },
+     *   vis being the largest share of the cover left showing in one piece.
+     *   work: what the search cost (see CONFIG.TILTED_SEARCH_LIMIT)
+     */
+    planTilted: function(o) {
+      const W = o.width, H = o.height, g = o.gutter;
+      const zoneTop = o.zoneTop, zoneBot = o.zoneBottom;
+      const vertical = o.offsetDirection !== 'horizontal';
+      const aspects = o.aspects.map(function(a) { return a > 0 && isFinite(a) ? a : 2 / 3; });
+      const n = aspects.length;
+      if (!n) return { size: 0, cells: [], work: 0 };
+      let work = 0;
+      const rad = o.tiltDegree * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+      const scale = Math.max(0.5, Math.min(1.1, o.scale || 1));
+
+      // Size, by halving. A title bar over most of the page still leaves
+      // covers of a drawable size.
+      const target = o.share * Math.max(W * (H - Math.max(0, zoneBot - zoneTop)), 0.15 * W * H);
+      const lengthAt = function(a, size) { return vertical ? size / a : size * a; };
+      let lo = 1, hi = H;
+      for (let i = 0; i < 30; i++) {
+        const mid = (lo + hi) / 2;
+        const area = aspects.reduce(function(sum, a) { return sum + (mid + g) * (lengthAt(a, mid) + g); }, 0);
+        if (area < target) lo = mid; else hi = mid;
+      }
+      const size = lo * scale;
+      const len = aspects.map(function(a) { return lengthAt(a, size); });
+      const pitch = size + g;                                                          // line to line
+      const step = len.reduce(function(sum, l) { return sum + l; }, 0) / n + g;        // along a line, on average
+
+      // Unit vectors along and across a line, and how far the page reaches
+      // from its centre in each. halfX / halfY: a tilted cover's extent.
+      const ux = vertical ? -sin : cos, uy = vertical ? cos : sin;
+      const vx = vertical ? cos : -sin, vy = vertical ? sin : cos;
+      const reachAlong = (Math.abs(ux) * W + Math.abs(uy) * H) / 2;
+      const reachAcross = (Math.abs(vx) * W + Math.abs(vy) * H) / 2;
+      const halfX = len.map(function(l) { return (Math.abs(ux) * l + Math.abs(vx) * size) / 2; });
+      const halfY = len.map(function(l) { return (Math.abs(uy) * l + Math.abs(vy) * size) / 2; });
+
+      // Share of a cover inside the page between two heights.
+      const shareWithin = function(cx, cy, l, hy, top, bottom) {
+        if (bottom <= top || cy + hy <= top || cy - hy >= bottom) return 0;
+        let pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(c) {
+          const a = c[0] * l / 2, b = c[1] * size / 2;
+          return [cx + ux * a + vx * b, cy + uy * a + vy * b];
+        });
+        [[0, 0, 1], [0, W, -1], [1, top, 1], [1, bottom, -1]].forEach(function(edge) {
+          const next = [];
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i], q = pts[(i + 1) % pts.length];
+            const dp = (p[edge[0]] - edge[1]) * edge[2], dq = (q[edge[0]] - edge[1]) * edge[2];
+            if (dp >= 0) next.push(p);
+            if ((dp >= 0) !== (dq >= 0)) {
+              const k = dp / (dp - dq);
+              next.push([p[0] + k * (q[0] - p[0]), p[1] + k * (q[1] - p[1])]);
+            }
+          }
+          pts = next;
+        });
+        let twice = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i], q = pts[(i + 1) % pts.length];
+          twice += p[0] * q[1] - q[0] * p[1];
+        }
+        return Math.abs(twice) / 2 / (l * size);
+      };
+
+      // One line, for each title it could start from: its cells on the page
+      // and how much of each title it shows at best.
+      const lineAt = function(across, from) {
+        let shows = false;
+        const starts = aspects.map(function(_, first) {
+          const cells = [], best = new Float64Array(n);
+          const put = function(t, along) {
+            work++;
+            const cx = W / 2 + ux * along + vx * across, cy = H / 2 + uy * along + vy * across;
+            const hx = halfX[t], hy = halfY[t];
+            if (cx + hx <= 0 || cx - hx >= W || cy + hy <= 0 || cy - hy >= H) return;
+            const whole = cx >= hx && cx + hx <= W
+              && ((cy >= hy && cy + hy <= zoneTop) || (cy - hy >= zoneBot && cy + hy <= H));
+            const vis = whole ? 1
+              : Math.max(shareWithin(cx, cy, len[t], hy, 0, zoneTop), shareWithin(cx, cy, len[t], hy, Math.max(0, zoneBot), H));
+            cells.push({ t: t, cx: cx, cy: cy, w: vertical ? size : len[t], h: vertical ? len[t] : size, vis: vis });
+            if (vis > best[t]) best[t] = vis;
+            if (vis > 0) shows = true;
+          };
+          let at = from;
+          for (let t = first; at < reachAlong + size; t = (t + 1) % n) { put(t, at + len[t] / 2); at += len[t] + g; }
+          at = from - g;
+          for (let t = (first + n - 1) % n; at > -reachAlong - size; t = (t + n - 1) % n) { put(t, at - len[t] / 2); at -= len[t] + g; }
+          return { cells: cells, seen: cells.filter(function(c) { return c.vis > 0.03; }), best: best };
+        });
+        return shows ? starts : null;
+      };
+
+      // Cost of the copies of a title two lines share: more the closer they
+      // are under `apart`, and prohibitive for copies side by side.
+      const apart = 1.9 * Math.sqrt(pitch * step);
+      const crowding = function(a, b) {
+        let cost = 0;
+        a.seen.forEach(function(p) {
+          b.seen.forEach(function(q) {
+            if (p.t !== q.t) return;
+            const dx = p.cx - q.cx, dy = p.cy - q.cy;
+            const beside = Math.abs(dx * ux + dy * uy) < len[p.t] + 1.5 * g && Math.abs(dx * vx + dy * vy) < size + 1.5 * g;
+            const short = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / apart);
+            cost = Math.max(cost, 3 * short + (beside ? 10 : 0));
+          });
+        });
+        return cost;
+      };
+      const linesNear = Math.ceil(apart / pitch);
+
+      // Placements to try, in sixth steps across and along the lines. One
+      // that shows every title whole with its copies apart ends the search
+      // (small covers usually get it at once). So does spending the search's
+      // limit, counted in covers placed and lines compared rather than in
+      // time, so that the same list always gets the same cover. Only a title
+      // bar over well past half the page gets there.
+      const PHASES = 6, PERFECT = 4 * 0.97 + 1;
+      let winner = null;
+      for (let pa = 0; pa < PHASES; pa++) {
+        for (let pl = 0; pl < PHASES; pl++) {
+          if (winner && (winner.score > PERFECT - 0.01 || work >= CONFIG.TILTED_SEARCH_LIMIT)) break;
+          const lines = [];
+          const m = Math.ceil((reachAcross + size / 2) / pitch) + 1;
+          for (let l = -m; l <= m; l++) {
+            const across = (l + pa / PHASES) * pitch;
+            if (Math.abs(across) > reachAcross + size / 2) continue;
+            const line = lineAt(across, (pl / PHASES + (l % 2 ? 0.5 : 0) - 0.5) * step);
+            if (line) lines.push(line);
+          }
+          // The least visible title counts most (past 97% it reads as
+          // whole), then how whole the titles are on average.
+          const mostShown = function(pick, except) {      // of each title, leaving out line `except`
+            const most = new Float64Array(n);
+            work += lines.length;
+            for (let i = 0; i < lines.length; i++) {
+              if (i === except) continue;
+              const best = lines[i][pick[i]].best;
+              for (let t = 0; t < n; t++) if (best[t] > most[t]) most[t] = best[t];
+            }
+            return most;
+          };
+          const showing = function(most, best) {
+            let worst = 1, sum = 0;
+            for (let t = 0; t < n; t++) {
+              const v = best && best[t] > most[t] ? best[t] : most[t];
+              if (v < worst) worst = v;
+              sum += v;
+            }
+            return Math.min(worst, 0.97) * 4 + sum / n;
+          };
+          const known = new Float64Array(lines.length * linesNear * n * n).fill(-1);
+          const crowded = function(pick) {
+            let cost = 0;
+            for (let i = 0; i < lines.length; i++) {
+              for (let j = i + 1; j < lines.length && j <= i + linesNear; j++) {
+                const at = ((i * linesNear + j - i - 1) * n + pick[i]) * n + pick[j];
+                if (known[at] < 0) { known[at] = crowding(lines[i][pick[i]], lines[j][pick[j]]); }
+                cost += known[at];
+              }
+            }
+            return cost;
+          };
+          const staggers = [];
+          for (let by = 1; by < Math.max(2, n); by++) {
+            for (let first = 0; first < n; first++) {
+              const pick = lines.map(function(_, i) { return (first + i * by) % n; });
+              staggers.push({ pick: pick, showing: showing(mostShown(pick)) });
+            }
+          }
+          staggers.sort(function(a, b) { return b.showing - a.showing; });
+          let pick = null, score = -Infinity;
+          staggers.slice(0, 24).forEach(function(s) {
+            const v = s.showing - crowded(s.pick);
+            if (v > score) { score = v; pick = s.pick; }
+          });
+          for (let pass = 0, better = true; better && pass < 6; pass++) {
+            better = false;
+            for (let i = 0; i < lines.length; i++) {
+              let keep = pick[i];
+              const others = mostShown(pick, i);
+              for (let t = 0; t < n; t++) {
+                pick[i] = t;
+                const shows = showing(others, lines[i][t].best);
+                if (shows <= score + 1e-9) continue;      // crowding only takes away
+                const v = shows - crowded(pick);
+                if (v > score + 1e-9) { score = v; keep = t; better = true; }
+              }
+              pick[i] = keep;
+            }
+          }
+          if (!winner || score > winner.score + 1e-9) winner = { score: score, lines: lines, pick: pick };
+        }
+      }
+      const cells = winner.lines.reduce(function(all, line, i) { return all.concat(line[winner.pick[i]].cells); }, []);
+      return { size: size, cells: cells, work: work };
     },
 
     // -----------------------------------------------------------------------
@@ -1098,8 +2398,10 @@
      * there are fewer whole cells than titles, so every cell carries `vis`
      * (the share of it left showing) and the titles without a whole cell
      * take the most visible cut ones (see assignHoneycombTitles).
-     * @param {Object} o - { width, height, count, zoneTop, zoneBottom, gutter, scale }
-     *   Pass zoneTop = zoneBottom = -1 when there is no title bar.
+     * @param {Object} o - { width, height, count, zoneTop, zoneBottom, gutter, scale, phases }
+     *   Pass zoneTop = zoneBottom = -1 when there is no title bar. phases
+     *   (default 4) is how many heights the comb is tried at above 100%:
+     *   more of them leave the worst-cut title showing more.
      * @returns {{r:number, dx:number, dy:number, cells:Array}|null}
      *   cells: { cx, cy, j (row), k (column), full, vis (scale > 1 only) }
      */
@@ -1180,8 +2482,9 @@
           }
           return inside ? shown / inside : 0;
         };
+        const phases = o.phases || 4;
         [0, 0.5].forEach(function(px) {
-          [0, 0.25, 0.5, 0.75].forEach(function(f) {
+          Array.from({ length: phases }, function(_, i) { return i / phases; }).forEach(function(f) {
             const plan = cellsFor(r2, px, f * 3 * r2);
             plan.cells.forEach(function(c) { c.vis = c.full ? 1 : visible(c); });
             const lead = plan.cells.map(function(c) { return c.vis; }).sort(function(a, b) { return b - a; });
@@ -1283,10 +2586,18 @@
      * @param {number[]} aspects - width / height per title, in list order
      * @param {number} width - canvas width
      * @param {number} availHeight - height left for rows after the title bar
+     * @param {{maxRows?: number, apart?: boolean}} [opts] - maxRows (default
+     *   7): the most rows to try. A narrow page needs more of them for
+     *   square or wide covers; when no plan within the limit gives every
+     *   title a whole piece, some run off the page. apart: keep repeats
+     *   from touching whatever the covers' shape (by default a list of
+     *   covers wider than about 3:4 can put two copies corner to corner).
      * @returns {{uniform:boolean, rows:number, pieceHeight:number,
-     *   pieceWidth?:number, slots?:number, counts:number[]}}
+     *   pieceWidth?:number, slots?:number, counts:number[], apart?:boolean}}
      */
-    planJigsaw: function(aspects, width, availHeight) {
+    planJigsaw: function(aspects, width, availHeight, opts) {
+      const maxRows = (opts && opts.maxRows) || 7;
+      const apart = !!(opts && opts.apart);
       const n = aspects.length;
       const mean = aspects.reduce(function(s, v) { return s + v; }, 0) / n;
       const uniform = aspects.every(function(a) { return Math.abs(a - mean) / mean <= 0.05; });
@@ -1307,13 +2618,13 @@
         return out;
       };
       let last = null;
-      for (let R = 2; R <= 7; R++) {
+      for (let R = 2; R <= maxRows; R++) {
         const ch = availHeight / R;
         if (uniform) {
           const cw = ch * mean;
           // Whole slots per row, leaving a real (>= 35%) cut-off piece at each side.
           const m = Math.max(1, Math.floor((width - 0.7 * cw) / cw));
-          last = { uniform: true, rows: R, pieceHeight: ch, pieceWidth: cw, slots: m, counts: balanced(R) };
+          last = { uniform: true, rows: R, pieceHeight: ch, pieceWidth: cw, slots: m, counts: balanced(R), apart: apart };
           if (R * m >= n) return last;
         } else {
           const limit = width - 0.7 * ch * mean;
@@ -1328,7 +2639,7 @@
             });
             if (worst <= limit && (!best || worst < best.worst)) best = { counts: c, worst: worst };
           });
-          last = { uniform: false, rows: R, pieceHeight: ch, counts: best ? best.counts : balanced(R) };
+          last = { uniform: false, rows: R, pieceHeight: ch, counts: best ? best.counts : balanced(R), apart: apart };
           if (best) return last;
         }
       }
@@ -1352,6 +2663,7 @@
      */
     layoutJigsaw: function(plan, aspects, width, rowTops) {
       const n = aspects.length, ch = plan.pieceHeight;
+      const near = 1.25 * ch;
       const rows = [], placed = [], built = [];
       const self = this;
       // Rows this low need thousands of pieces to cross the page, and at no
@@ -1361,8 +2673,27 @@
       const add = function(r, t, x, w, whole) {
         const p = { x: x, w: w, t: t, whole: whole };
         rows[r].push(p);
-        placed.push({ cx: x + w / 2, cy: rowTops[r] + ch / 2, t: t });
+        placed.push({ cx: x + w / 2, cy: rowTops[r] + ch / 2, t: t, r: r, x0: x, x1: x + w });
         return p;
+      };
+      // The repeat for a spot in row r. boxOf(t) is title t's [left, right]
+      // there. pickRhythmTitle goes by the distance between centers alone;
+      // with plan.apart a title is also passed over where its piece would
+      // touch another copy, sideways, across a seam or at a corner.
+      const pickRepeat = function(r, cx, cy, preferred, dir, boxOf) {
+        if (!plan.apart) return self.pickRhythmTitle(placed, n, cx, cy, preferred, dir, near);
+        const clear = Array.from({ length: n }, function(_, t) {
+          const box = boxOf(t);
+          return !placed.some(function(p) {
+            return p.t === t && Math.abs(p.r - r) <= 1 && p.x0 <= box[1] + 1 && p.x1 >= box[0] - 1;
+          });
+        });
+        const seq = Array.from({ length: n }, function(_, d) { return (((preferred + d * dir) % n) + n) % n; });
+        const far = function(t) {
+          return placed.every(function(p) { return p.t !== t || Math.hypot(p.cx - cx, p.cy - cy) >= near; });
+        };
+        const pick = [seq.find(function(t) { return clear[t] && far(t); }), seq.find(function(t) { return clear[t]; }), seq[0]];
+        return pick.find(function(t) { return t !== undefined; });
       };
       let next = 0;
       for (let r = 0; r < plan.rows; r++) {
@@ -1383,7 +2714,6 @@
           built.push({ titles: titles, x0: x0, x1: x });
         }
       }
-      const near = 1.25 * ch;
       built.forEach(function(b, r) {
         const cy = rowTops[r] + ch / 2;
         if (plan.uniform) {
@@ -1393,7 +2723,7 @@
           slots.sort(function(a, c) { return Math.abs(a - (m - 1) / 2) - Math.abs(c - (m - 1) / 2); })
             .forEach(function(k) {
               const x = b.left + (k + 1) * cw;
-              const t = self.pickRhythmTitle(placed, n, x + cw / 2, cy, b.titles[0] + (k - b.start), k < b.start ? -1 : 1, near);
+              const t = pickRepeat(r, x + cw / 2, cy, b.titles[0] + (k - b.start), k < b.start ? -1 : 1, function() { return [x, x + cw]; });
               add(r, t, x, cw, false);
             });
         } else {
@@ -1401,11 +2731,13 @@
           let prevL = b.titles[0], nextR = b.titles[b.titles.length - 1];
           while (xl > 0 || xr < width) {                  // grow outward, alternating sides
             if ((side++ % 2 === 0 && xl > 0) || xr >= width) {
-              const t = self.pickRhythmTitle(placed, n, xl - ch * 0.35, cy, prevL - 1, -1, near);
+              const edge = xl;
+              const t = pickRepeat(r, xl - ch * 0.35, cy, prevL - 1, -1, function(v) { return [edge - aspects[v] * ch, edge]; });
               const w = aspects[t] * ch;
               xl -= w; add(r, t, xl, w, false); prevL = t;
             } else {
-              const t = self.pickRhythmTitle(placed, n, xr + ch * 0.35, cy, nextR + 1, 1, near);
+              const edge = xr;
+              const t = pickRepeat(r, xr + ch * 0.35, cy, nextR + 1, 1, function(v) { return [edge, edge + aspects[v] * ch]; });
               const w = aspects[t] * ch;
               add(r, t, xr, w, false); xr += w; nextR = t;
             }
@@ -1467,6 +2799,341 @@
         A.pieces.forEach(function(p) { p.bottom = Hb; });
         B.pieces.forEach(function(p) { p.top = Hb; });
       }
+    },
+
+    // -----------------------------------------------------------------------
+    // Collage geometry: Masonry and Staggered on a narrow cover (the
+    // tri-fold; CONFIG.FORMATS[f].masonry / .staggered).
+    //
+    // Both are the same problem turned a quarter: strips (Masonry's columns,
+    // Staggered's rows) that each hold a run of whole titles and run off
+    // both ends with repeats. The plan is the fewest strips, so the largest
+    // covers, at which every title is whole once.
+    // -----------------------------------------------------------------------
+
+    /**
+     * Where each strip's run of whole covers starts: neighbouring strips'
+     * gaps apart, no thin slivers or white gaps at the ends.
+     * @param {Array<{length:number, sizes:number[]}>} strips - in order, each beside the next
+     * @param {number} gutter
+     * @param {number} typical - the usual cover's size along the strip
+     * @returns {{starts:number[], cost:number}} cost: per strip, 0 is ideal;
+     *   the most a plan may cost is CONFIG.FORMATS[f].masonry / .staggered maxCost
+     */
+    spreadStrips: function(strips, gutter, typical) {
+      const pitch = typical + gutter, STEPS = 24;
+      const endCost = function(left) {
+        const rest = left % pitch;
+        if (left < 1 || rest < 1) return 0;
+        if (rest <= gutter) return 0.3 + 0.5 * rest / gutter;       // blank page at the end
+        const shown = (rest - gutter) / typical;
+        return shown < 0.3 ? 0.3 + (0.3 - shown) * 3 : 0;           // a sliver of a cover
+      };
+      const options = strips.map(function(s) {
+        const run = s.sizes.reduce(function(a, v) { return a + v + gutter; }, 0) - (s.sizes.length ? gutter : 0);
+        const slack = Math.max(0, s.length - run);
+        return Array.from({ length: STEPS + 1 }, function(_, k) {
+          const start = slack * k / STEPS;
+          const gaps = [start - gutter / 2];
+          s.sizes.forEach(function(v) { gaps.push(gaps[gaps.length - 1] + v + gutter); });
+          while (gaps[0] > gutter) gaps.unshift(gaps[0] - pitch);
+          while (gaps[gaps.length - 1] < s.length - gutter) gaps.push(gaps[gaps.length - 1] + pitch);
+          return {
+            start: start,
+            gaps: gaps.filter(function(v) { return v > gutter && v < s.length - gutter; }),
+            cost: endCost(start) + endCost(slack - start) + 0.1 * Math.abs(k / STEPS - 0.5),
+          };
+        });
+      });
+      // 0 when every gap falls mid-cover in the strip beside it, 1.5 when they line up.
+      const linedUp = function(a, b) {
+        if (!a.gaps.length || !b.gaps.length) return 0;
+        const sum = b.gaps.reduce(function(total, v) {
+          const d = Math.min.apply(null, a.gaps.map(function(w) { return Math.abs(w - v); })) / pitch;
+          return total + Math.pow(1 - 2 * Math.min(0.5, d), 2);
+        }, 0);
+        return 1.5 * sum / b.gaps.length;
+      };
+      let best = [{ cost: 0, starts: [], last: { gaps: [] } }];
+      options.forEach(function(choices) {
+        best = choices.map(function(c) {
+          let pick = null;
+          best.forEach(function(p) {
+            const cost = p.cost + c.cost + linedUp(p.last, c);
+            if (!pick || cost < pick.cost - 1e-9) pick = { cost: cost, starts: p.starts.concat(c.start), last: c };
+          });
+          return pick;
+        });
+      });
+      const done = best.reduce(function(a, b) { return b.cost < a.cost - 1e-9 ? b : a; });
+      return { starts: done.starts, cost: done.cost / strips.length };
+    },
+
+    /**
+     * Covers for strips whose runs are placed: the whole titles, then
+     * repeats outward past both ends, reading on through the list in steps
+     * of `step`. A repeat never touches its own title, corners included,
+     * and is passed over when it would leave a sliver at the end.
+     * @param {Array} strips - { along: 'x'|'y', from, length, at, across, titles }:
+     *   from / length along the strip, at / across its place and thickness
+     * @param {number[]} starts - from spreadStrips
+     * @param {number[]} sizes - each title's size along a strip
+     * @returns {Array<{x,y,w,h,t,whole,strip}>} covers may run past their
+     *   strip's ends; whole marks each title's one lead placement
+     */
+    fillStrips: function(strips, starts, sizes, gutter, step) {
+      const n = sizes.length, covers = [];
+      const typical = sizes.reduce(function(a, v) { return a + v; }, 0) / n;
+      const cover = function(i, start, t, whole) {
+        const s = strips[i];
+        return s.along === 'x'
+          ? { x: s.from + start, y: s.at, w: sizes[t], h: s.across, t: t, whole: whole, strip: i }
+          : { x: s.at, y: s.from + start, w: s.across, h: sizes[t], t: t, whole: whole, strip: i };
+      };
+      // The part of a cover its strip shows.
+      const shown = function(c) {
+        const s = strips[c.strip];
+        const x = s.along === 'x', p = x ? c.x : c.y, size = x ? c.w : c.h;
+        const a = Math.max(p, s.from), b = Math.min(p + size, s.from + s.length);
+        return x ? { x0: a, x1: b, y0: c.y, y1: c.y + c.h } : { x0: c.x, x1: c.x + c.w, y0: a, y1: b };
+      };
+      const repeat = function(i, dir, edge, preferred) {
+        let best = null;
+        for (let d = 0; d < n; d++) {
+          const t = (((preferred + d * dir) % n) + n) % n;
+          const c = cover(i, dir > 0 ? edge : edge - sizes[t], t, false), box = shown(c);
+          let penalty = d * 0.5;
+          covers.forEach(function(o) {
+            if (o.t !== t) return;
+            const b = shown(o);
+            const dx = Math.max(b.x0 - box.x1, box.x0 - b.x1), dy = Math.max(b.y0 - box.y1, box.y0 - b.y1);
+            if (dx < gutter * 1.2 && dy < gutter * 1.2) penalty += 1000;
+            else if (Math.hypot(b.x0 + b.x1 - box.x0 - box.x1, b.y0 + b.y1 - box.y0 - box.y1) / 2 < 1.7 * (typical + gutter)) penalty += 5;
+          });
+          const left = dir > 0 ? strips[i].length - edge - sizes[t] : edge - sizes[t];
+          if (left > 0.5 && left < gutter + 0.2 * typical) penalty += 10;
+          if (left + sizes[t] < 0.2 * sizes[t]) penalty += 10;
+          if (!best || penalty < best.penalty) best = { penalty: penalty, cover: c };
+        }
+        return best.cover;
+      };
+      strips.forEach(function(s, i) {
+        let at = starts[i];
+        s.titles.forEach(function(t) { covers.push(cover(i, at, t, true)); at += sizes[t] + gutter; });
+      });
+      strips.forEach(function(s, i) {
+        const titles = s.titles.length ? s.titles : [i];
+        let low = starts[i] - gutter, first = titles[0];
+        while (low > 0.5) {
+          const c = repeat(i, -1, low, first - step);
+          covers.push(c); first = c.t; low -= sizes[c.t] + gutter;
+        }
+        let high = starts[i], last = titles[titles.length - 1];
+        s.titles.forEach(function(t) { high += sizes[t] + gutter; });
+        while (high < s.length - 0.5) {
+          const c = repeat(i, 1, high, last + step);
+          covers.push(c); last = c.t; high += sizes[c.t] + gutter;
+        }
+      });
+      return covers;
+    },
+
+    /**
+     * Masonry on a narrow cover. Columns run off the page's top and bottom
+     * and behind the title bar; above and below it they are filled apart, so
+     * every title is whole on one side of it. The bar may move up to
+     * maxBarMove (a share of the page) from its place when that makes room
+     * for larger covers or saves a sliver.
+     * @param {Object} o - { aspects, width, height, barHeight (0: no bar),
+     *   position, gutter, titleGutter, minColumns, maxCost, maxBarMove,
+     *   columns (this many, for comparing) }
+     * @returns {{columns:number, barY:number, regions:Array<{y,h}>, covers:Array}}
+     *   covers as fillStrips, plus region: draw each clipped to its region
+     */
+    planMasonry: function(o) {
+      const self = this, n = o.aspects.length, H = o.height;
+      const home = this.titleBarHome(o.position, H, o.barHeight);
+      const hasBar = o.barHeight > 0;
+      // Tried 1% of the page at a time, nearest first, never off the page.
+      const moves = [0];
+      if (hasBar && o.position !== 'top' && o.position !== 'bottom') {
+        for (let k = 1; k <= Math.round(o.maxBarMove * 100); k++) {
+          [-k, k].forEach(function(v) {
+            const barY = home + v * 0.01 * H;
+            if (barY >= 0 && barY <= H - o.barHeight) moves.push(v * 0.01 * H);
+          });
+        }
+      }
+
+      // Titles into the columns of each region: list order into the shortest
+      // column that takes one, or, failing that, tallest first into the
+      // tightest space. null when they do not all fit whole
+      // (partial: those that do).
+      const deal = function(regions, columns, heights, partial) {
+        const make = function() {
+          return regions.map(function(r) {
+            return Array.from({ length: columns }, function() { return { room: r.h, titles: [] }; });
+          });
+        };
+        const put = function(c, t) { c.titles.push(t); c.room -= heights[t] + o.gutter; };
+        const fits = function(c, t) { return heights[t] <= c.room + 0.5; };
+        let out = make();
+        const left = heights.map(function(_, t) { return t; });
+        out.forEach(function(cols) {
+          for (;;) {
+            // A title that does not fit lets one of the next three go first.
+            let took = -1;
+            cols.slice().sort(function(a, b) { return b.room - a.room; }).some(function(c) {
+              took = left.slice(0, 4).findIndex(function(t) { return fits(c, t); });
+              if (took >= 0) put(c, left[took]);
+              return took >= 0;
+            });
+            if (took < 0) break;
+            left.splice(took, 1);
+          }
+        });
+        if (!left.length) return out;
+        out = make();
+        const all = [].concat.apply([], out);
+        const placed = heights.map(function(_, t) { return t; })
+          .sort(function(a, b) { return heights[b] - heights[a] || a - b; })
+          .filter(function(t) {
+            const c = all.filter(function(col) { return fits(col, t); }).sort(function(a, b) { return a.room - b.room; })[0];
+            if (c) put(c, t);
+            return !!c;
+          }).length === n;
+        all.forEach(function(c) { c.titles.sort(function(a, b) { return a - b; }); });
+        const lead = function(c) { return c.titles.length ? c.titles[0] : n; };
+        out.forEach(function(cols) { cols.sort(function(a, b) { return lead(a) - lead(b); }); });
+        return placed || partial ? out : null;
+      };
+
+      const attempt = function(columns, partial) {
+        const across = (o.width - (columns - 1) * o.gutter) / columns;
+        const heights = o.aspects.map(function(a) { return across / a; });
+        const typical = heights.reduce(function(a, v) { return a + v; }, 0) / n;
+        let best = null;
+        moves.forEach(function(move) {
+          const barY = home + move;
+          const regions = !hasBar ? [{ y: 0, h: H }] : [
+            { y: 0, h: barY - o.titleGutter },
+            { y: barY + o.barHeight + o.titleGutter, h: H - barY - o.barHeight - o.titleGutter },
+          ].filter(function(r) { return r.h > 1; });
+          const dealt = regions.length ? deal(regions, columns, heights, partial) : null;
+          if (!dealt) return;
+          const strips = [], starts = [];
+          let cost = Math.abs(move) / H * 5;                     // 0.05 per 1% of the page
+          dealt.forEach(function(cols, r) {
+            const mine = cols.map(function(c, i) {
+              return { along: 'y', from: regions[r].y, length: regions[r].h, at: i * (across + o.gutter), across: across,
+                titles: c.titles, sizes: c.titles.map(function(t) { return heights[t]; }), region: r };
+            });
+            const spread = self.spreadStrips(mine, o.gutter, typical);
+            cost += spread.cost / dealt.length;
+            strips.push.apply(strips, mine);
+            starts.push.apply(starts, spread.starts);
+          });
+          if (!best || cost < best.cost - 1e-9) {
+            best = { count: columns, cost: cost, barY: barY, regions: regions, strips: strips, starts: starts, heights: heights };
+          }
+        });
+        return best;
+      };
+
+      // A bar that leaves no room for every title still gets covers round it.
+      const plan = o.columns ? attempt(o.columns, true)
+        : this.pickStripPlan(attempt, o.minColumns, n, o.maxCost) || attempt(o.minColumns, true);
+      if (!plan) return { columns: 0, barY: home, regions: [], covers: [] };
+      const covers = this.fillStrips(plan.strips, plan.starts, plan.heights, o.gutter, plan.count);
+      covers.forEach(function(c) { c.region = plan.strips[c.strip].region; });
+      return { columns: plan.count, barY: plan.barY, regions: plan.regions, covers: covers };
+    },
+
+    /** Where the title bar menu puts the bar's top on a page of `height`; 0 when the bar is taller than the page. */
+    titleBarHome: function(position, height, barHeight) {
+      const share = { top: 0, classic: 0.22, center: 0.5, lower: 0.75, bottom: 1 }[position];
+      return Math.max(0, height - barHeight) * (share === undefined ? 0.22 : share);
+    },
+
+    /**
+     * The fewest strips from `min` that hold every title, unless they leave
+     * the gaps lined up or slivers at the ends (a cost over maxCost) and one
+     * strip more does better.
+     * @param {function(number): ({cost:number}|null)} attempt
+     */
+    pickStripPlan: function(attempt, min, max, maxCost) {
+      for (let count = min; count <= max; count++) {
+        const plan = attempt(count);
+        if (!plan) continue;
+        const next = plan.cost > maxCost && count < max ? attempt(count + 1) : null;
+        return next && next.cost < plan.cost ? next : plan;
+      }
+      return null;
+    },
+
+    /**
+     * Staggered on a narrow cover: rows of one height filling the page
+     * around the title bar, each holding the next few titles whole and
+     * running off both sides, shifted so its gaps fall over the covers of
+     * the row beside it.
+     * @param {Object} o - { aspects (one value for all when stretched), width,
+     *   height, barHeight (0: no bar), position, gutter, titleGutter, minRows, maxCost }
+     * @returns {{rows:number, rowHeight:number, barY:number, covers:Array}} covers as fillStrips
+     */
+    planStaggered: function(o) {
+      const n = o.aspects.length, W = o.width, H = o.height, g = o.gutter;
+      const hasBar = o.barHeight > 0;
+      const mean = o.aspects.reduce(function(a, v) { return a + v; }, 0) / n;
+      // mostTooWide: how many titles a row wider than the page may hold. 1
+      // gives a title too wide for the page a row of its own, centered and
+      // cut by both sides.
+      const attempt = function(rows, mostTooWide) {
+        const wanted = { top: 0, classic: 1, center: Math.floor(rows / 2), lower: rows - 1, bottom: rows }[o.position];
+        const above = hasBar ? (wanted === undefined ? Math.floor(rows / 2) : wanted) : 0;
+        const split = above > 0 && above < rows;
+        const barSpace = hasBar ? o.barHeight + (split ? 2 : 1) * o.titleGutter : 0;
+        const h = (H - barSpace - (rows - (split ? 2 : 1)) * g) / rows;
+        if (h < 1) return null;
+        // The list cut into rows, each at most the page wide, as even as they come.
+        let best = [{ cost: 0, cuts: [0] }];
+        for (let r = 1; r <= rows; r++) {
+          const next = [];
+          best.forEach(function(from, a) {
+            if (!from) return;
+            let w = -g;
+            for (let b = a + 1; b <= n; b++) {
+              w += o.aspects[b - 1] * h + g;
+              if (w > W + 0.5 && b - a > mostTooWide) break;
+              const cost = from.cost + (w / W) * (w / W);
+              if (!next[b] || cost < next[b].cost - 1e-9) next[b] = { cost: cost, cuts: from.cuts.concat(b) };
+            }
+          });
+          best = next;
+        }
+        if (!best[n]) return null;
+        const cuts = best[n].cuts;
+        const barY = above === rows ? H - o.barHeight : above > 0 ? above * (h + g) - g + o.titleGutter : 0;
+        const strips = Array.from({ length: rows }, function(_, r) {
+          const titles = o.aspects.map(function(_, t) { return t; }).slice(cuts[r], cuts[r + 1]);
+          return { along: 'x', from: 0, length: W, across: h, titles: titles,
+            at: r < above ? r * (h + g) : H - (rows - r) * (h + g) + g,
+            sizes: titles.map(function(t) { return o.aspects[t] * h; }) };
+        });
+        const spread = BookUtils.spreadStrips(strips, g, mean * h);
+        const starts = spread.starts.map(function(start, r) {
+          return strips[r].sizes.length === 1 && strips[r].sizes[0] > W ? (W - strips[r].sizes[0]) / 2 : start;
+        });
+        return { count: rows, cost: spread.cost, h: h, barY: barY, strips: strips, starts: starts };
+      };
+      // Failing every title whole: all but the too wide ones, or, round a bar
+      // that leaves no room for minRows, one row on each side of it that has
+      // covers, running off the page.
+      const plan = this.pickStripPlan(function(rows) { return attempt(rows, 0); }, o.minRows, n, o.maxCost)
+        || this.pickStripPlan(function(rows) { return attempt(rows, 1); }, o.minRows, n, o.maxCost)
+        || attempt(o.position === 'top' || o.position === 'bottom' ? 1 : 2, n);
+      if (!plan) return { rows: 0, rowHeight: 0, barY: this.titleBarHome(o.position, H, o.barHeight), covers: [] };
+      const widths = o.aspects.map(function(a) { return a * plan.h; });
+      return { rows: plan.count, rowHeight: plan.h, barY: plan.barY, covers: this.fillStrips(plan.strips, plan.starts, widths, g, 1) };
     },
   };
 

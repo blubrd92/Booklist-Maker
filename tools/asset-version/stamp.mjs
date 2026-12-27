@@ -44,6 +44,7 @@ export const HTML_FILES = [
   'contact.html',
   'privacy.html',
   'terms.html',
+  '404.html',
   'admin/index.html',
 ];
 
@@ -62,9 +63,15 @@ export function assetHash(content) {
   return createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex').slice(0, 10);
 }
 
-/** A same-origin relative .css/.js reference, with any existing query. */
+/**
+ * A same-origin .css/.js reference, with any existing query. Accepts paths
+ * relative to the page (assets/css/styles.css) and root-relative ones
+ * (/assets/css/styles.css). 404.html uses the second kind because it is
+ * served at whatever bad path was requested, /foo/bar/baz included, where a
+ * page-relative path would point into a directory that does not exist.
+ */
 function parseLocalAsset(url) {
-  if (/^([a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(url)) return null; // absolute, protocol-relative, root
+  if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) return null; // absolute, protocol-relative
   const [file, query = ''] = url.split('?');
   if (!/\.(css|js)$/i.test(file)) return null;
   return { file, query };
@@ -167,7 +174,11 @@ export async function stampHtml(htmlRel, html, root = ROOT) {
   const tokens = new Map();
   const missing = [];
   for (const file of refs) {
-    const repoRel = path.posix.normalize(path.posix.join(dir, file));
+    // Root-relative paths resolve from the repo root (the site root), not
+    // from the page's own directory.
+    const repoRel = file.startsWith('/')
+      ? path.posix.normalize(file.slice(1))
+      : path.posix.normalize(path.posix.join(dir, file));
     if (UNVERSIONED.includes(repoRel)) { tokens.set(file, null); continue; }
     try {
       tokens.set(file, assetHash(await readFile(path.join(root, repoRel))));

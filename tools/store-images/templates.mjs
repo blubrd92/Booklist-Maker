@@ -301,10 +301,10 @@ h1 { font-family: 'EB Garamond', serif; font-weight: 400; font-size: ${h1}px; li
     'screenshot-1-capture-a-list-1280x800.png': shot({
       step: 'Capture a list',
       h1: 'Pick titles straight from your <em>library&rsquo;s catalog</em>.',
-      sub: 'Check the ones you want, sort them, and capture. First 13, 14 or 15 matches a booklist&rsquo;s slots.',
+      sub: 'Check the ones you want and sort them. One click picks enough for a bifold or a tri-fold.',
       body: `<div class="win" style="${WIN}">${toolbar('<b>catalog.yourlibrary.org</b>/lists/&hellip;', { on: true })}
   <div class="page">${listPage}</div></div>
-  <div class="popup" style="left:784px;top:256px;width:400px"><img src="${shots.popupList}"></div>`,
+  <div class="popup" style="left:804px;top:256px;width:380px"><img src="${shots.popupList}"></div>`,
     }),
 
     'screenshot-2-paste-into-booklister-1280x800.png': shot({

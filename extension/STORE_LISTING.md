@@ -34,7 +34,17 @@ SemVer convention:
 
 Paste the section for the current version into each store's "What's new" / "Version notes" / "Release notes" field on upload.
 
-### 1.1.0 (current)
+### 1.2.0 (current)
+
+> Not for the stores: upload this version together with the tri-fold's launch on booklister.org, or after it, not before. Until then the stores carry 1.1.0.
+
+New: lists longer than 20 titles, and buttons for tri-fold booklists.
+
+- The popup can now offer every title on a long BiblioCommons list, not just the first 20. It opens with the first 20 titles checked, as before, and says how many the list has; press Load next 20 for more, as often as you like. New titles come in unchecked, so what you picked stays as it was. The All, None, Bifold, Tri-fold, and Sort controls work on the titles you have loaded.
+- Booklister can now make tri-folds as well as bifolds, and a tri-fold holds more titles. On a BiblioCommons list page, one click now picks enough titles for either: 13, 14, or 15 for a bifold and 18, 19, or 20 for a tri-fold. Which one you need depends on whether your booklist shows a QR code, a logo, both, or neither.
+- Covers now come through from catalogs that get them from Content Cafe. Your browser may ask you to accept one new site, btol.com, where those covers are kept.
+
+### 1.1.0
 
 New: sort the list before you capture it.
 
@@ -89,7 +99,7 @@ AMO's upload form asks "Is there anything our reviewers should bear in mind when
 >
 > The full source is public at https://github.com/blubrd92/Booklist-Maker (the `extension/` directory). The store zip is produced by `node extension/build-zips.mjs` from that directory; the script only copies the files verbatim into the zip — for the Firefox build it performs no transformation at all (the Chromium variant merely deletes the `background.scripts` manifest key, which Edge rejects).
 >
-> To test: visit any public BiblioCommons library catalog — e.g. https://marinet.bibliocommons.com — no account needed. Open any title record (URL contains `/v2/record/`) or curated list (`/v2/list/`) and click the toolbar icon. Capturing copies TSV rows to the clipboard for pasting into https://booklister.org (Quick Add → Multiple titles tab).
+> To test: visit any public BiblioCommons library catalog — e.g. https://marinet.bibliocommons.com — no account needed. Open any title record (URL contains `/v2/record/`) or curated list (`/v2/list/`) and click the toolbar icon. On a list with more than 20 titles, the popup's "Load next 20" button presses the page's own "Show next 20 items" button once. Capturing copies TSV rows to the clipboard for pasting into https://booklister.org (Quick Add → Multiple titles tab).
 
 **Before first use, pin the polyfill version in the text above**: check which webextension-polyfill version is vendored (compare `extension/vendor/browser-polyfill.min.js` against the official `dist/browser-polyfill.min.js` from the matching npm release, e.g. `npm pack webextension-polyfill@0.12.0` — the files should be byte-identical) and add "version X.Y.Z" after "webextension-polyfill" in the second paragraph. Re-verify whenever the vendored file is updated.
 

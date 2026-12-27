@@ -18,12 +18,14 @@
  * full accumulated TSV is placed on the clipboard.
  *
  * List-page mode (URL = /v2/list/<...>): captures every book on the
- * curated list in display order, in parallel. Operates independently
- * of Accumulate mode; the list-page TSV always overwrites the
- * clipboard rather than appending. Booklister's Quick Add handler
- * already truncates over-limit pastes with a partial-success
- * notification, so a 50-title list pastes the first 13-15 (per current
- * MAX_BOOKS) and tells the user how many overflowed.
+ * curated list in display order, in parallel. BiblioCommons shows a list
+ * 20 titles at a time; when the user presses the popup's "Load next 20",
+ * this script presses the page's own "Show next 20 items" button once (see
+ * loadNext). Operates independently of Accumulate mode; the list-page
+ * TSV always overwrites the clipboard rather than appending. Booklister's
+ * Quick Add handler already truncates over-limit pastes with a
+ * partial-success notification, so a 50-title list pastes the first 13-15 on a bifold or
+ * 18-20 on a tri-fold (per current MAX_BOOKS) and tells the user how many overflowed.
  *
  * The gateway and Syndetics fetches must run in the content script's
  * page context (not the service worker) for the gateway, but the
@@ -231,6 +233,183 @@
       });
     }
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lists longer than one page. The embedded state only ever holds the 20
+  // titles the page arrived with; the page's own "Show next 20 items" button
+  // adds the rest as cards, which is where later titles are read from.
+  // ---------------------------------------------------------------------------
+
+  // Found by its data-key, never its words, which follow the page's language.
+  const LOAD_MORE_SELECTOR = 'button[data-key="load-more"]';
+  const CARD_SELECTOR = 'li.item';
+  const CARD_LINK = '.item__title-link';
+  // How long one press may take before the popup says loading stopped.
+  const LOAD_TIMEOUT_MS = 15000;
+  // Covers appear a moment after their cards.
+  const LOAD_COVERS_MS = 1000;
+  const LOAD_POLL_MS = 150;
+  // The button is gone although the page counts more items than it shows:
+  // wait this long for it to come back before believing it.
+  const LOAD_END_GRACE_MS = 3000;
+
+  const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const loadMoreButton = () => document.querySelector(LOAD_MORE_SELECTOR);
+  // By their title links, so a card put up while the page loads doesn't count
+  // as an answer.
+  const countCards = () => document.querySelectorAll(`${CARD_SELECTOR} ${CARD_LINK}`).length;
+  // Every card that says anything, title or not: what the page itself counts.
+  const countItems = () => [...document.querySelectorAll(CARD_SELECTOR)]
+    .filter((card) => card.textContent.trim()).length;
+
+  /**
+   * A card's cover address, turned to the large size. A cover comes in three
+   * sizes whose addresses differ only in one part: Syndetics' SC.GIF, MC.GIF
+   * and LC.JPG, Content Cafe's Type=S, M and L (and content= likewise). The
+   * embedded state always gives the large one.
+   */
+  function largeCover(src) {
+    return /^https?:\/\/([^/?#]+\.)?btol\.com\//i.test(src)
+      ? src.replace(/([?&](?:content|type)=)[SM](?=&|$)/gi, '$1L')
+      : src.replace(/([?&]issn=\/)[SM]C\.GIF/i, '$1LC.JPG');
+  }
+
+  /**
+   * One list card as the same brief extractListBibs gives, or null for an
+   * item that is not a title in this catalog (a list can hold web links).
+   */
+  function readCard(card, isRanked) {
+    const link = card.querySelector(CARD_LINK);
+    const record = link && link.hostname === location.hostname
+      && link.pathname.match(/\/v2\/record\/([^/]+)/);
+    if (!record) return null;
+    const text = (selector) => (card.querySelector(selector)?.textContent || '').trim();
+
+    // A ranked list writes each title's number in front of it: "42. Title".
+    const title = text(CARD_LINK);
+    // "New York : Scribner, 2018 — Bio Laymon, K": publisher, then the listed
+    // call number. E-books have no call number, and then no dash either.
+    const printInfo = text('.item__additional-print-info');
+    const dash = printInfo.lastIndexOf(' — ');
+    const src = largeCover(card.querySelector('img.cp-jacket-cover')?.src || '');
+
+    return {
+      bibId: record[1],
+      title: isRanked ? title.replace(/^\d+\.\s+/, '') : title,
+      subTitle: text('.item__subtitle'),
+      author: cleanAuthor(text('.author-link')) || NO_AUTHOR_PLACEHOLDER,
+      coverUrl: /^https?:\/\//i.test(src) ? src : '',
+      fallbackCallNumber: dash === -1 ? '' : printInfo.slice(dash + 3).trim(),
+    };
+  }
+
+  /**
+   * Every title on the list page so far, in list order: the embedded ones,
+   * then the cards the embedded state does not know. `loaded` and `total`
+   * count list items, web links included, as the page's own "You've viewed
+   * 60 of 100 items" does; `total` is 0 for a list that fits on one page.
+   * `firstPage` is how many of `bibs` the page arrived with, `batch` how many
+   * items the page adds at a time. `state` is 'more' (a further batch can be
+   * asked for), 'done', or 'stuck' (see listState).
+   */
+  function readListPage() {
+    const state = readStateBlob();
+    const list = state?.list;
+    const bibs = extractListBibs(state);
+    const items = Array.isArray(list?.items) ? list.items : [];
+    const embedded = new Set(items.map((item) => String(item?.itemId)));
+    const known = new Set(bibs.map((b) => b.bibId));
+    const firstPage = bibs.length;
+    for (const card of document.querySelectorAll(CARD_SELECTOR)) {
+      if (embedded.has(card.dataset.key)) continue;
+      const brief = readCard(card, list?.list?.isRanked === true);
+      if (!brief || known.has(brief.bibId)) continue;
+      known.add(brief.bibId);
+      bibs.push(brief);
+    }
+    const { pages, count, limit = 20 } = list?.pagination || {};
+    const loaded = Math.max(items.length, countItems());
+    const total = pages > 1 ? count : 0;
+    return { bibs, firstPage, loaded, total, batch: limit, state: listState(loaded, total, limit) };
+  }
+
+  // The last press, by this script or by the user, so nobody asks again
+  // while the page is still answering: not a popup closed and reopened, nor
+  // one opened just after the user pressed the button on the page.
+  // `settled`: since then, the page's button was waited for and stayed away.
+  let lastPress = { cards: -1, items: -1, at: 0, settled: false };
+  const notePress = () => { lastPress = { cards: countCards(), items: countItems(), at: Date.now(), settled: false }; };
+  window.addEventListener('click', (e) => {
+    if (e.target?.closest?.(LOAD_MORE_SELECTOR)) notePress();
+  }, true);
+
+  /** Whether the last press may still bring something. */
+  const answering = () => lastPress.cards === countCards() && Date.now() - lastPress.at < LOAD_TIMEOUT_MS;
+
+  /**
+   * What can still be loaded. Without the page's button that is a guess:
+   * 'stuck' if the last press brought nothing, so only reloading the page can
+   * bring the button back; 'more' if the button may still be to come, because
+   * a press is recent or nothing was ever loaded; else 'done', also with fewer items than the page
+   * claims, because it counts some it shows no card for.
+   */
+  function listState(loaded, total, batch) {
+    if (loadMoreButton() || answering()) return 'more';
+    if (loaded >= total) return 'done';
+    if (lastPress.items === countItems()) return 'stuck';
+    const recent = !lastPress.settled && Date.now() - lastPress.at < LOAD_TIMEOUT_MS + LOAD_END_GRACE_MS;
+    return recent || loaded <= batch ? 'more' : 'done';
+  }
+
+  /**
+   * Whether the page has its button. With items still missing it may only be
+   * gone for the moment, so that gets LOAD_END_GRACE_MS.
+   */
+  async function waitForButton() {
+    const { loaded, total } = readListPage();
+    const giveUpAt = Date.now() + (loaded < total ? LOAD_END_GRACE_MS : 0);
+    while (!loadMoreButton()) {
+      if (Date.now() >= giveUpAt) {
+        lastPress.settled = true;
+        return false;
+      }
+      await sleep(LOAD_POLL_MS);
+    }
+    return true;
+  }
+
+  /**
+   * Get the page to show its next titles, with one press of its button, or
+   * none if it is still answering one or already holds more than the `shown`
+   * items the popup knows of (an answer that came too late). Resolves to the list as the popup
+   * reads it (listReply), with `state` 'failed' if nothing came but asking
+   * again may help. The popup may have closed meanwhile: the titles stay on
+   * the page for the next time it opens.
+   */
+  async function loadNext(shown) {
+    const failed = () => {
+      const reply = listReply();
+      return reply.state === 'more' ? { ...reply, state: 'failed' } : reply;
+    };
+    const cameLate = () => !answering() && readListPage().loaded > shown;
+    if (!answering() && !cameLate() && !await waitForButton() && !cameLate()) return failed();
+    if (!cameLate()) {
+      // Asked again, because a second popup may have pressed during the wait.
+      if (!answering()) {
+        notePress();
+        loadMoreButton().click();
+      }
+      const { cards, items, at } = lastPress;
+      while (countCards() <= cards && Date.now() - at < LOAD_TIMEOUT_MS) await sleep(LOAD_POLL_MS);
+      // Cards without a title link (web links, say) are an answer too, but
+      // only after the wait is it sure that they are not just there while the
+      // page loads.
+      if (countItems() <= items) return failed();
+    }
+    await sleep(LOAD_COVERS_MS);
+    await waitForButton();
+    return listReply();
   }
 
   // ---------------------------------------------------------------------------
@@ -668,8 +847,7 @@
       return { ok: false, reason: 'no-library' };
     }
 
-    const state = readStateBlob();
-    let bibs = state ? extractListBibs(state) : [];
+    let { bibs } = readListPage();
     if (bibs.length === 0) {
       showToast('No titles found on this list page.', 'error');
       return { ok: false, reason: 'empty-list' };
@@ -691,9 +869,12 @@
     }
 
     // Long duration: the capture pipeline runs 5-10s for a typical list,
-    // and this is the instruction telling the user not to tab away — it
-    // must stay up while the work runs, not vanish after 1.5s.
-    showToast(`Capturing ${bibs.length} titles, this may take a few seconds. Stay on this tab until you see the confirmation.`, 'info', 10000);
+    // longer for a long one, and this is the instruction telling the user
+    // not to tab away — it must stay up while the work runs, not vanish
+    // after 1.5s. The confirmation replaces it.
+    const minutes = Math.ceil(bibs.length / 100);
+    const wait = bibs.length <= 20 ? 'a few seconds' : minutes === 1 ? 'about a minute' : `about ${minutes} minutes`;
+    showToast(`Capturing ${bibs.length} titles, this may take ${wait}. Stay on this tab until you see the confirmation.`, 'info', Math.max(10000, bibs.length * 1000));
 
     const pref = await readPreferredBranch();
     const rows = await mapWithConcurrency(bibs, CAPTURE_CONCURRENCY,
@@ -729,13 +910,9 @@
    * URL; popup's <img> tag loads it directly without the SW proxy
    * (img tags don't need CORS for display).
    */
-  function handleListPageBibs() {
-    const state = readStateBlob();
-    if (!state) return { ok: false, reason: 'no-state' };
-    const bibs = extractListBibs(state);
-    if (bibs.length === 0) return { ok: false, reason: 'empty-list' };
+  function listReply() {
+    const { bibs, ...page } = readListPage();
     return {
-      ok: true,
       bibs: bibs.map((b) => ({
         bibId: b.bibId,
         title: b.title,
@@ -744,7 +921,14 @@
         callNumber: b.fallbackCallNumber,
         coverUrl: b.coverUrl,
       })),
+      ...page,
     };
+  }
+
+  function handleListPageBibs() {
+    const reply = listReply();
+    if (reply.bibs.length === 0 && reply.state !== 'more') return { ok: false, reason: 'empty-list' };
+    return { ok: true, ...reply };
   }
 
   /**
@@ -794,9 +978,16 @@
       return false;
     }
     if (msg?.type === 'list-page-bibs') {
-      // Synchronous reply: no async work, just read the state blob.
+      // Synchronous reply: no async work, just read what the page has.
       sendResponse(handleListPageBibs());
       return false;
+    }
+    if (msg?.type === 'load-next-titles') {
+      loadNext(msg.shown).then(sendResponse).catch((err) => {
+        console.error('[Booklister Helper] loading more of the list failed:', err);
+        sendResponse(null);
+      });
+      return true;
     }
     if (msg?.type === 'record-page-brief') {
       // Synchronous reply: just read the state blob for the popup's

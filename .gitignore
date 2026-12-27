@@ -6,3 +6,4 @@ dist/
 
 # tools/trifold-check comparison output (new images and diffs)
 tools/trifold-check/out/
+.claude/worktrees/

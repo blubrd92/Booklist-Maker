@@ -40,7 +40,9 @@ import {
 
 // Libraries hold only the fields that are genuinely per-library:
 // displayName (shown in the tab title + header credit),
-// brandingImagePath (the logo image on the back cover), and
+// brandingImagePath (the logo image on the back cover),
+// brandingImagePathTrifold (the tri-fold's logo, only where the library
+// has one), and
 // autoDraftDescriptionsDefault (whether the Search-tab auto-draft
 // toggle defaults on or off for this library's staff when they
 // haven't set their own preference yet). Everything else — fonts,
@@ -564,6 +566,22 @@ function brandingPathFromId(libraryId) {
   return 'assets/img/libraries/' + libraryId + '/logo.png';
 }
 
+// The tri-fold logo's path, derived the same way: `logo-trifold.png`
+// beside `logo.png`. Written as brandingImagePathTrifold only when the
+// form's "Has a tri-fold logo" box is checked, so the tool never asks
+// for a file the library does not have.
+function trifoldBrandingPathFromId(libraryId) {
+  if (!libraryId) return '';
+  return 'assets/img/libraries/' + libraryId + '/logo-trifold.png';
+}
+
+// Show the tri-fold logo's path in the form's hint (the ID may be empty
+// while a new library is being typed).
+function showTrifoldBrandingPath(libraryId) {
+  const el = document.getElementById('admin-trifold-logo-path');
+  if (el) el.textContent = trifoldBrandingPathFromId(libraryId) || 'assets/img/libraries/<id>/logo-trifold.png';
+}
+
 function openLibraryModal(lib) {
   editingLibrary = lib; // null for create, library object for edit
 
@@ -573,6 +591,7 @@ function openLibraryModal(lib) {
   const typeRadios = document.querySelectorAll('input[name="library-type"]');
   const nameInput = document.getElementById('admin-field-display-name');
   const brandingInput = document.getElementById('admin-field-branding-path');
+  const hasTrifoldLogoInput = document.getElementById('admin-field-has-trifold-logo');
   const autoDraftInput = document.getElementById('admin-field-auto-draft-default');
   const disableAutodrafterInput = document.getElementById('admin-field-disable-autodrafter');
   const requireSourceTextInput = document.getElementById('admin-field-require-source-text');
@@ -626,6 +645,10 @@ function openLibraryModal(lib) {
     // canonical path convention, even if the stored doc has something
     // different (older libraries may have had manually-entered paths).
     brandingInput.value = brandingPathFromId(lib.id);
+    // Checked when the doc carries a tri-fold logo path. Save rewrites
+    // it from the ID, like the bifold path.
+    hasTrifoldLogoInput.checked = !!d.brandingImagePathTrifold;
+    showTrifoldBrandingPath(lib.id);
     // Auto-draft default: if the doc doesn't have the field (older
     // libraries that predate this setting), default to true — matches
     // the behavior the library had before the toggle existed.
@@ -650,6 +673,8 @@ function openLibraryModal(lib) {
     if (convertBtn) convertBtn.hidden = true;
     nameInput.value = '';
     brandingInput.value = '';
+    hasTrifoldLogoInput.checked = false;
+    showTrifoldBrandingPath('');
     autoDraftInput.checked = true;
     disableAutodrafterInput.checked = true;
     requireSourceTextInput.checked = false;
@@ -720,6 +745,7 @@ async function handleLibraryFormSubmit(evt) {
 
   const idInput = document.getElementById('admin-field-library-id');
   const nameInput = document.getElementById('admin-field-display-name');
+  const hasTrifoldLogoInput = document.getElementById('admin-field-has-trifold-logo');
   const autoDraftInput = document.getElementById('admin-field-auto-draft-default');
   const disableAutodrafterInput = document.getElementById('admin-field-disable-autodrafter');
   const requireSourceTextInput = document.getElementById('admin-field-require-source-text');
@@ -778,6 +804,10 @@ async function handleLibraryFormSubmit(evt) {
     disableAutodrafter,
     requireSourceText,
   };
+  // Like the drafter limits, the tri-fold logo path survives this
+  // whole-doc replace only because it is in the form: checked writes it,
+  // unchecked leaves it off the doc.
+  if (hasTrifoldLogoInput.checked) data.brandingImagePathTrifold = trifoldBrandingPathFromId(libraryId);
   if (type === 'gated' && drafterDailyLimit !== null) data.drafterDailyLimit = drafterDailyLimit;
   if (type === 'gated' && drafterDailyLimitPerPerson !== null) data.drafterDailyLimitPerPerson = drafterDailyLimitPerPerson;
 
@@ -1013,6 +1043,7 @@ document.getElementById('admin-field-library-id').addEventListener('input', (e) 
   const brandingInput = document.getElementById('admin-field-branding-path');
   if (!brandingInput) return;
   brandingInput.value = brandingPathFromId(e.target.value.trim().toLowerCase());
+  showTrifoldBrandingPath(e.target.value.trim().toLowerCase());
 });
 document.getElementById('admin-library-modal-close').addEventListener('click', closeLibraryModal);
 document.getElementById('admin-library-cancel-btn').addEventListener('click', closeLibraryModal);

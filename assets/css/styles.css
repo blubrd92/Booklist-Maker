@@ -723,10 +723,10 @@ body.has-library-config .header-credit {
 /* Quick Add modal-specific tweaks. Re-uses .modal-overlay / .modal-content. */
 .modal-content-narrow { max-width: 460px; }
 .quick-add-help {
-  margin: 0 0 14px;
-  font-size: 0.85rem;
+  margin: 0;
+  font-size: 0.8rem;
   color: var(--text-light);
-  line-height: 1.5;
+  line-height: 1.6;
 }
 .quick-add-help code {
   background: var(--bg-color);
@@ -734,64 +734,76 @@ body.has-library-config .header-credit {
   border-radius: 3px;
   font-size: 0.85em;
 }
-.quick-add-extension-tip {
-  margin-top: -6px;
-  font-size: 0.8rem;
-  font-style: italic;
-  opacity: 0.85;
-}
-.quick-add-extension-tip a {
-  font-style: normal;
-}
-/* Spreadsheet-format help is collapsed by default behind a small disclosure
-   so the modal stays compact for the common (button / extension) flows;
-   manual-paste users expand it once and read the format details. */
+/* What to copy from a spreadsheet, closed until someone needs it. */
 .quick-add-help-details {
-  margin: 0 0 6px;
+  margin: 8px 0 0;
 }
 .quick-add-help-details summary {
-  font-size: 0.78rem;
+  width: fit-content;
+  font-size: 0.8rem;
   font-weight: 500;
-  color: var(--text-light);
+  color: var(--primary-color);
   cursor: pointer;
   padding: 2px 0;
   user-select: none;
   list-style-position: inside;
 }
 .quick-add-help-details summary:hover {
-  color: var(--text-color);
-}
-.quick-add-help-details[open] summary {
-  margin-bottom: 4px;
+  color: var(--primary-hover);
 }
 .quick-add-help-details > .quick-add-help {
-  margin: 0 0 6px;
+  margin: 4px 0 0;
+}
+.quick-add-extension-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-light);
+  border-top: 1px solid var(--border-color);
+}
+.quick-add-extension-tip i {
+  margin-top: 3px;
+  color: var(--primary-color);
+}
+.quick-add-extension-tip a {
+  font-weight: 600;
+  color: var(--primary-hover);
 }
 
-.quick-add-paste-row {
+.quick-add-options {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin: 10px 0 8px;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--bg-color);
+  border-radius: var(--radius);
 }
 .quick-add-paste-btn {
-  flex-shrink: 0;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  font-weight: 500;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
   font-family: inherit;
-  color: var(--primary-color);
+  color: var(--primary-hover);
   background: var(--primary-light);
-  border: 1px solid transparent;
-  border-radius: 6px;
+  border: 1px solid #c5cae9;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
 .quick-add-paste-btn:hover {
+  background: #dfe3f5;
   border-color: var(--primary-color);
 }
 .quick-add-paste-btn:focus-visible {
@@ -800,19 +812,40 @@ body.has-library-config .header-credit {
   box-shadow: 0 0 0 3px rgba(92, 107, 192, 0.2);
 }
 .quick-add-paste-status {
-  font-size: 0.75rem;
+  margin-top: 6px;
+  font-size: 0.8rem;
   color: var(--text-light);
   text-align: center;
 }
-.quick-add-paste-status.is-success { color: var(--success-color); }
+.quick-add-paste-status:empty { display: none; }
+.quick-add-paste-status.is-success { color: var(--success-hover); }
 .quick-add-paste-status.is-error { color: var(--danger-color); }
+.quick-add-multi-pane .quick-add-divider {
+  margin: 12px 0;
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
 .quick-add-field {
   margin-bottom: 14px;
 }
 .quick-add-field:last-of-type {
   margin-bottom: 0;
 }
-.quick-add-field > label {
+/* Author and Call Number side by side; one above the other on phones. */
+.quick-add-field-row {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 14px;
+  margin-top: 16px;
+}
+.quick-add-field-row .quick-add-field { margin-bottom: 0; }
+.quick-add-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-light);
+}
+.quick-add-field > label:not(.quick-add-checkbox-label) {
   display: block;
   font-size: 0.85rem;
   font-weight: 600;
@@ -849,16 +882,22 @@ body.has-library-config .header-credit {
 .quick-add-checkbox-label {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 0.78rem;
+  gap: 8px;
+  font-size: 0.85rem;
   font-weight: 400;
-  color: var(--text-light);
+  color: var(--text-color);
   cursor: pointer;
 }
+.quick-add-field .quick-add-checkbox-label { margin-top: 8px; }
 .quick-add-checkbox-label input[type="checkbox"] {
   margin: 0;
+  accent-color: var(--primary-color);
   cursor: pointer;
+}
+.quick-add-draft-cost {
+  margin: 2px 0 0 21px; /* under the label's words, not its box */
+  font-size: 0.8rem;
+  color: var(--text-light);
 }
 .quick-add-error {
   margin: 10px 0 0;
@@ -936,6 +975,10 @@ body.has-library-config .header-credit {
   border-radius: var(--radius);
   background: white;
   color: var(--text-color);
+  /* One line per title, columns lined up. The extension's rows end in a
+     whole cover image as text; wrapped, each filled the box with it. */
+  white-space: pre;
+  tab-size: 20;
   resize: vertical;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -1346,14 +1389,17 @@ input[type="color"]:hover {
   cursor: pointer;
   font-size: 0.9rem;
 }
-/* Segmented radio group used for the collage cover count selector. */
-.collage-cover-count-group {
+/* Segmented radio group used for the collage cover count selector and
+   the toolbar's format switch (.format-group, tri-fold only). */
+.collage-cover-count-group,
+.format-group {
   display: inline-flex;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
-.collage-cover-count-option {
+.collage-cover-count-option,
+.format-option {
   margin: 0;
   cursor: pointer;
   /* Containing block for the absolutely-positioned input below.
@@ -1362,7 +1408,8 @@ input[type="color"]:hover {
   position: relative;
   display: inline-flex;
 }
-.collage-cover-count-option input[type="radio"] {
+.collage-cover-count-option input[type="radio"],
+.format-option input[type="radio"] {
   /* Visually-hidden but accessible. Confined to the label via
      inset:0 so its absolute positioning never escapes the segment. */
   position: absolute;
@@ -1376,7 +1423,8 @@ input[type="color"]:hover {
   appearance: none;
   -webkit-appearance: none;
 }
-.collage-cover-count-option span {
+.collage-cover-count-option span,
+.format-option span {
   display: inline-block;
   padding: 4px 12px;
   font-size: 0.85rem;
@@ -1386,14 +1434,22 @@ input[type="color"]:hover {
   border-right: 1px solid var(--border-color);
   transition: background var(--transition-fast), color var(--transition-fast);
 }
-.collage-cover-count-option:last-child span { border-right: none; }
-.collage-cover-count-option input[type="radio"]:checked + span {
+.collage-cover-count-option:last-child span,
+.format-option:last-child span { border-right: none; }
+.collage-cover-count-option input[type="radio"]:checked + span,
+.format-option input[type="radio"]:checked + span {
   background: var(--primary-color);
   color: #fff;
 }
 .collage-cover-count-option input[type="radio"]:focus-visible + span {
   outline: 2px solid var(--primary-color);
   outline-offset: 1px;
+}
+/* Inside the segment, which is the selected (blue) one: arrow keys select
+   as they move. Outside, the group's overflow: hidden clips the ring. */
+.format-option input[type="radio"]:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
 }
 .btn-icon {
   width: 32px;
@@ -1577,6 +1633,10 @@ input[type="color"]:hover {
   min-height: 0; /* allow clip at container height, prevent growth */
   background-color: var(--bg-color);
   overflow: auto;
+  /* A title that grows as text goes in respaces its panel. Left on, the
+     browser scrolls to keep that field where it was on screen, and the
+     whole sheet slides instead. */
+  overflow-anchor: none;
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -1639,6 +1699,30 @@ input[type="color"]:hover {
   color: var(--text-muted);
 }
 
+/* Format switch (tri-fold only). :not([hidden]) so the attribute keeps
+   it hidden wherever the tri-fold is not available. */
+.toolbar-format:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.toolbar-format .format-option span { white-space: nowrap; }
+/* With the switch showing, the hint drops to its own line on narrow
+   windows rather than the list name shrinking to a few letters. Scoped so the bifold-only toolbar is unchanged. */
+.toolbar:has(.toolbar-format:not([hidden])) { flex-wrap: wrap; row-gap: 8px; }
+.toolbar:has(.toolbar-format:not([hidden])) .toolbar-list-name { flex-shrink: 0; }
+.toolbar-format-label {
+  font-size: 0.9rem;
+  color: var(--text-light);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.format-option input[type="radio"]:disabled + span {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .toolbar-hint {
   font-size: 0.9rem;
   color: var(--text-light);
@@ -1653,6 +1737,81 @@ input[type="color"]:hover {
 /* The phone wording (see the 768px block) replaces the desktop line,
    since "edit text fields directly" is not how a phone edits. */
 .toolbar-hint-phone { display: none; }
+
+/* Fit warning (tri-fold build, PLAN.md 4.3): names the title panels
+   whose contents are taller than their space, in the hint's place.
+   The sheet must not move when it appears or clears while someone
+   types, so .toolbar-status stacks the warning and the hint in one grid
+   cell: the hint stays in the layout (only made invisible) and alone
+   sizes the cell, because the warning's contain: size gives it no size
+   of its own; the cell stretches it to the hint's box exactly. The
+   wrapper does not grow, so it sits in the toolbar where the hint sat
+   (the switch centered, the hint flush right or under the list name);
+   growing it into the free space moved both. The line puts the panel
+   names first (BookUtils.formatFitWarningShort), so where even that is
+   longer than the hint, the ellipsis cuts the end of the list; the full
+   sentence is in its title attribute and the #fit-status screen-reader
+   region. Without the format switch (the tri-fold unavailable,
+   booklister.org before launch) the wrapper is display: contents and
+   the toolbar is as it was. :not([hidden]) for the [hidden] trap. */
+.toolbar-status { display: contents; }
+.toolbar:has(.toolbar-format:not([hidden])) .toolbar-status {
+  display: grid;
+  min-width: 0;
+}
+.toolbar:has(.toolbar-format:not([hidden])) .toolbar-status > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.toolbar-fit-warning:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  contain: size;
+  overflow: hidden;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  /* The pink reaches 3px past the box without taking layout room. */
+  box-shadow: 0 0 0 3px #fdecea;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.toolbar-fit-warning #fit-warning-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Where the hint wraps (a narrow main area: 2 lines at 769-899 px
+   windows), its box has room for more than one line, so the warning
+   wraps into it too rather than cutting names it has room for. A size
+   query reads the box the hint gives it; the container-type adds
+   nothing the contain: size above does not already impose. 2.5em /
+   4em sit between 1, 2 and 3 lines of the 1.5 line height. */
+.toolbar-fit-warning:not([hidden]) { container: fit-warning / size; }
+@container fit-warning (min-height: 2.5em) {
+  .toolbar-fit-warning #fit-warning-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+}
+@container fit-warning (min-height: 4em) {
+  .toolbar-fit-warning #fit-warning-text { -webkit-line-clamp: 3; line-clamp: 3; }
+}
+/* The whole sentence, shown in the line's place on phones only. */
+.toolbar-fit-warning .fit-warning-full { display: none; }
+/* The fit warning's screen-reader status (index.html, a body child):
+   [aria-live] { position: relative } below ties .sr-only and wins by
+   order, which leaves a live region in the body's flex column, where its
+   1px height and -1px margins pull the page up 1px. The id keeps this
+   one out of the flow, as .sr-only intends. */
+#fit-status, #draft-run-status { position: absolute; }
+.toolbar:has(.toolbar-fit-warning:not([hidden])) .toolbar-hint { visibility: hidden; }
 
 /* --- PREVIEW AREA --- */
 #preview-area {
@@ -1688,6 +1847,23 @@ input[type="color"]:hover {
   position: absolute; left: 50%; top: 0; bottom: 0; width: 1px;
   border-left: 1px dashed #ccc; transform: translateX(-0.5px);
 }
+/* A panel one format has and the other does not (the tri-fold's
+   #flap-panel and #inside-middle-panel) is hidden with the attribute;
+   (0,3,0) so it beats .book-panel's display: flex (the [hidden] trap). */
+.page > .panel[hidden] { display: none; }
+/* Tri-fold fold lines: the bifold's .page-divider look at each panel
+   boundary that is not the page centre. applyPageLayout() in app.js
+   creates them and sets left from CONFIG.FORMATS. */
+.fold-line {
+  position: absolute; top: 0; bottom: 0; width: 1px;
+  border-left: 1px dashed #ccc; transform: translateX(-0.5px);
+}
+/* What prints of a fold: a tick at the top and the bottom (FORMATS'
+   foldTicks), in the panels' own margins and 16px (1/6 in) from the
+   paper's edge, which office printers can reach. */
+.fold-tick { display: none; position: absolute; left: 0; width: 1px; height: 10px; background: #999; }
+.fold-tick-top { top: 16px; }
+.fold-tick-bottom { bottom: 16px; }
 
 /* padding-bottom: 27px is 3px more than .panel's default 24px. The
    extra 3px is a buffer so the last line of the bottom book's
@@ -1709,6 +1885,21 @@ input[type="color"]:hover {
   transition: background-color 0.2s;
 }
 .list-item:hover .list-item-controls { opacity: 1; }
+/* An empty title box standing in until app.js draws the real one
+   (index.html): the same size and place as a blank .list-item. */
+.slot-outline {
+  position: relative; display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 132px; width: 100%; max-width: 480px;
+  pointer-events: none;
+}
+.slot-outline .list-item-controls { width: 38px; } /* what its buttons make it */
+/* The style variables are app.js's, so the starting type is spelled out. */
+.slot-outline .editable-field { color: #757575; line-height: 1.1; }
+.slot-outline .title-field { font-family: 'Georgia', serif; font-size: 13pt; }
+.slot-outline .author-field { font-family: 'Calibri', sans-serif; font-size: 12pt; font-weight: bold; }
+.slot-outline .description-field { font-family: 'Calibri', sans-serif; font-size: 11pt; }
 
 /* The placeholder fades everything but its controls, so its live
    position number stays readable while dragging. #e9f7fd is the old
@@ -1915,6 +2106,9 @@ body.is-dragging-title .star-button:disabled { pointer-events: none; }
 
 .title-field { font-family: var(--title-font); color: var(--title-color); font-size: var(--title-font-size); font-weight: var(--title-font-weight); font-style: var(--title-font-style); margin-bottom: 0; }
 .author-field { font-family: var(--author-font); color: var(--author-color); font-size: var(--author-font-size); font-weight: var(--author-font-weight); font-style: var(--author-font-style); margin-top: 2px; margin-bottom: 0; }
+/* Browsers break long words in an editable field; on phones the fields are
+   not editable (createListItemDetails), and one would run off the column. */
+.title-field, .author-field { overflow-wrap: break-word; }
 .description-field {
   font-family: var(--desc-font); color: var(--desc-color); font-size: var(--desc-font-size); font-weight: var(--desc-font-weight); font-style: var(--desc-font-style);
   margin-top: 2px; flex: 1;
@@ -1924,6 +2118,48 @@ body.is-dragging-title .star-button:disabled { pointer-events: none; }
   -webkit-hyphens: none; -ms-hyphens: none; hyphens: none;
   resize: none;
 }
+
+/* Title and author share a wrapper (createListItemDetails). Without
+   wrapping it takes no box, so the block lays out exactly as before. */
+.list-item-heading { display: contents; }
+/* Description wrapping under the cover box (docs/trifold/SPEC.md
+   section 3; app.js adds the class from the format's setting). The cover
+   box floats with the flex gap as its margin; title and author sit in a
+   block formatting context, so they stay beside the box however long
+   they run; the description's lines run beside the box and then across
+   the whole block below its bottom edge. The wrap follows the box, not
+   the image inside it. The box stays position: relative, so it paints
+   over the description's box and keeps every click and drop. */
+.list-item.wraps-description { display: flow-root; }
+.list-item.wraps-description > .cover-uploader { float: left; margin-right: var(--title-block-gap, 10px); }
+.list-item.wraps-description > .list-item-details { display: block; width: auto; }
+.list-item.wraps-description .list-item-heading { display: flow-root; }
+/* The description's box (not its text) runs behind the cover box, so its
+   editor outline would show through the box around a narrow cover. White
+   hides it; print mode clears it with the other editor chrome. Not while
+   a file is dragged over (its highlight) or in the drag placeholder. */
+.list-item.wraps-description > .cover-uploader:not(.drag-over) { background-color: #fff; }
+.list-item.wraps-description.sortable-ghost > .cover-uploader { background-color: transparent; }
+
+/* Title block size per format (docs/trifold/SPEC.md section 3): the
+   cover box, the block's minimum height, the gap and the text column,
+   from CONFIG.FORMATS, set as variables on <body> by
+   applyTitleBlockLayout() in app.js. The fallbacks are the bifold's, the
+   values in the .list-item, .cover-uploader and .list-item-details rules
+   above (tests/config.test.js reads those), so the bifold renders as
+   before. body > .list-item is the copy that follows the pointer during
+   a drag. The tri-fold's column is 0 px: with flex-grow it takes the
+   rest of the panel after the box and the gap. The cover sits in the box
+   as on the bifold, fitted whole and centred (.cover-uploader img). */
+.panel > .list-item, body > .list-item {
+  min-height: var(--title-block-min-h, 132px);
+  gap: var(--title-block-gap, 10px);
+}
+.list-item > .cover-uploader {
+  width: var(--title-cover-w, 110px);
+  height: var(--title-cover-h, 132px);
+}
+.list-item > .list-item-details { width: var(--title-text-column, 360px); }
 
 /* Front Cover */
 #front-cover-uploader {
@@ -1944,6 +2180,9 @@ body.is-dragging-title .star-button:disabled { pointer-events: none; }
   color: #333; text-align: center; font-size: 1.1rem; line-height: 1.4;
   pointer-events: none; width: 80%; z-index: 1;
 }
+/* The narrow tri-fold box breaks the size line in two: at the comma, not
+   inside a size. The bifold's is left as it is. */
+#preview-area[data-format="trifold"] .cover-size-hint { display: inline-block; text-wrap: balance; }
 #front-cover-uploader img { max-width: 100%; max-height: 100%; object-fit: contain; }
 #front-cover-uploader:not(.has-image) img { display: none; }
 
@@ -2390,6 +2629,18 @@ body.is-dragging-title .star-button:disabled { pointer-events: none; }
 body.has-library-branding #branding-uploader:not(.has-image) .branding-default-btn {
   display: flex;
 }
+/* A library with a tri-fold logo (body.has-library-branding-trifold):
+   Use Default also shows over the tri-fold's fallback (the bifold logo
+   shown because the tri-fold has none of its own, .is-fallback), at the
+   top so it clears the fallback hint along the foot. */
+body.has-library-branding-trifold #branding-uploader:not(.has-image) .branding-default-btn,
+body.has-library-branding-trifold #branding-uploader.is-fallback .branding-default-btn {
+  display: flex;
+}
+body.has-library-branding-trifold #branding-uploader.is-fallback .branding-default-btn {
+  top: 6px;
+  bottom: auto;
+}
 #branding-uploader.has-image { border: none; background: none; }
 #branding-uploader.has-image.drag-over { border: 2px solid var(--primary-color); border-style: solid; }
 
@@ -2406,6 +2657,30 @@ body.has-library-branding #branding-uploader:not(.has-image) .branding-default-b
 }
 #branding-uploader.has-image .placeholder-text { display: none; }
 #branding-uploader:not(.has-image) img { display: none; }
+
+/* Tri-fold with no logo of its own: the bifold logo is shown fitted
+   (renderBrandingLogo adds .is-fallback) with this editor-only hint
+   suggesting a tri-fold upload. The box is the upload label, so a
+   click anywhere, hint included, uploads. No delete button: there is
+   no tri-fold logo to remove, and the bifold one is not this format's. */
+.branding-fallback-hint {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text-light);
+  font-size: 0.7rem;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+#branding-uploader.is-fallback .branding-delete-btn,
+.print-mode .branding-fallback-hint {
+  display: none !important;
+}
 
 .qr-code-container {
   width: 480px; height: 144px; display: flex; gap: 14px; align-items: center;
@@ -2449,6 +2724,10 @@ body.has-library-branding #branding-uploader:not(.has-image) .branding-default-b
   flex-direction: column;
   justify-content: center;
   text-align: inherit;
+  /* Set only by formats whose QR block is too narrow for the hint at the
+     blurb's size (the tri-fold; applyBackPanelLayout in app.js). Unset,
+     the declaration is invalid at computed time and the size inherits. */
+  font-size: var(--qr-placeholder-font-size);
 }
 .print-mode #qr-code-text.is-empty:not(:focus)::before { content: none; }
 #qr-code-canvas {
@@ -2555,7 +2834,24 @@ body.has-custom-qr #generate-qr-button:disabled {
    #back-cover-panel.all-books keeps its 27px on its own: its id outranks
    .print-mode .panel. */
 .print-mode .book-panel { padding-bottom: 27px; }
-.print-mode .list-item-controls, .print-mode .page-divider, .print-mode .placeholder-text { display: none !important; }
+/* Fit warning on the sheet: a too-full title panel is outlined in the
+   editor (checkPanelFit() in app.js sets .is-overfull). Absolutely
+   positioned, so it takes no part in the panel's flex layout; never in
+   print mode, so never in the PDF. .fit-measuring is set for one
+   synchronous measurement (no paint in between): every piece at its
+   natural height, unsqueezed. */
+.panel.is-overfull::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--danger-color);
+}
+.print-mode .panel.is-overfull::after { display: none; }
+.panel.fit-measuring > * { flex-shrink: 0 !important; }
+/* A field whose text will not print (an unfilled prompt), out of the
+   layout for that measurement; not display: none, which costs it focus. */
+.editable-field.fit-not-printed { position: absolute !important; }
+.print-mode .list-item-controls, .print-mode .page-divider, .print-mode .fold-line, .print-mode .placeholder-text { display: none !important; }
+.print-mode .fold-line.has-ticks { display: block !important; border: none; }
+.print-mode .fold-tick { display: block; }
 .print-mode .cover-uploader, .print-mode .custom-uploader, .print-mode .editable-field:not(#qr-code-text), .print-mode #front-cover-uploader {
   border: none !important; outline: none !important; background: transparent !important;
 }
@@ -2855,6 +3151,11 @@ body.has-custom-qr #generate-qr-button:disabled {
 [data-style-group="qr"] .control-row:last-child {
   margin-bottom: 0;
 }
+/* #description-wrap-row is the Description box's last child, hidden where
+   the tri-fold is unavailable. The row above it still ends the box then,
+   so the space between the two belongs to the wrap row, not that one. */
+[data-style-group="desc"] > .control-row:nth-last-child(2) { margin-bottom: 0; }
+#description-wrap-row { margin-top: 6px; }
 
 [data-style-group="title"] .font-select,
 [data-style-group="author"] .font-select,
@@ -3380,6 +3681,47 @@ body.has-custom-qr #generate-qr-button:disabled {
 #reset-modal .modal-footer { justify-content: flex-end; }
 
 /* =========================================================================
+   Drafting run (Quick Add): the line with Stop, at the foot of the preview
+   between Folio (left) and the zoom controls (right). Over the sheet, never
+   in the page's flow, so the sheet does not move when it comes and goes;
+   under the modals (2000).
+   ========================================================================= */
+.draft-run:not([hidden]) {
+  position: fixed;
+  bottom: 44px; /* 32px footer + 12px gap */
+  left: calc(50% + 170px); /* the middle of what the 340px sidebar leaves */
+  transform: translateX(-50%);
+  z-index: 950; /* over Folio (900) */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: var(--secondary-color);
+  color: white;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-lg);
+  outline: none; /* focused only by app.js, as a place to Tab on from */
+}
+body:has(.sidebar.collapsed) .draft-run { left: 50%; }
+.draft-run-text { font-variant-numeric: tabular-nums; }
+.draft-run-stop {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: transparent;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.draft-run-stop:hover { background: rgba(255, 255, 255, 0.18); }
+.draft-run-stop:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.draft-run-stop[hidden] { display: none; }
+.draft-run:has(.draft-run-stop[hidden]) { padding: 10px 14px; }
+
+/* =========================================================================
    Zoom & Undo/Redo Controls (floating bottom-right toolbar)
    ========================================================================= */
 
@@ -3632,6 +3974,9 @@ body.has-custom-qr #generate-qr-button:disabled {
    two together.
    ========================================================================= */
 @media (min-width: 769px) and (max-width: 1100px) {
+  /* The opened zoom bar runs across the foot of the preview: the drafting
+     run's line goes over it. */
+  body:has(.zoom-controls:not(.collapsed)) .draft-run:not([hidden]) { bottom: 98px; }
   .zoom-controls {
     flex-direction: row;
     align-items: stretch;
@@ -3782,6 +4127,7 @@ body.has-custom-qr #generate-qr-button:disabled {
   }
   .mobile-more-item:hover,
   .mobile-more-item:focus-visible { background: var(--bg-color); }
+  .mobile-more-item:disabled { background: none; opacity: 0.5; cursor: not-allowed; }
   .mobile-more-item[aria-current="page"] { color: var(--text-light); }
   /* The page links carry no icon; indent them by the icon column
      (18px + 12px gap) so every label in the menu starts at one edge. */
@@ -3895,7 +4241,13 @@ body.has-custom-qr #generate-qr-button:disabled {
     width: auto;
     min-width: 0;
   }
-  .toolbar-hint { font-size: 0.8rem; }
+  .toolbar-hint, .toolbar-fit-warning:not([hidden]) { font-size: 0.8rem; }
+  /* Phones edit in the sheet, never in place, so nothing moves under a
+     typing finger: the warning shows the whole sentence, wrapped, and
+     the row grows to hold it. */
+  .toolbar-fit-warning:not([hidden]) { contain: none; container-type: normal; padding: 4px 10px; box-shadow: none; }
+  .toolbar-fit-warning #fit-warning-text { display: none; }
+  .toolbar-fit-warning .fit-warning-full { display: inline; }
   .toolbar-hint-desktop { display: none; }
   .toolbar-hint-phone { display: inline; }
 
@@ -3941,7 +4293,6 @@ body.has-custom-qr #generate-qr-button:disabled {
     width: 44px;
     height: 44px;
   }
-  .quick-add-paste-btn { min-height: 44px; }
   .zoom-btn {
     width: 44px;
     height: 44px;
@@ -3949,7 +4300,8 @@ body.has-custom-qr #generate-qr-button:disabled {
   .zoom-label { height: 44px; }
   .custom-font-dropdown-trigger { min-height: 44px; }
   .custom-font-dropdown-option { padding: 12px 10px; }
-  .collage-cover-count-option span {
+  .collage-cover-count-option span,
+  .format-option span {
     display: inline-flex;
     align-items: center;
     padding: 12px 16px;
@@ -4091,6 +4443,18 @@ body.has-custom-qr #generate-qr-button:disabled {
     max-width: calc(100vw - 16px);
     overflow-x: auto;
   }
+  /* The drafting run's line, just above the Edit/Preview bar, and above
+     the zoom bar when that is open across the bottom of the preview. */
+  .draft-run:not([hidden]) {
+    left: 50%;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  body[data-mobile-view="preview"]:has(.zoom-controls:not(.collapsed)) .draft-run:not([hidden]) {
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+  }
+  .draft-run-stop { min-height: 44px; padding: 4px 18px; }
+  .quick-add-draft-cost { margin-left: 32px; } /* beside the 24px box */
+  .quick-add-field-row { grid-template-columns: 1fr; }
   .zoom-row { padding: 4px 3px; }
   .zoom-row + .zoom-row {
     border-top: none;

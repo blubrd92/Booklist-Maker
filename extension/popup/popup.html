@@ -26,7 +26,8 @@
       color: var(--text);
       background: var(--bg);
       width: 440px;
-      max-height: 560px;
+      /* Browsers cap a popup at 600px tall. */
+      max-height: 593px;
       margin: 0;
       display: flex;
       flex-direction: column;
@@ -118,78 +119,129 @@
       font-size: 13px;
     }
 
-    /* List-mode toolbar */
+    /* List-mode controls: two rows above the list that read as one
+       block (sort and count, then what to select), and one line under it
+       for loading more of a long list. */
     .toolbar {
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: space-between;
+      gap: 8px;
       padding: 10px 16px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
     }
-    .toolbar button {
-      padding: 5px 10px;
-      font-size: 12px;
-      font-family: inherit;
-      font-weight: 500;
-      color: var(--text);
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      cursor: pointer;
-      transition: border-color 0.12s, color 0.12s;
-    }
-    .toolbar button:hover {
-      border-color: var(--primary);
-      color: var(--primary);
-    }
-    .toolbar button:focus-visible {
-      outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px var(--primary-soft);
-    }
-    /* "First [13][14][15]" group: a small "First" label followed by
-       three number buttons. Buttons inherit the regular .toolbar button
-       styling; this group just tightens their spacing and adds the
-       shared label so the trio reads as one control. */
-    .first-n-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .toolbar-label {
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--text-muted);
-      padding-right: 2px;
-    }
-    /* Sort row sits above the selection toolbar; borderless bottom so
-       the two toolbars read as one control block. */
-    .sort-toolbar {
+    .toolbar.continues {
       padding-bottom: 0;
       border-bottom: none;
     }
-    .sort-toolbar select {
-      flex: 1;
+    .toolbar-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .sort-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sort-field select {
       padding: 5px 8px;
       font-size: 12px;
       font-family: inherit;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 5px;
+      border-radius: 6px;
       cursor: pointer;
     }
-    .sort-toolbar select:focus-visible {
+    .sort-field select:focus-visible {
       outline: none;
       border-color: var(--primary);
       box-shadow: 0 0 0 3px var(--primary-soft);
     }
     .selected-count {
-      margin-left: auto;
       font-size: 12px;
-      color: var(--text-muted);
       font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    /* All and None, then "First" and one group of numbers per format,
+       labeled with the words of Booklister's own Format switch. Each group is one joined
+       control: as eight separate boxes the row looked cluttered. */
+    .preset-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .preset-group .toolbar-label { color: var(--text); }
+    .segments {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .segments button {
+      padding: 5px 8px;
+      font-size: 12px;
+      font-family: inherit;
+      font-weight: 500;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .segments button + button { box-shadow: -1px 0 0 var(--border); }
+    .segments button:hover {
+      background: var(--primary-soft);
+      color: var(--primary-hover);
+    }
+    .segments button:focus-visible {
+      position: relative;
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+    /* Always in view under the list, not at the end of its scroll, where
+       nobody would see that there is more. */
+    .load-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 3px 16px;
+      min-height: 33px;
+      font-size: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .load-status {
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    #load-more {
+      /* As wide as "Load next 20", so nothing shifts while it loads. */
+      min-width: 90px;
+      padding: 5px 6px;
+      font-size: 12px;
+      font-family: inherit;
+      font-weight: 600;
+      color: var(--primary-hover);
+      background: transparent;
+      border: none;
+      border-radius: 5px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #load-more:hover { background: var(--primary-soft); }
+    #load-more:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+    #load-more[aria-disabled="true"] {
+      color: var(--text-muted);
+      background: transparent;
+      cursor: default;
     }
 
     /* Scrollable list of book rows */
@@ -476,32 +528,59 @@
 
     <!-- List mode: pick titles from a BiblioCommons list page -->
     <div id="capture-list" class="hidden">
-      <div class="toolbar sort-toolbar">
-        <label class="toolbar-label" for="sort-select">Sort:</label>
+      <div class="toolbar continues">
         <!-- Sort is a per-capture mode (resets to List order each time
              the popup opens; not persisted). It drives BOTH the visible
              row order and the captured TSV order — popup.js sends the
              selected bib IDs in this order and content.js emits rows to
              match. Ascending only by design. -->
-        <select id="sort-select">
-          <option value="list" selected>List order</option>
-          <option value="title">Title</option>
-          <option value="author">Author (last name)</option>
-          <option value="callnumber">Call number</option>
-        </select>
-      </div>
-      <div class="toolbar">
-        <button id="select-all" type="button">All</button>
-        <span class="first-n-group">
-          <span class="toolbar-label" aria-hidden="true">First</span>
-          <button class="first-n-btn" data-n="13" type="button" aria-label="Select first 13 titles">13</button>
-          <button class="first-n-btn" data-n="14" type="button" aria-label="Select first 14 titles">14</button>
-          <button class="first-n-btn" data-n="15" type="button" aria-label="Select first 15 titles">15</button>
+        <span class="sort-field">
+          <label class="toolbar-label" for="sort-select">Sort</label>
+          <select id="sort-select">
+            <option value="list" selected>List order</option>
+            <option value="title">Title</option>
+            <option value="author">Author (last name)</option>
+            <option value="callnumber">Call number</option>
+          </select>
         </span>
-        <button id="select-none" type="button">None</button>
         <span class="selected-count" id="selected-count" aria-live="polite"></span>
       </div>
+      <!-- The numbers are how many titles each format holds: with the QR
+           code and the logo, with one of them, with neither. Same as
+           maxBooks in Booklister's CONFIG.FORMATS
+           (tests/extension-popup.test.js fails if the two part ways). -->
+      <div class="toolbar">
+        <span class="segments">
+          <button id="select-all" type="button">All</button>
+          <button id="select-none" type="button">None</button>
+        </span>
+        <!-- Heads both groups. Hidden from screen readers because every
+             button's own name says it. -->
+        <span class="toolbar-label" id="first-label" aria-hidden="true">First</span>
+        <span class="preset-group" role="group" aria-label="Bifold">
+          <span class="toolbar-label" aria-hidden="true">Bifold</span>
+          <span class="segments">
+            <button class="first-n-btn" data-n="13" type="button" aria-label="Select first 13 titles" title="Select first 13 titles">13</button>
+            <button class="first-n-btn" data-n="14" type="button" aria-label="Select first 14 titles" title="Select first 14 titles">14</button>
+            <button class="first-n-btn" data-n="15" type="button" aria-label="Select first 15 titles" title="Select first 15 titles">15</button>
+          </span>
+        </span>
+        <span class="preset-group" role="group" aria-label="Tri-fold">
+          <span class="toolbar-label" aria-hidden="true">Tri-fold</span>
+          <span class="segments">
+            <button class="first-n-btn" data-n="18" type="button" aria-label="Select first 18 titles" title="Select first 18 titles">18</button>
+            <button class="first-n-btn" data-n="19" type="button" aria-label="Select first 19 titles" title="Select first 19 titles">19</button>
+            <button class="first-n-btn" data-n="20" type="button" aria-label="Select first 20 titles" title="Select first 20 titles">20</button>
+          </span>
+        </span>
+      </div>
       <div id="list"></div>
+      <!-- A list longer than 20 titles: how many are here, and a button
+           that loads the next ones. Gone for a list that is all there. -->
+      <div class="load-strip hidden" id="load-strip">
+        <span class="load-status" id="load-status" role="status"></span>
+        <button id="load-more" class="hidden" type="button"></button>
+      </div>
       <div class="capture-footer">
         <button id="capture-list-btn" class="primary" type="button" disabled>Capture selected</button>
       </div>

@@ -17,8 +17,11 @@ const BooklistApp = (function() {
   // Private State
   // ---------------------------------------------------------------------------
   let myBooklist = [];
-  let extraCollageCovers = []; // Additional covers for collage (beyond book blocks)
+  let extraCollageCovers = []; // Additional covers for the bifold's collage (beyond book blocks)
   let MAX_BOOKS = CONFIG.MAX_BOOKS_FULL;
+  // Every panel some format puts titles in (renderBooklist empties them all).
+  const ALL_TITLE_PANEL_IDS = Array.from(new Set(
+    Object.keys(CONFIG.FORMATS).flatMap(f => BookUtils.getTitlePanels(f).map(p => p.id))));
   let isDirtyLocal = false;   // True while edits haven't reached localStorage yet (crash guard)
   let hasUnsavedFile = false;  // True while edits haven't been downloaded as a .booklist file
   let isExportingPdf = false; // Guard against concurrent PDF exports
@@ -62,6 +65,65 @@ const BooklistApp = (function() {
 
   let _collageGenId = 0;     // Generation counter to discard stale async collage results
   let _jigsawSeed = 1;        // Jigsaw's cut: Recut bumps it, and it is saved so a list keeps its puzzle
+  // Format (docs/trifold/). _savedFormat is what ui.format holds and is
+  // written back as read; the page renders getFormat(), which is the
+  // bifold wherever the tri-fold is not available (so a tri-fold list
+  // opened on booklister.org before launch shows as a bifold and keeps
+  // its format when saved).
+  // On *.pages.dev previews the chip's Tri-fold toggle is remembered in
+  // localStorage (preview-helper.js). No other host reads it.
+  const _trifoldRemembered = (function() {
+    if (!window.location.hostname.endsWith('.pages.dev')) return null;
+    try {
+      return localStorage.getItem(CONFIG.PREVIEW_TRIFOLD_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const _trifoldAvailable = BookUtils.isTrifoldAvailable({
+    enabled: CONFIG.TRIFOLD_ENABLED,
+    hostname: window.location.hostname,
+    search: window.location.search,
+    remembered: _trifoldRemembered,
+  });
+  let _savedFormat = CONFIG.DEFAULT_FORMAT;
+  // Each format's "wrap descriptions under the cover box" setting
+  // (SPEC.md section 3; saved as ui.descriptionWrap). Read whether the
+  // page wraps through isDescriptionWrapOn(), never from here directly:
+  // it is off wherever the tri-fold is unavailable.
+  let _descriptionWrap = BookUtils.readDescriptionWrap(null);
+  // Each format's front cover count (bifold 12 / 16 / 20, tri-fold 15 /
+  // 18), saved as ui.collageCoverCount and ui.collageCoverCountTrifold and
+  // written back as read even where the tri-fold does not show. The count
+  // buttons only mirror it: read getCollageCoverCount().
+  let _coverCounts = BookUtils.readCoverCounts(null);
+  // The cover header's four sizes (shared, lines 1 to 3; A29). The size
+  // boxes show the format on screen and are the truth for it. While that
+  // is the tri-fold, the bifold's are kept here as their boxes held them.
+  // The tri-fold's own are null where they follow the bifold's.
+  // Go through captureHeaderSizes() / renderHeaderSizes().
+  let _bifoldHeaderSizes = null;
+  let _trifoldHeaderSizes = BookUtils.readOwnHeaderSizes(null);
+  // The Title, Author and Description boxes' type, the same way (A45):
+  // the boxes show the format on screen, the bifold's are kept here while
+  // that is the tri-fold (null otherwise), and the tri-fold's own hold
+  // only what was set there. Go through captureListStyles() /
+  // renderListStyles().
+  let _bifoldListStyles = null;
+  let _trifoldListStyles = BookUtils.readOwnListStyles(null);
+  // Each format's own logo (SPEC.md section 6): a data URL or path, null
+  // where it has none. The back panel's one uploader shows the current
+  // format's (renderBrandingLogo); a tri-fold with none shows the bifold's
+  // as a fallback, flagged by _brandingShowsFallback. The uploader stays
+  // the truth for the format on screen (the tour writes it directly), so
+  // read through captureShownBranding() before using these.
+  const _brandingLogos = { bifold: null, trifold: null };
+  let _brandingShowsFallback = false;
+  // Settles when the front cover is in the shown format's shape again; null
+  // when no rebuild for that is under way ("Front cover per format" section).
+  let _formatCoverRebuild = null;
+  // matchCoverToFormat was asked for during an export, which skips it.
+  let _coverMatchSkipped = false;
   let _collageRegenPromise = null; // Resolves when the in-flight generateCoverCollage() settles (null when idle). Lets undo/redo await a render that's still catching up to the latest setting — see flushCollageRegen.
   // Pre-edit snapshot used by style inputs (color pickers, font selects, size
   // inputs, etc.) where the DOM value is mutated by the browser BEFORE the
@@ -264,7 +326,7 @@ const BooklistApp = (function() {
     }
     if (state.images) {
       state.images = { ...state.images };
-      for (const field of ['frontCover', 'branding', 'customQr']) {
+      for (const field of ['frontCover', 'branding', 'brandingTrifold', 'customQr']) {
         if (state.images[field]) state.images[field] = fn(state.images[field]);
       }
     }
@@ -393,6 +455,9 @@ const BooklistApp = (function() {
       if (state.images.branding) {
         state.images.branding = _getImageRef(state.images.branding);
       }
+      if (state.images.brandingTrifold) {
+        state.images.brandingTrifold = _getImageRef(state.images.brandingTrifold);
+      }
       if (state.images.customQr) {
         state.images.customQr = _getImageRef(state.images.customQr);
       }
@@ -424,6 +489,9 @@ const BooklistApp = (function() {
       }
       if (state.images.branding && typeof state.images.branding === 'string' && state.images.branding.startsWith(_imageRefPrefix)) {
         promises.push(_resolveImageRef(state.images.branding).then(url => { state.images.branding = url; }));
+      }
+      if (state.images.brandingTrifold && typeof state.images.brandingTrifold === 'string' && state.images.brandingTrifold.startsWith(_imageRefPrefix)) {
+        promises.push(_resolveImageRef(state.images.brandingTrifold).then(url => { state.images.brandingTrifold = url; }));
       }
       if (state.images.customQr && typeof state.images.customQr === 'string' && state.images.customQr.startsWith(_imageRefPrefix)) {
         promises.push(_resolveImageRef(state.images.customQr).then(url => { state.images.customQr = url; }));
@@ -580,6 +648,17 @@ const BooklistApp = (function() {
       insideRightPanel: document.getElementById('inside-right-panel'),
       frontCoverPanel: document.getElementById('front-cover-panel'),
       previewArea: document.getElementById('preview-area'),
+
+      // Format switch (tri-fold only; hidden unless available)
+      formatControl: document.getElementById('format-control'),
+      formatRadios: document.querySelectorAll('input[name="booklist-format"]'),
+      descriptionWrapToggle: document.getElementById('description-wrap-toggle'),
+      descriptionWrapRow: document.getElementById('description-wrap-row'),
+      // Fit warning (tri-fold only; hidden unless available)
+      fitWarning: document.getElementById('fit-warning'),
+      fitWarningText: document.getElementById('fit-warning-text'),
+      fitWarningFull: document.getElementById('fit-warning-full'),
+      fitStatus: document.getElementById('fit-status'),
       
       // Cover and branding
       frontCoverUploader: document.getElementById('front-cover-uploader'),
@@ -627,6 +706,7 @@ const BooklistApp = (function() {
       extraCoversGrid: document.getElementById('extra-covers-grid'),
       extraCoversCount: document.getElementById('extra-covers-count'),
       extraCoversMax: document.getElementById('extra-covers-max'),
+      extraCoversUsed: document.getElementById('extra-covers-used'),
       extraCoversLabel: document.getElementById('extra-covers-label'),
       extraCoverSearchModal: document.getElementById('extra-cover-search-modal'),
       collageCoverHint: document.getElementById('collage-cover-hint'),
@@ -1138,9 +1218,16 @@ const BooklistApp = (function() {
   // The public tool always returns false here and never calls the
   // description backend automatically.
   function shouldAutoFetchDescription() {
-    if (!isDrafterAvailable()) return false;
-    if (window.LIBRARY_CONFIG.requireSourceText) return false;
-    return getAutoDescriptionPreference();
+    return canDraftUnasked() && getAutoDescriptionPreference();
+  }
+
+  /**
+   * Whether titles can be drafted without a press on each: auto-draft on
+   * add and Quick Add's drafting run. Not where the library wants every
+   * draft made from a pasted summary.
+   */
+  function canDraftUnasked() {
+    return isDrafterAvailable() && !window.LIBRARY_CONFIG.requireSourceText;
   }
 
   /**
@@ -1173,30 +1260,230 @@ const BooklistApp = (function() {
   const _descriptionBeforeDraft = new Map();
   const DRAFTING_PLACEHOLDER = "Drafting title description... May take a few minutes.";
   function stageDraftingPlaceholder(bookItem) {
-    if (!_descriptionBeforeDraft.has(bookItem.key)) {
+    // Whatever stands there now, never an older entry: a title typed over
+    // while it waited in a run still has the prompt noted from then.
+    if (bookItem.description !== DRAFTING_PLACEHOLDER) {
       _descriptionBeforeDraft.set(bookItem.key, bookItem.description);
     }
     bookItem.description = DRAFTING_PLACEHOLDER;
+    // Asked for by hand now, so not by the run as well.
+    if (_draftRun) _draftRun.waiting = _draftRun.waiting.filter(key => key !== bookItem.key);
+  }
+
+  // The text each title's last draft left it with, by key. A title can be
+  // out of the list when its answer comes (deleted, or its add undone), and
+  // an undo step taken meanwhile holds "Drafting..."; when either comes
+  // back, it gets the text from here.
+  const _draftOutcomes = new Map();
+
+  /** Whether a request for this title is on its way, or it waits its turn in a run. */
+  function isBeingDrafted(bookKey) {
+    return _pendingDescriptions.has(bookKey) || (!!_draftRun && _draftRun.waiting.includes(bookKey) && saysDrafting(bookKey));
+  }
+
+  /** Whether a title is in the list and nobody has typed over its "Drafting...". */
+  function saysDrafting(bookKey) {
+    return findTitle(bookKey)?.description === DRAFTING_PLACEHOLDER;
+  }
+
+  /**
+   * Replace a title's "Drafting..." with how the draft came out. Any other
+   * text stays: someone typed it meanwhile, or undid the press.
+   * @returns {boolean} whether the text went in
+   */
+  function putDraftOutcome(bookItem, text) {
+    if (!bookItem || bookItem.description !== DRAFTING_PLACEHOLDER) return false;
+    bookItem.description = text;
+    return true;
   }
 
   /**
    * After a draft that produced nothing, put back the description the
    * title had before "Drafting...", or `fallback` when there was none
    * worth keeping (auto-draft on add, an empty slot, an earlier failure).
-   * Leaves the field alone if someone typed over "Drafting..." meanwhile.
    */
-  function restoreDescriptionAfterFailedDraft(bookItem, fallback) {
-    const before = _descriptionBeforeDraft.get(bookItem.key);
-    _descriptionBeforeDraft.delete(bookItem.key);
-    if (bookItem.description !== DRAFTING_PLACEHOLDER) return;
+  function restoreDescriptionAfterFailedDraft(bookKey, fallback) {
+    const before = _descriptionBeforeDraft.get(bookKey);
+    _descriptionBeforeDraft.delete(bookKey);
     const worthKeeping = typeof before === 'string' && before.trim() !== ''
       && before !== CONFIG.PLACEHOLDERS.description
       && before !== '[Description unavailable]'
       && before !== DRAFTING_PLACEHOLDER;
-    bookItem.description = worthKeeping ? before : fallback;
+    const text = worthKeeping ? before : fallback;
+    _draftOutcomes.set(bookKey, text);
+    return putDraftOutcome(findTitle(bookKey), text);
   }
 
-  function getAiDescription(bookKey, isTest = false, sourceText = null) {
+  /**
+   * A state just applied (undo, redo, a file, the browser's draft) can hold
+   * "Drafting..." for a title nothing is being drafted for any more: give it
+   * the answer that came, or the empty prompt.
+   */
+  function settleDraftingText() {
+    myBooklist.forEach(book => {
+      if (isBeingDrafted(book.key)) return;
+      putDraftOutcome(book, _draftOutcomes.get(book.key) || CONFIG.PLACEHOLDERS.description);
+    });
+  }
+
+  function findTitle(bookKey) {
+    return myBooklist.find(b => b.key === bookKey);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drafting run: Quick Add's "Draft descriptions for these titles"
+  // (docs/trifold/PLAN.md 10.1). One at a time; titles added with the box
+  // ticked while one is going join it. Titles are held by key and looked up
+  // when needed, so deleting, moving, undoing or loading another list needs
+  // no word to the run: a title that is gone, or typed over, just stops
+  // counting. Each title goes through getAiDescription like a press of its
+  // Magic button.
+  //   waiting   keys not asked for yet, in list order
+  //   flying    keys asked for, by this run
+  //   done / failed / left   keys, by how they came out (left: put back as
+  //             they were); only those still in the list are counted
+  //   stopped   Stop, or a refusal (then `refusal` is the drafter's sentence):
+  //             nothing more is asked for, and what is on its way still lands
+  // ---------------------------------------------------------------------------
+  let _draftRun = null;
+
+  /** Put titles in the run, showing "Drafting..." on each. Call before rendering them, then pumpDraftRun(). */
+  function startDraftRun(books) {
+    if (!books.length) return;
+    if (!_draftRun) {
+      _draftRun = { waiting: [], flying: new Set(), done: [], failed: [], left: [], stopped: false, refusal: '', saidHalf: false };
+    }
+    Object.assign(_draftRun, { stopped: false, refusal: '' });
+    books.forEach(book => {
+      stageDraftingPlaceholder(book);
+      _draftRun.waiting.push(book.key);
+    });
+  }
+
+  /** Ask for the next titles, show where the run is, and end it when nothing is left. */
+  function pumpDraftRun() {
+    if (!_draftRun) return;
+    const run = _draftRun;
+    while (run.waiting.length && _pendingDescriptions.size < CONFIG.DRAFT_RUN_AT_ONCE) {
+      const key = run.waiting.shift();
+      if (!saysDrafting(key)) continue;
+      const book = findTitle(key);
+      const author = readDraftAuthor(book);
+      if (!author) { // its title or author was emptied while it waited
+        restoreDescriptionAfterFailedDraft(key, CONFIG.PLACEHOLDERS.description);
+        run.failed.push(key);
+        showDraftOutcome(key);
+        continue;
+      }
+      book.author = author;
+      run.flying.add(key);
+      getAiDescription(key, false, null, true);
+    }
+
+    const [done, failed, left] = [run.done, run.failed, run.left].map(keys => keys.filter(findTitle).length);
+    const waiting = run.waiting.filter(saysDrafting).length;
+    const flying = [...run.flying].filter(saysDrafting).length;
+    if (!waiting && !flying) {
+      _draftRun = null;
+      showDraftRun('');
+      const message = BookUtils.formatDraftRunResult({ done, failed, left, refusal: run.refusal });
+      if (!message) return;
+      showNotification(message, run.refusal || failed ? 'error' : left ? 'info' : 'success',
+        true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
+      if (window.folio && done) window.folio.react('nod');
+      return;
+    }
+    const settled = done + failed;
+    const total = settled + waiting + flying;
+    const text = BookUtils.formatDraftProgress({ settled, total, flying, stopped: run.stopped });
+    showDraftRun(text, run.stopped);
+    // Read out once on the way, not at every title.
+    if (!run.saidHalf && total > 5 && settled >= total / 2) {
+      run.saidHalf = true;
+      sayDraftRun(text);
+    }
+  }
+
+  /** Ask for no more: titles still waiting get their description back now. */
+  function stopDraftRun(refusal = '') {
+    const run = _draftRun;
+    if (!run) return;
+    const alreadyStopped = run.stopped;
+    run.stopped = true;
+    run.refusal = run.refusal || refusal;
+    run.waiting.splice(0).forEach(key => {
+      if (!restoreDescriptionAfterFailedDraft(key, CONFIG.PLACEHOLDERS.description)) return;
+      run.left.push(key);
+      showDraftOutcome(key);
+    });
+    debouncedSave();
+    pumpDraftRun();
+    if (_draftRun && !alreadyStopped) sayDraftRun('Stopped. ' + document.getElementById('draft-run-text').textContent + '.');
+  }
+
+  /**
+   * A request has ended, whoever asked for it: count it if it was the run's,
+   * and let the next one go.
+   * @param {string} result - 'done', 'failed' or 'left'
+   * @param {boolean} wentIn - false when the title is gone or was typed over
+   * @param {string} [refusal] - the drafter's sentence, if it declined
+   */
+  function noteDraftEnd(bookKey, result, wentIn, refusal) {
+    refreshDraftButton(bookKey);
+    if (_draftRun && _draftRun.flying.delete(bookKey)) {
+      if (wentIn) _draftRun[result].push(bookKey);
+      if (refusal) {
+        stopDraftRun(refusal);
+        return;
+      }
+    }
+    pumpDraftRun();
+  }
+
+  function showDraftOutcome(bookKey) {
+    updateDescriptionInPlace(bookKey);
+    refreshDraftButton(bookKey);
+  }
+
+  /** The line with Stop; '' puts it away. */
+  function showDraftRun(text, stopped = false) {
+    const box = document.getElementById('draft-run');
+    const stop = document.getElementById('draft-run-stop');
+    if (!box || !stop) return;
+    const hadFocus = box.contains(document.activeElement);
+    document.getElementById('draft-run-text').textContent = text;
+    box.hidden = !text;
+    stop.hidden = stopped;
+    if (!hadFocus) return;
+    // Hiding what is focused drops the keyboard's place in the page.
+    if (text) {
+      if (stopped) box.focus({ preventScroll: true });
+    } else {
+      const opener = document.getElementById('quickAddBtn');
+      opener?.focus({ preventScroll: true });
+      // Not focusable in another tab, or in a phone's Preview view (inert).
+      if (document.activeElement !== opener) document.querySelector('.main-content')?.focus({ preventScroll: true });
+    }
+  }
+
+  function sayDraftRun(text) {
+    const region = document.getElementById('draft-run-status');
+    if (region) region.textContent = text;
+  }
+
+  /** For what a run would spoil, or lose: true, with a notice, while one is going. */
+  function refuseDuringDraftRun(whatToDo) {
+    if (!_draftRun) return false;
+    showNotification('Descriptions are still being drafted. ' + whatToDo
+      + (_draftRun.stopped ? ' when the last ones are in.' : ' when they finish, or press Stop.'), 'info');
+    return true;
+  }
+
+  /**
+   * @param {boolean} [forRun] - asked by a drafting run, which speaks for
+   *   all its titles at the end: no notification or Folio for this one
+   */
+  function getAiDescription(bookKey, isTest = false, sourceText = null, forRun = false) {
     const bookItem = myBooklist.find(b => b.key === bookKey);
     if (!bookItem && !isTest) {
       console.error("Description fetch failed: Could not find book with key:", bookKey);
@@ -1245,10 +1532,13 @@ const BooklistApp = (function() {
     // script owns anything not sent (notably the char acceptance band
     // MIN_CHARS / MAX_CHARS / LENGTH_TOLERANCE, which lives only in
     // the Apps Script so it can be tuned there without a client push).
-    const effectiveConfig = Object.assign({}, CONFIG.DRAFTER_DEFAULTS, _drafterOverrides || {});
+    // The word target is the shown format's, so the description comes back
+    // in the length it needs. A later switch does not change it.
+    const effectiveConfig = Object.assign(BookUtils.getDrafterConfig(getFormat()), _drafterOverrides || {});
     payload.configOverrides = effectiveConfig;
     
     _pendingDescriptions.add(bookKey);
+    _draftOutcomes.delete(bookKey);
 
     // The Apps Script drafts only for a signed-in member of a gated
     // library, proven by this Firebase ID token. It travels in the body,
@@ -1296,11 +1586,16 @@ const BooklistApp = (function() {
           console.log(successMsg);
           showNotification(successMsg, "success");
         } else {
-          bookItem.description = data.description;
-          updateDescriptionInPlace(bookKey);
-          debouncedSave();
+          // Looked up again: an undo rebuilds every title.
+          _draftOutcomes.set(bookKey, data.description);
+          const wentIn = putDraftOutcome(findTitle(bookKey), data.description);
+          if (wentIn) {
+            updateDescriptionInPlace(bookKey);
+            debouncedSave();
+          }
           // Folio: description received, back to idle
-          if (window.folio) window.folio.setState('idle');
+          if (window.folio && !forRun) window.folio.setState('idle');
+          noteDraftEnd(bookKey, 'done', wentIn);
         }
       } else {
         throw new Error(data.error || 'Unknown error from description service.');
@@ -1309,13 +1604,16 @@ const BooklistApp = (function() {
     .catch(error => {
       _pendingDescriptions.delete(bookKey);
       if (error && error.drafterRefusal) {
-        if (bookItem) {
-          restoreDescriptionAfterFailedDraft(bookItem, CONFIG.PLACEHOLDERS.description);
+        const wentIn = !!bookItem && restoreDescriptionAfterFailedDraft(bookKey, CONFIG.PLACEHOLDERS.description);
+        if (wentIn) {
           updateDescriptionInPlace(bookKey);
           debouncedSave();
         }
-        showNotification(error.message, 'error');
-        if (window.folio) window.folio.setState('idle');
+        if (!forRun) {
+          showNotification(error.message, 'error');
+          if (window.folio) window.folio.setState('idle');
+        }
+        noteDraftEnd(bookKey, 'left', wentIn, error.message);
         return;
       }
       console.error('Full error object from getAiDescription:', error);
@@ -1329,15 +1627,20 @@ const BooklistApp = (function() {
       } else if (bookItem) {
         // A typed description survives a failed draft; only a title with
         // nothing worth keeping gets the "unavailable" marker.
-        restoreDescriptionAfterFailedDraft(bookItem, '[Description unavailable]');
-        showNotification(`Could not draft description for "${bookItem.title}": ${errorMessage}`, 'error');
-        updateDescriptionInPlace(bookKey);
-        debouncedSave();
-        // Folio: worried about fetch failure
-        if (window.folio) window.folio.celebrate({
-          reaction: 'wince', state: 'worried', event: 'fetch-failed',
-          reactionDelay: 500, returnAfter: 5500,
-        });
+        const wentIn = restoreDescriptionAfterFailedDraft(bookKey, '[Description unavailable]');
+        if (wentIn) {
+          updateDescriptionInPlace(bookKey);
+          debouncedSave();
+        }
+        if (!forRun) {
+          showNotification(`Could not draft description for "${bookItem.title}": ${errorMessage}`, 'error');
+          // Folio: worried about fetch failure
+          if (window.folio) window.folio.celebrate({
+            reaction: 'wince', state: 'worried', event: 'fetch-failed',
+            reactionDelay: 500, returnAfter: 5500,
+          });
+        }
+        noteDraftEnd(bookKey, 'failed', wentIn);
       }
     });
   }
@@ -1346,10 +1649,7 @@ const BooklistApp = (function() {
   // Book Data Management
   // ---------------------------------------------------------------------------
   function initializeBooklist() {
-    myBooklist = [];
-    for (let i = 0; i < CONFIG.TOTAL_SLOTS; i++) {
-      myBooklist.push(BookUtils.createBlankBook());
-    }
+    myBooklist = BookUtils.padBooklist([]);
     handleLayoutChange();
     renderBooklist();
   }
@@ -1588,7 +1888,7 @@ const BooklistApp = (function() {
     addButton.dataset.bookKey = book.key;
     addButton.setAttribute('aria-label', `Add "${book.title}" to booklist`);
     
-    const isAlreadyAdded = myBooklist.some(item => item.key === book.key);
+    const isAlreadyAdded = getFormatBooks().some(item => BookUtils.keyMatchesWork(item.key, book.key));
     if (isAlreadyAdded) {
       addButton.innerHTML = '&#10003;';
       addButton.classList.add('added');
@@ -1723,16 +2023,23 @@ const BooklistApp = (function() {
   }
   
   function handleAddToList(book, addButton, carouselState) {
-    const isAdded = myBooklist.some(item => item.key === book.key);
+    // Only the format's slots count: a title the format hides (16-20 on
+    // the bifold) does not make this result read as already added.
+    // A copy saved under `<key>#<uuid>` (hidden twin, below) counts too.
+    const isAdded = getFormatBooks().some(item => BookUtils.keyMatchesWork(item.key, book.key));
     const firstBlankIndex = myBooklist.findIndex((item, index) => item.isBlank && index < MAX_BOOKS);
     
     if (!isAdded) {
       if (firstBlankIndex !== -1) {
         // Only auto-star if under 12 starred books
-        const currentStarredCount = BookUtils.getStarredBooks(myBooklist).length;
+        const currentStarredCount = BookUtils.getStarredBooks(getFormatBooks()).length;
+        // Keys stay unique across the whole list (drag reorder and the
+        // description drafter find a title by key): if a hidden slot
+        // already holds this work, the new copy gets its own key.
+        const hiddenTwin = myBooklist.some(item => item.key === book.key);
         
         const newBook = {
-          key: book.key,
+          key: hiddenTwin ? `${book.key}#${crypto.randomUUID()}` : book.key,
           isBlank: false,
           title: book.title,
           author: book.author_name ? book.author_name.join(', ') : 'Unknown Author',
@@ -1745,11 +2052,11 @@ const BooklistApp = (function() {
           // stays at the standard blank placeholder and the user writes
           // their own (or reaches for the wand button on demand).
           description: shouldAutoFetchDescription()
-            ? 'Drafting description... May take a few minutes.'
+            ? DRAFTING_PLACEHOLDER
             : CONFIG.PLACEHOLDERS.description,
           cover_ids: carouselState.allCoverIds,
           currentCoverIndex: carouselState.currentCoverIndex,
-          includeInCollage: currentStarredCount < CONFIG.MIN_COVERS_FOR_COLLAGE
+          includeInCollage: currentStarredCount < getAutoStarLimit()
         };
         pushUndo('add-book');
         myBooklist[firstBlankIndex] = newBook;
@@ -1779,28 +2086,26 @@ const BooklistApp = (function() {
         // Auto-generate if this book has a cover, is starred, and completes the required count
         const frontCoverImg = elements.frontCoverUploader?.querySelector('img');
         if (frontCoverImg?.dataset.isAutoGenerated === 'true' && newBook.includeInCollage && carouselState.allCoverIds.length > 0) {
-          const currentCount = getCollageCoverCount();
-          const totalCovers = BookUtils.countTotalCovers(myBooklist, extraCollageCovers, currentCount);
-          const requiredCovers = BookUtils.getRequiredCovers(currentCount);
-
-          if (totalCovers === requiredCovers) {
-            generateCoverCollage();
-          }
+          if (newCoverFillsCollage()) generateCoverCollage();
         }
       } else {
-        showNotification(`All ${MAX_BOOKS} title slots are full. Please delete one before adding another.`);
+        showNotification(noEmptySlotsMessage(`All ${MAX_BOOKS} title slots are full. Please delete one before adding another.`));
       }
     } else {
-      const indexToRemove = myBooklist.findIndex(item => item.key === book.key);
+      const indexToRemove = getFormatBooks().findIndex(item => BookUtils.keyMatchesWork(item.key, book.key));
       if (indexToRemove !== -1) {
         pushUndo('remove-book');
-        myBooklist[indexToRemove] = BookUtils.createBlankBook();
+        blankOutTitle(indexToRemove);
       }
-      addButton.textContent = 'Add to List';
-      addButton.classList.remove('added');
-      addButton.setAttribute('aria-label', `Add "${book.title}" to booklist`);
-      renderBooklist();
-      debouncedSave();
+      // The tri-fold can show two copies of a work (one added while its
+      // twin sat hidden on the bifold); the button stays a checkmark
+      // until the last one goes.
+      const stillAdded = getFormatBooks().some(item => BookUtils.keyMatchesWork(item.key, book.key));
+      if (!stillAdded) {
+        addButton.textContent = 'Add to List';
+        addButton.classList.remove('added');
+        addButton.setAttribute('aria-label', `Add "${book.title}" to booklist`);
+      }
     }
   }
   
@@ -1882,23 +2187,56 @@ const BooklistApp = (function() {
   }
   
   function handleLayoutChange() {
-    const showQr = elements.toggleQrCode.checked;
-    const showBranding = elements.toggleBranding.checked;
-
-    let newMaxBooks;
-    if (showQr && showBranding) {
-      newMaxBooks = CONFIG.MAX_BOOKS_BOTH_ELEMENTS;
-    } else if (showQr || showBranding) {
-      newMaxBooks = CONFIG.MAX_BOOKS_ONE_ELEMENT;
-    } else {
-      newMaxBooks = CONFIG.MAX_BOOKS_FULL;
-    }
-
-    MAX_BOOKS = newMaxBooks;
+    updateMaxBooks();
     updateBackCoverVisibility();
     debouncedSave();
   }
-  
+
+  /** The back-panel elements (QR block, logo) the toggles show: 0, 1 or 2. */
+  function getBackElementCount() {
+    return BookUtils.countBackElements(
+      !!elements.toggleQrCode?.checked, !!elements.toggleBranding?.checked);
+  }
+
+  /**
+   * The title limit from the format and the QR / logo toggles
+   * (CONFIG.FORMATS[f].maxBooks: bifold 15 / 14 / 13, tri-fold 20 / 19 / 18).
+   */
+  function updateMaxBooks() {
+    MAX_BOOKS = BookUtils.getMaxBooks(getFormat(), getBackElementCount());
+  }
+
+  /**
+   * What an add says when the format has no empty slot: `fallback`, or,
+   * where the tri-fold is available and filled titles are hidden, that
+   * they are and how to see them (BookUtils.formatNoEmptySlots).
+   */
+  function noEmptySlotsMessage(fallback) {
+    if (!_trifoldAvailable) return fallback;
+    const hidden = BookUtils.countHiddenTitles(myBooklist, MAX_BOOKS);
+    const other = getFormat() === 'trifold' ? null : 'trifold';
+    const seen = other
+      ? hidden - BookUtils.countHiddenTitles(myBooklist, BookUtils.getMaxBooks(other, getBackElementCount()))
+      : 0;
+    return BookUtils.formatNoEmptySlots({ hidden, seen, other }) || fallback;
+  }
+
+  /**
+   * Whether title blocks in this panel carry their controls on the right:
+   * the format's last panel on a page (the inside right in both formats),
+   * so the controls hang off the sheet's edge (BookUtils.isControlsRightPanel).
+   */
+  function controlsGoRight(panel) {
+    return !!panel && BookUtils.isControlsRightPanel(getFormat(), panel.id);
+  }
+
+  /** The current format's title panels in list order, as elements. */
+  function getTitlePanelElements() {
+    return BookUtils.getTitlePanels(getFormat())
+      .map(p => document.getElementById(p.id))
+      .filter(Boolean);
+  }
+
   function updateBackCoverVisibility() {
     const showQr = elements.toggleQrCode.checked;
     const showBranding = elements.toggleBranding.checked;
@@ -1906,15 +2244,15 @@ const BooklistApp = (function() {
     elements.qrCodeArea.style.display = showQr ? 'flex' : 'none';
     elements.brandingUploader.style.display = showBranding ? 'flex' : 'none';
     
-    let extraSlotsToShow = 0;
-    if (!showQr) extraSlotsToShow++;
-    if (!showBranding) extraSlotsToShow++;
-    
+    // Each shown QR block or logo takes one title's place on the back
+    // (bifold 5 / 4 / 3 titles, tri-fold 4 / 3 / 2).
+    const backTitleSlots = BookUtils.getBackTitleSlots(getFormat(), getBackElementCount());
     const backCoverBooks = elements.backCoverPanel.querySelectorAll('.list-item');
-    const baseBackCoverSlots = 3;
     backCoverBooks.forEach((item, index) => {
-      if (index < (baseBackCoverSlots + extraSlotsToShow)) {
-        item.style.display = 'flex';
+      if (index < backTitleSlots) {
+        // '' rather than 'flex': the block's own rules decide (flex, or
+        // flow-root when its description wraps under the cover box).
+        item.style.display = '';
       } else {
         item.style.display = 'none';
       }
@@ -1935,23 +2273,31 @@ const BooklistApp = (function() {
     const scrollContainer = document.querySelector('.main-content');
     const prevScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
 
-    elements.insideLeftPanel.innerHTML = '';
-    elements.insideRightPanel.innerHTML = '';
-
-    elements.backCoverPanel.querySelectorAll('.list-item').forEach(item => item.remove());
-    
-    myBooklist.forEach((bookItem, index) => {
-      let targetPanel;
-      let insertBeforeElement = null;
-      
-      if (index < CONFIG.SLOTS_PER_INSIDE_PANEL) {
-        targetPanel = elements.insideLeftPanel;
-      } else if (index < CONFIG.SLOTS_PER_INSIDE_PANEL * 2) {
-        targetPanel = elements.insideRightPanel;
+    // Empty every format's title panels (a switch leaves the other
+    // format's blocks behind otherwise). The back keeps its QR and logo.
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      if (panel === elements.backCoverPanel) {
+        panel.querySelectorAll('.list-item, .slot-outline').forEach(item => item.remove());
       } else {
-        targetPanel = elements.backCoverPanel;
-        insertBeforeElement = elements.qrCodeArea;
+        panel.innerHTML = '';
       }
+    });
+    
+    // Placement comes from CONFIG.FORMATS (BookUtils.getTitlePanels):
+    // the bifold's 5 per panel, the tri-fold's 4, in each format's
+    // title order. Only the format's slots get a block; the rest of the
+    // list (16-20 on the bifold) stays in myBooklist, unrendered and
+    // untouched.
+    const titlePanels = BookUtils.getTitlePanels(getFormat());
+    getFormatBooks().forEach((bookItem, index) => {
+      const place = titlePanels.find(p => index >= p.start && index < p.start + p.slots)
+        || titlePanels[titlePanels.length - 1];
+      const targetPanel = document.getElementById(place.id);
+      if (!targetPanel) return;
+      // Back titles sit above the QR block and logo.
+      const insertBeforeElement = place.back ? elements.qrCodeArea : null;
       
       const listItem = createListItem(bookItem, index, targetPanel);
       
@@ -1968,6 +2314,9 @@ const BooklistApp = (function() {
     updateTitleCaseButtonsState();
     updateBylineButtonsState();
     updateMobileViewCount();
+    // The fit warning watches the new blocks (no-op where the tri-fold
+    // is unavailable).
+    observePanelFit();
 
     // Restore scroll position after DOM rebuild
     if (scrollContainer) scrollContainer.scrollTop = prevScrollTop;
@@ -1980,7 +2329,11 @@ const BooklistApp = (function() {
   // follow what the slot holds now, not what it held at the last render:
   // a title typed into an empty slot used to be missing from the PDF.
   function syncEmptySlotFlag(listItem, bookItem) {
-    if (listItem) listItem.dataset.isBlank = String(BookUtils.isEmptySlot(bookItem));
+    if (!listItem) return;
+    const empty = String(BookUtils.isEmptySlot(bookItem));
+    if (listItem.dataset.isBlank === empty) return;
+    listItem.dataset.isBlank = empty;
+    scheduleFitCheck(); // empty blocks do not print, so they do not count
   }
 
   function createListItem(bookItem, index, targetPanel) {
@@ -1989,6 +2342,9 @@ const BooklistApp = (function() {
     listItem.dataset.id = bookItem.key;
     syncEmptySlotFlag(listItem, bookItem);
     listItem.setAttribute('role', 'listitem');
+    // The description flows under the cover box (styles.css,
+    // .list-item.wraps-description); applyDescriptionWrap toggles it live.
+    if (isDescriptionWrapOn()) listItem.classList.add('wraps-description');
     
     // Controls
     const controlsDiv = createListItemControls(bookItem, index, targetPanel);
@@ -2013,9 +2369,9 @@ const BooklistApp = (function() {
    * let one of them star past the limit.
    */
   function getStarLimitState(bookItem) {
-    const starredCount = BookUtils.getStarredBooks(myBooklist).length;
+    const starredCount = BookUtils.getStarredBooks(getFormatBooks()).length;
     const currentCoverCount = getCollageCoverCount();
-    const isExtended = currentCoverCount > CONFIG.MIN_COVERS_FOR_COLLAGE;
+    const isExtended = BookUtils.countUsesExtraCovers(currentCoverCount);
     const maxCovers = currentCoverCount;
     const totalCollageCovers = starredCount + (isExtended ? extraCollageCovers.length : 0);
     return {
@@ -2039,7 +2395,7 @@ const BooklistApp = (function() {
     // Folio milestone: detect the star that crosses the collage
     // threshold (checked before/after the toggle below).
     const hadEnoughCovers = BookUtils.hasEnoughCoversForCollage(
-      myBooklist, extraCollageCovers, getCollageCoverCount()
+      getFormatBooks(), extraCollageCovers, getCollageCoverCount()
     );
 
     pushUndo('toggle-star');
@@ -2051,7 +2407,7 @@ const BooklistApp = (function() {
     // the preview leaves its cover lingering in the extras grid until
     // some other render is triggered. Guarded so 12-count mode stays
     // a no-op (the extras grid is hidden anyway).
-    if (getCollageCoverCount() > CONFIG.MIN_COVERS_FOR_COLLAGE) {
+    if (BookUtils.countUsesExtraCovers(getCollageCoverCount())) {
       renderExtraCoversGrid();
     }
     updateExtraCoversCount(); // Update the extra covers section count
@@ -2059,7 +2415,7 @@ const BooklistApp = (function() {
     // Folio: celebrate the star that unlocks the collage; plain nod
     // for every other toggle.
     const hasEnoughCovers = BookUtils.hasEnoughCoversForCollage(
-      myBooklist, extraCollageCovers, getCollageCoverCount()
+      getFormatBooks(), extraCollageCovers, getCollageCoverCount()
     );
     if (window.folio) {
       if (!hadEnoughCovers && hasEnoughCovers) {
@@ -2074,7 +2430,7 @@ const BooklistApp = (function() {
     // Auto-regenerate if there's already an auto-generated image and we have enough covers
     const frontCoverImg = elements.frontCoverUploader?.querySelector('img');
     if (frontCoverImg?.dataset.isAutoGenerated === 'true') {
-      if (BookUtils.hasEnoughCoversForCollage(myBooklist, extraCollageCovers, getCollageCoverCount())) {
+      if (BookUtils.hasEnoughCoversForCollage(getFormatBooks(), extraCollageCovers, getCollageCoverCount())) {
         generateCoverCollage();
       }
     }
@@ -2085,7 +2441,7 @@ const BooklistApp = (function() {
     const controlsDiv = document.createElement('div');
     controlsDiv.className = 'list-item-controls';
     
-    if (targetPanel === elements.insideRightPanel) {
+    if (controlsGoRight(targetPanel)) {
       controlsDiv.classList.add('controls-right');
     }
     
@@ -2145,9 +2501,9 @@ const BooklistApp = (function() {
       magicButton = document.createElement('button');
       magicButton.className = 'magic-button';
       magicButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>';
-      magicButton.title = 'Draft description. Shift+click to paste your own summary for the drafter to condense.';
+      magicButton.title = MAGIC_BUTTON_TITLE;
       magicButton.setAttribute('aria-label', 'Draft description for this title');
-      if (_pendingDescriptions.has(bookItem.key)) {
+      if (isBeingDrafted(bookItem.key)) {
         magicButton.disabled = true;
         magicButton.classList.add('disabled');
         magicButton.title = 'Drafting in progress\u2026';
@@ -2237,6 +2593,27 @@ const BooklistApp = (function() {
     return controlsDiv;
   }
   
+  const MAGIC_BUTTON_TITLE = 'Draft description. Shift+click to paste your own summary for the drafter to condense.';
+
+  /**
+   * A title's draft has ended: free the button a render during it drew
+   * disabled, and bring an open phone sheet up to date.
+   */
+  function refreshDraftButton(bookKey) {
+    const button = document.querySelector('.list-item[data-id="' + CSS.escape(bookKey) + '"] .magic-button');
+    if (button && !isBeingDrafted(bookKey)) {
+      button.disabled = false;
+      button.classList.remove('disabled');
+      button.title = MAGIC_BUTTON_TITLE;
+    }
+    if (!_bookBeingEdited || _bookBeingEdited.key !== bookKey) return;
+    const field = document.getElementById('book-edit-description');
+    if (field && field.value === _bookEditOriginals.description) {
+      field.value = _bookEditOriginals.description = _bookEditPrefill(_bookBeingEdited).description;
+    }
+    updateBookEditActions();
+  }
+
   /**
    * Updates a book's description field in the DOM without re-rendering the
    * entire booklist.  This avoids the white flash caused by tearing down and
@@ -2262,6 +2639,12 @@ const BooklistApp = (function() {
 
     if (isLoadingOrError) {
       descField.style.color = CONFIG.PLACEHOLDER_COLOR;
+    } else if (bookItem.description === CONFIG.PLACEHOLDERS.description) {
+      // The prompt again: as setupPlaceholderField shows it, which is
+      // cleared while the field has the caret.
+      const editing = document.activeElement === descField;
+      if (editing) descField.innerText = '';
+      descField.style.color = editing ? '' : CONFIG.PLACEHOLDER_COLOR;
     } else {
       // Clear inline color override so CSS variable from applyStyles() takes effect
       descField.style.color = '';
@@ -2277,11 +2660,47 @@ const BooklistApp = (function() {
     if (!isDrafterAvailable()) {
       return;
     }
-    if (_pendingDescriptions.has(bookItem.key)) {
+    if (isBeingDrafted(bookItem.key)) {
       showNotification('A description is already being drafted for this title.', 'info');
       return;
     }
     pushUndo('ai-description');
+    const currentAuthor = readDraftAuthor(bookItem);
+    if (!currentAuthor) {
+      showNotification('Please enter a Title and Author first.', 'error');
+      return;
+    }
+
+    // Update bookItem.author with parsed value for getAiDescription
+    bookItem.author = currentAuthor;
+
+    // Shift+click (or Cmd+click on Mac): open a modal to paste a
+    // summary for the drafter to condense, instead of searching.
+    // When requireSourceText is set, every click opens the modal.
+    if ((e && e.shiftKey) ||
+        (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.requireSourceText)) {
+      showSourceTextModal(bookItem);
+      return;
+    }
+
+    stageDraftingPlaceholder(bookItem);
+    updateDescriptionInPlace(bookItem.key);
+    debouncedSave();
+    // Folio: evaluating while fetching description. No auto-return —
+    // getAiDescription's success/failure handlers explicitly transition
+    // back to idle (or to worried on error).
+    if (window.folio) window.folio.celebrate({
+      reaction: 'perk', state: 'evaluating', event: 'description-fetching',
+      reactionDelay: 0, returnAfter: 0,
+    });
+    getAiDescription(bookItem.key);
+  }
+
+  /**
+   * The author the drafter is sent for a title, read from its author line
+   * as it stands; '' when the title or the author is missing.
+   */
+  function readDraftAuthor(bookItem) {
     const currentTitle = (bookItem.title || '').replace(/\u00a0/g, " ").trim();
 
     // Parse author from authorDisplay (lazy parsing for AI description)
@@ -2315,33 +2734,9 @@ const BooklistApp = (function() {
 
     if (!currentTitle || currentTitle === CONFIG.PLACEHOLDERS.title ||
         !currentAuthor || currentAuthor === CONFIG.PLACEHOLDERS.author) {
-      showNotification('Please enter a Title and Author first.', 'error');
-      return;
+      return '';
     }
-
-    // Update bookItem.author with parsed value for getAiDescription
-    bookItem.author = currentAuthor;
-
-    // Shift+click (or Cmd+click on Mac): open a modal to paste a
-    // summary for the drafter to condense, instead of searching.
-    // When requireSourceText is set, every click opens the modal.
-    if ((e && e.shiftKey) ||
-        (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.requireSourceText)) {
-      showSourceTextModal(bookItem);
-      return;
-    }
-
-    stageDraftingPlaceholder(bookItem);
-    updateDescriptionInPlace(bookItem.key);
-    debouncedSave();
-    // Folio: evaluating while fetching description. No auto-return —
-    // getAiDescription's success/failure handlers explicitly transition
-    // back to idle (or to worried on error).
-    if (window.folio) window.folio.celebrate({
-      reaction: 'perk', state: 'evaluating', event: 'description-fetching',
-      reactionDelay: 0, returnAfter: 0,
-    });
-    getAiDescription(bookItem.key);
+    return currentAuthor;
   }
 
   function showSourceTextModal(bookItem) {
@@ -2449,8 +2844,9 @@ const BooklistApp = (function() {
   }
   
   // Easter egg: Ctrl+Alt+D opens a drafter settings modal.
-  // Defaults live in CONFIG.DRAFTER_DEFAULTS (config.js). Overrides
-  // are sent as configOverrides in the request payload and reset on
+  // Defaults are BookUtils.getDrafterConfig's for the shown format (the
+  // word target is shorter on the tri-fold). Overrides win in either
+  // format; they are sent as configOverrides in the request payload and reset on
   // page refresh (in-memory only). Effort is the exception: it has no
   // tool-side default, because the Apps Script owns a per-step mix.
   // Its select defaults to "Script default" (nothing sent), and a
@@ -2463,6 +2859,7 @@ const BooklistApp = (function() {
     if (existing) existing.remove();
 
     const current = _drafterOverrides || {};
+    const defaults = BookUtils.getDrafterConfig(getFormat());
 
     const fields = [
       { key: 'TARGET_WORDS_MIN', label: 'Min Words', type: 'number', step: 1, min: 20, max: 80 },
@@ -2517,7 +2914,7 @@ const BooklistApp = (function() {
       input.step = f.step;
       if (f.min !== undefined) input.min = f.min;
       if (f.max !== undefined) input.max = f.max;
-      input.value = (current[f.key] !== undefined) ? current[f.key] : CONFIG.DRAFTER_DEFAULTS[f.key];
+      input.value = (current[f.key] !== undefined) ? current[f.key] : defaults[f.key];
       input.style.cssText = 'width: 70px; text-align: center; padding: 4px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 0.85rem;';
       row.appendChild(input);
       body.appendChild(row);
@@ -2643,11 +3040,17 @@ const BooklistApp = (function() {
       let hasOverride = false;
       fields.forEach(f => {
         const val = parseFloat(inputs[f.key].value);
-        if (isFinite(val) && val !== CONFIG.DRAFTER_DEFAULTS[f.key]) {
+        if (isFinite(val) && val !== defaults[f.key]) {
           overrides[f.key] = val;
           hasOverride = true;
         }
       });
+      // Min and max go together: one alone would be paired with the other
+      // format's after a switch ("44 to 42").
+      const words = ['TARGET_WORDS_MIN', 'TARGET_WORDS_MAX'];
+      if (words.some(key => key in overrides)) {
+        words.forEach(key => { overrides[key] = overrides[key] ?? defaults[key]; });
+      }
       if (DRAFTER_EFFORT_LEVELS.includes(effortSelect.value)) {
         overrides.EFFORT = effortSelect.value;
         hasOverride = true;
@@ -2672,21 +3075,43 @@ const BooklistApp = (function() {
     document.body.appendChild(overlay);
   }
 
+  /**
+   * Empty a title's slot. An app-made cover with more covers than it draws
+   * is redrawn, since another takes the title's place. The caller pushes
+   * the undo step.
+   */
+  function blankOutTitle(index) {
+    const replaced = hasCoversToSpare() && BookUtils.getStarredBooksWithCovers([myBooklist[index]]).length > 0;
+    myBooklist[index] = BookUtils.createBlankBook();
+    renderBooklist();
+    if (replaced) {
+      renderExtraCoversGrid();
+      if (hasAutoGeneratedCover()) generateCoverCollage();
+    }
+    debouncedSave();
+    pumpDraftRun(); // one title fewer, if it was in the run
+  }
+
   function handleDeleteBook(bookItem, index) {
     pushUndo('delete-book');
     const originalKey = myBooklist[index].key;
-    myBooklist[index] = BookUtils.createBlankBook();
-    renderBooklist();
-    debouncedSave();
+    blankOutTitle(index);
     
     // Folio: wince at the deletion
     if (window.folio) window.folio.react('wince');
     
-    const searchButton = document.querySelector(`#results-container button[data-book-key="${originalKey}"]`);
-    if (searchButton) {
+    // The result button carries the plain work key; the deleted entry may
+    // be a `<key>#<uuid>` copy. It stays a checkmark while another copy
+    // of the work is still in the format's slots.
+    const workKey = BookUtils.workKeyOf(originalKey);
+    const stillAdded = getFormatBooks().some(item => BookUtils.keyMatchesWork(item.key, workKey));
+    // (The aria-label is left as it was, as before the tri-fold; see
+    // NOTES.md "Suggested for the owner".)
+    document.querySelectorAll('#results-container button[data-book-key]').forEach(searchButton => {
+      if (stillAdded || searchButton.dataset.bookKey !== workKey) return;
       searchButton.textContent = 'Add to List';
       searchButton.classList.remove('added');
-    }
+    });
   }
   
   /**
@@ -2696,11 +3121,7 @@ const BooklistApp = (function() {
    */
   function getListItemsInOrder() {
     const pick = panel => Array.from(panel.querySelectorAll(':scope > .list-item'));
-    return [
-      ...pick(elements.insideLeftPanel),
-      ...pick(elements.insideRightPanel),
-      ...pick(elements.backCoverPanel),
-    ];
+    return getTitlePanelElements().flatMap(pick);
   }
 
   /**
@@ -2799,18 +3220,18 @@ const BooklistApp = (function() {
           // Uploading a cover to a manual entry commits the slot as a real
           // book and auto-stars it if there's room in the collage. Mirrors
           // the search-add flow, where books added from search auto-star up
-          // to the collage minimum. Respects the active cover count (12,
-          // 16, or 20) so users who've already filled their collage won't
-          // see new stars exceed the limit.
+          // to the collage minimum. Respects the active cover count so
+          // users who've already filled their collage won't see new stars
+          // exceed the limit.
           const wasBlank = book.isBlank;
           const wasStarred = book.includeInCollage;
           if (book.isBlank) {
             book.isBlank = false;
           }
           if (!book.includeInCollage) {
-            const starredCount = BookUtils.getStarredBooks(myBooklist).length;
+            const starredCount = BookUtils.getStarredBooks(getFormatBooks()).length;
             const uploadCoverCount = getCollageCoverCount();
-            const isExtendedUpload = uploadCoverCount > CONFIG.MIN_COVERS_FOR_COLLAGE;
+            const isExtendedUpload = BookUtils.countUsesExtraCovers(uploadCoverCount);
             const totalCollageCovers = starredCount + (isExtendedUpload ? extraCollageCovers.length : 0);
             if (totalCollageCovers < uploadCoverCount) {
               book.includeInCollage = true;
@@ -2828,6 +3249,7 @@ const BooklistApp = (function() {
           if (stateChanged) {
             renderBooklist();
           }
+          if (hasCrowdedExtras()) renderExtraCoversGrid(); // it may take an added cover's place
 
           // Folio: acknowledge cover upload
           if (window.folio) window.folio.celebrate({
@@ -2837,10 +3259,7 @@ const BooklistApp = (function() {
           // Auto-generate if this book is starred and completes the required count
           const frontCoverImg = elements.frontCoverUploader?.querySelector('img');
           if (frontCoverImg?.dataset.isAutoGenerated === 'true' && book.includeInCollage) {
-            const uploadTotalCount = getCollageCoverCount();
-            if (BookUtils.countTotalCovers(myBooklist, extraCollageCovers, uploadTotalCount) === BookUtils.getRequiredCovers(uploadTotalCount)) {
-              generateCoverCollage();
-            }
+            if (newCoverFillsCollage()) generateCoverCollage();
           }
         });
       };
@@ -2948,10 +3367,21 @@ const BooklistApp = (function() {
       bookItem.description = e.target.innerText;
       syncEmptySlotFlag(e.target.closest('.list-item'), bookItem);
       debouncedSave();
+      if (_draftRun) { // typed over while it waited: its own again, and one fewer
+        refreshDraftButton(bookItem.key);
+        pumpDraftRun();
+      }
     };
     
-    detailsDiv.appendChild(titleField);
-    detailsDiv.appendChild(authorField);
+    // Title and author share a wrapper so that, when the description
+    // wraps under the cover box, both always stay beside the box (the
+    // wrapper is a block formatting context then). Otherwise it is
+    // display: contents and the block lays out exactly as before.
+    const headingDiv = document.createElement('div');
+    headingDiv.className = 'list-item-heading';
+    headingDiv.appendChild(titleField);
+    headingDiv.appendChild(authorField);
+    detailsDiv.appendChild(headingDiv);
     detailsDiv.appendChild(descriptionField);
 
     // Phone-sized layouts: the preview is auto-fit far below 100% zoom,
@@ -2982,13 +3412,11 @@ const BooklistApp = (function() {
                             bookItem.description.includes('Description unavailable') ||
                             bookItem.description.startsWith('error:');
     
-    if (!isLoadingOrError) {
-      setupPlaceholderField(descriptionField, CONFIG.PLACEHOLDERS.description, {
-        originalColor: getComputedStyle(descriptionField).color
-      });
-    } else {
-      descriptionField.style.color = CONFIG.PLACEHOLDER_COLOR;
-    }
+    // Always wired: "Drafting..." can turn back into the prompt in place.
+    setupPlaceholderField(descriptionField, CONFIG.PLACEHOLDERS.description, {
+      originalColor: getComputedStyle(descriptionField).color
+    });
+    if (isLoadingOrError) descriptionField.style.color = CONFIG.PLACEHOLDER_COLOR;
     
     return detailsDiv;
   }
@@ -3218,10 +3646,14 @@ const BooklistApp = (function() {
   // Style Application
   // ---------------------------------------------------------------------------
   function applyStyles() {
+    // An emptied size box on the tri-fold prints at the size it goes back
+    // to. Nothing is recorded here: a font's hover preview comes through.
+    const following = _bifoldListStyles ? BookUtils.getListStyles('trifold', _bifoldListStyles, {}) : {};
     document.querySelectorAll('.export-controls .form-group[data-style-group]').forEach(group => {
       const styleGroup = group.dataset.styleGroup;
       const font = group.querySelector('.font-select').value;
-      const size = group.querySelector('.font-size-input').value + 'pt';
+      const sizeText = group.querySelector('.font-size-input').value;
+      const size = (following[styleGroup] && !(parseFloat(sizeText) > 0) ? following[styleGroup].sizePt : sizeText) + 'pt';
       const color = group.querySelector('.color-picker').value;
       const isBold = group.querySelector('.bold-toggle').classList.contains('active');
       const isItalic = group.querySelector('.italic-toggle').classList.contains('active');
@@ -3244,6 +3676,9 @@ const BooklistApp = (function() {
         elements.previewArea.style.setProperty(`--${styleGroup}-text-align`, activeAlign.dataset.align || 'center');
       }
     });
+    // The QR blurb's box keeps its size whatever its text does, so no
+    // observer sees its type change.
+    scheduleFitCheck();
   }
   
   function applyBlockCoverStyle() {
@@ -3257,13 +3692,19 @@ const BooklistApp = (function() {
   // Cover Collage Generation (Extracted Functions)
   // ---------------------------------------------------------------------------
   
+  /** Size a canvas for the shown format's front cover (CONFIG.FORMATS collageCanvas). */
+  function sizeCollageCanvas(canvas) {
+    const size = CONFIG.FORMATS[getFormat()].collageCanvas;
+    canvas.width = size.widthPx;
+    canvas.height = size.heightPx;
+  }
+
   /**
    * Creates a canvas configured for high-DPI cover generation
    */
   function createCollageCanvas() {
     const canvas = document.createElement('canvas');
-    canvas.width = CONFIG.COLLAGE_WIDTH_IN * CONFIG.PDF_DPI;
-    canvas.height = CONFIG.COLLAGE_HEIGHT_IN * CONFIG.PDF_DPI;
+    sizeCollageCanvas(canvas);
     
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
@@ -3274,11 +3715,106 @@ const BooklistApp = (function() {
     return { canvas, ctx };
   }
   
+  /** The header's four size boxes: shared styling, then lines 1 to 3. */
+  function headerSizeInputs() {
+    return [elements.coverFontSize, ...elements.coverLines.map(line => line.size)];
+  }
+
+  /**
+   * Read the size boxes into the format they belong to. On the tri-fold
+   * only sizes typed there are its own (BookUtils.pickOwnHeaderSizes).
+   * `_bifoldHeaderSizes` is null while the boxes show the bifold's.
+   */
+  function captureHeaderSizes() {
+    if (!_bifoldHeaderSizes) return;
+    _trifoldHeaderSizes = BookUtils.pickOwnHeaderSizes('trifold', _bifoldHeaderSizes.map(parseFloat),
+      _trifoldHeaderSizes, headerSizeInputs().map(input => parseFloat(input?.value)));
+  }
+
+  /** The bifold's four sizes as its boxes hold them, whichever format shows. */
+  function getBifoldHeaderSizeValues() {
+    return _bifoldHeaderSizes || headerSizeInputs().map(input => input?.value ?? '');
+  }
+
+  /** Show the format's header sizes in the boxes, given the bifold's as its boxes hold them. */
+  function renderHeaderSizes(format, bifoldValues) {
+    const trifold = format === 'trifold';
+    const shown = trifold
+      ? BookUtils.getHeaderSizes(format, bifoldValues.map(parseFloat), _trifoldHeaderSizes)
+      : bifoldValues;
+    headerSizeInputs().forEach((input, i) => { if (input) input.value = shown[i]; });
+    _bifoldHeaderSizes = trifold ? bifoldValues : null;
+    const hint = document.getElementById('cover-header-size-hint');
+    if (hint) hint.hidden = !trifold;
+  }
+
+  /** The Title, Author and Description boxes, as [key, box] pairs. */
+  function listStyleBoxes() {
+    return Object.keys(CONFIG.FORMATS.bifold.listStyles)
+      .map(key => [key, document.querySelector(`.export-controls .form-group[data-style-group="${key}"]`)]);
+  }
+
+  /** What those boxes hold now, whichever format shows. */
+  function readListStyleBoxes() {
+    return Object.fromEntries(listStyleBoxes().map(([key, box]) => [key, readTypeControls(box)]));
+  }
+
+  /** The type controls every [data-style-group] box has. */
+  function readTypeControls(box) {
+    return {
+      font: box.querySelector('.font-select')?.value ?? '',
+      sizePt: parseFloat(box.querySelector('.font-size-input')?.value ?? '12'),
+      color: box.querySelector('.color-picker')?.value ?? '#000000',
+      bold: !!box.querySelector('.bold-toggle')?.classList.contains('active'),
+      italic: !!box.querySelector('.italic-toggle')?.classList.contains('active'),
+    };
+  }
+
+  /**
+   * Record what was set on the tri-fold while its boxes show
+   * (BookUtils.pickOwnListStyles). On the bifold the boxes are the record.
+   */
+  function captureListStyles() {
+    if (!_bifoldListStyles) return;
+    _trifoldListStyles = BookUtils.pickOwnListStyles('trifold', _bifoldListStyles, _trifoldListStyles, readListStyleBoxes());
+  }
+
+  /** The bifold's list text styles, whichever format shows. */
+  function getBifoldListStyles() {
+    return _bifoldListStyles || readListStyleBoxes();
+  }
+
+  /** Show the format's list text styles in the boxes, given the bifold's. applyStyles() puts them on the page. */
+  function renderListStyles(format, bifoldStyles) {
+    const shown = BookUtils.getListStyles(format, bifoldStyles, _trifoldListStyles);
+    listStyleBoxes().forEach(([key, box]) => {
+      const style = shown[key];
+      box.querySelector('.font-select').value = style.font;
+      // NaN is an emptied box.
+      box.querySelector('.font-size-input').value = Number.isNaN(style.sizePt) ? '' : style.sizePt;
+      box.querySelector('.color-picker').value = style.color;
+      [['.bold-toggle', style.bold], ['.italic-toggle', style.italic]].forEach(([selector, on]) => {
+        const button = box.querySelector(selector);
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+    _bifoldListStyles = format === 'trifold' ? bifoldStyles : null;
+    const hint = document.getElementById('list-styles-format-hint');
+    if (hint) hint.hidden = format !== 'trifold';
+    refreshAllCustomFontDropdowns();
+  }
+
   /**
    * Extracts style settings from the cover title style group
    */
   function getCoverTitleStyles() {
     const pxPerPt = CONFIG.PDF_DPI / 72;
+    // An emptied box on the tri-fold draws at the size it goes back to.
+    captureHeaderSizes();
+    const trifoldSizes = _bifoldHeaderSizes
+      ? BookUtils.getHeaderSizes('trifold', _bifoldHeaderSizes.map(parseFloat), _trifoldHeaderSizes)
+      : null;
     const isAdvancedMode = elements.coverAdvancedToggle?.checked || false;
     const bgColor = document.getElementById('cover-title-bg-color')?.value || '#000000';
     const bgGradient = document.getElementById('cover-title-gradient-toggle')?.checked || false;
@@ -3301,7 +3837,7 @@ const BooklistApp = (function() {
       // Simple mode: single text with shared styling
       const text = (elements.coverTitleInput?.value || '').trim();
       const font = elements.coverFontSelect?.value || "'Oswald', sans-serif";
-      const sizePt = parseInt(elements.coverFontSize?.value || '40', 10);
+      const sizePt = parseInt(trifoldSizes ? trifoldSizes[0] : elements.coverFontSize?.value || '40', 10);
       const isBold = elements.coverBoldToggle?.classList.contains('active') || false;
       const isItalic = elements.coverItalicToggle?.classList.contains('active') || false;
       const color = elements.coverTextColor?.value || '#FFFFFF';
@@ -3324,9 +3860,10 @@ const BooklistApp = (function() {
       // reuse Line 3's controls (including its spacing value).
       const lineTexts = BookUtils.splitCoverLines(elements.coverTitleInput?.value || '');
       const lines = lineTexts.map((text, index) => {
-        const controls = elements.coverLines[Math.min(index, elements.coverLines.length - 1)];
+        const group = Math.min(index, elements.coverLines.length - 1);
+        const controls = elements.coverLines[group];
         const font = controls.font?.value || "'Oswald', sans-serif";
-        const sizePt = parseInt(controls.size?.value || '24', 10);
+        const sizePt = parseInt(trifoldSizes ? trifoldSizes[group + 1] : controls.size?.value || '24', 10);
         const isBold = controls.bold?.classList.contains('active') || false;
         const isItalic = controls.italic?.classList.contains('active') || false;
         const color = controls.color?.value || '#FFFFFF';
@@ -3494,11 +4031,13 @@ const BooklistApp = (function() {
    * the wait ran out). index.html loads it without blocking first paint
    * (media="print", flipped to "all" on load), and until it arrives its
    * @font-face rules don't exist, so document.fonts.load() would have
-   * nothing to load.
+   * nothing to load. A stylesheet holds up the page's load event until it
+   * has loaded or failed, so one not switched on after that has failed and
+   * is not waited for.
    */
   function fontStylesheetReady(timeoutMs = 4000) {
     const link = document.getElementById('google-fonts-css');
-    if (!link || link.media !== 'print') return Promise.resolve();
+    if (!link || link.media !== 'print' || document.readyState === 'complete') return Promise.resolve();
     return new Promise(resolve => {
       const done = () => resolve();
       link.addEventListener('load', done, { once: true });
@@ -3535,6 +4074,22 @@ const BooklistApp = (function() {
         document.fonts.load(spec, text || 'BESbswy').catch(() => {}))
     ));
     return Promise.race([loads, new Promise(resolve => setTimeout(resolve, timeoutMs))]);
+  }
+
+  /**
+   * Load the web fonts the list is set in, for an export pressed before
+   * they arrived. The page loads them by itself as it shows the list, but
+   * not before their stylesheet is in, and until then document.fonts.ready
+   * has nothing to wait for. Fonts of the computer need no wait.
+   */
+  function loadListFonts() {
+    const sheet = document.getElementById('google-fonts-css')?.href || '';
+    const isWebFont = font => sheet.includes(`family=${font.split(',')[0].replace(/'/g, '').trim().replace(/ /g, '+')}`);
+    const text = elements.previewArea.textContent;
+    const lines = Array.from(document.querySelectorAll('.export-controls .form-group[data-style-group]'), readTypeControls)
+      .filter(({ font }) => font && isWebFont(font))
+      .map(({ font, bold, italic }) => ({ font, text, fontStyle: `${italic ? 'italic' : 'normal'} ${bold ? 'bold' : 'normal'}` }));
+    return loadCanvasFonts({ isAdvancedMode: true, lines });
   }
 
   /**
@@ -3640,13 +4195,14 @@ const BooklistApp = (function() {
     const tiltCoverSizePct = parseFloat(elements.tiltCoverSize?.value ?? '100');
     const tiltCoverSize = Math.max(0.5, Math.min(1.1, (isFinite(tiltCoverSizePct) ? tiltCoverSizePct : 100) / 100));
     
-    // Read the active cover count (12 / 16 / 20)
+    // Read the active cover count (bifold 12 / 16 / 20, tri-fold 15 / 18)
     const collageCoverCount = getCollageCoverCount();
-    const isExtended = collageCoverCount > CONFIG.MIN_COVERS_FOR_COLLAGE;
+    const isExtended = BookUtils.countUsesExtraCovers(collageCoverCount);
     const maxCovers = collageCoverCount;
 
-    // Gather books with covers that are marked for inclusion
-    const booksWithCovers = BookUtils.getStarredBooksWithCovers(myBooklist);
+    // Gather books with covers that are marked for inclusion (only the
+    // slots the format shows: a hidden title never reaches the cover)
+    const booksWithCovers = BookUtils.getStarredBooksWithCovers(getFormatBooks());
 
     // Get cover sources from book block DOM elements (already loaded at large size)
     const bookBlockCovers = booksWithCovers.map(book => {
@@ -3659,7 +4215,7 @@ const BooklistApp = (function() {
       return { large: BookUtils.getBookCoverUrl(book, 'L'), medium: BookUtils.getBookCoverUrl(book, 'M'), label: book.title };
     });
 
-    // Get URLs from extra collage covers (only if extended mode — 16 or 20)
+    // Get URLs from extra collage covers (only the bifold's 16 and 20 use them)
     const extraCoverUrls = isExtended
       ? extraCollageCovers
           .filter(ec => ec.coverData && !ec.coverData.includes('placehold.co'))
@@ -3672,11 +4228,11 @@ const BooklistApp = (function() {
       ...extraCoverUrls.map(url => ({ large: url, medium: url, label: null }))
     ].slice(0, maxCovers);
 
-    // Require exactly the active cover count (12, 16, or 20)
+    // Require exactly the active cover count
     const requiredCovers = collageCoverCount;
 
     if (allCovers.length < requiredCovers) {
-      const starredCount = BookUtils.getStarredBooks(myBooklist).length;
+      const starredCount = BookUtils.getStarredBooks(getFormatBooks()).length;
       const totalWithCovers = booksWithCovers.length + extraCoverUrls.length;
       const totalSelected = starredCount + (isExtended ? extraCollageCovers.length : 0);
       
@@ -3699,7 +4255,6 @@ const BooklistApp = (function() {
     // Use all gathered covers
     const coversToDraw = allCovers;
     
-    const { canvas, ctx } = createCollageCanvas();
     const styles = getCoverTitleStyles();
     
     // Layout options object for all layouts
@@ -3718,7 +4273,14 @@ const BooklistApp = (function() {
     // Wait for fonts, then load images and draw. The chain is captured and
     // returned so callers (flushCollageRegen, undo/redo) can await the
     // render completing; _collageRegenPromise mirrors it as the live handle.
-    const regenChain = waitForFonts().then(() => loadCanvasFonts(styles)).then(afterNextPaint).then(() => {
+    // The canvas is made at once but inside the chain, so a device that
+    // can't provide one gets the message below and its button back.
+    let canvas = null;
+    let ctx = null;
+    const regenChain = new Promise(resolve => {
+      ({ canvas, ctx } = createCollageCanvas());
+      resolve();
+    }).then(() => waitForFonts()).then(() => loadCanvasFonts(styles)).then(afterNextPaint).then(() => {
       return Promise.allSettled(coversToDraw.map(c => {
         if (c.domImg) return Promise.resolve(c.domImg);
         return loadImageWithFallback(c.large, c.medium);
@@ -3801,8 +4363,10 @@ const BooklistApp = (function() {
       // Free the 3000x4800 canvas's ~58 MB backing store now rather than
       // whenever the garbage collector gets to it; back-to-back rebuilds
       // otherwise stack these up, which is what hits iOS canvas limits.
-      canvas.width = 0;
-      canvas.height = 0;
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       // Release the in-flight handle once this render settles, unless a
       // newer generation has already replaced it (then that one owns the
       // handle). Lets flushCollageRegen/undo tell when the collage caught up.
@@ -3942,17 +4506,15 @@ const BooklistApp = (function() {
   function drawLayoutClassic(ctx, canvas, images, styles, shouldStretch, options = {}) {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
-    const position = options.titleBarPosition || 'classic';
+    let position = options.titleBarPosition || 'classic';
 
     // `margin` is the gap around the title bar. Mutable so the 16-count
     // rescue below can grow it to absorb leftover vertical space.
     let margin = styles.outerMarginPx;
     const bookAspect = 0.75; // width / height
     
-    // 12 covers = 3×4, 16 covers = 4×4, 20 covers = 4×5
-    const coverCount = images.length;
-    const numCols = coverCount <= CONFIG.MIN_COVERS_FOR_COLLAGE ? 3 : 4;
-    const numRows = coverCount <= CONFIG.MIN_COVERS_FOR_COLLAGE ? 4 : (coverCount <= 16 ? 4 : 5);
+    // 12 covers = 3×4, 16 covers = 4×4, 20 covers = 4×5 (tri-fold: 15 = 3×5, 18 = 3×6)
+    const { cols: numCols, rows: numRows, sideShare } = BookUtils.getClassicGrid(images.length);
 
     // Determine row distribution based on position
     let rowsAbove, rowsBelow;
@@ -3973,13 +4535,19 @@ const BooklistApp = (function() {
     // Clear it - we'll redraw at correct position
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvasWidth, bgH + 1);
+
+    // No header: one run of rows down the whole page, with no room left for
+    // a bar (it is drawn at the bottom, with nothing in it).
+    const { classicNoHeaderAspect } = CONFIG.FORMATS[getFormat()];
+    const closeUp = !bgH && !!classicNoHeaderAspect;
+    if (closeUp) { position = 'bottom'; rowsAbove = numRows; rowsBelow = 0; }
     
     // Calculate actual number of vGutters used
     const numVGutters = (position === 'top' || position === 'bottom') ? (numRows - 1) : 
                         (rowsAbove > 0 ? rowsAbove - 1 : 0) + (rowsBelow > 0 ? rowsBelow - 1 : 0);
     
     // Calculate available space
-    const marginCount = (position === 'top' || position === 'bottom') ? 1 : 2;
+    const marginCount = closeUp ? 0 : (position === 'top' || position === 'bottom') ? 1 : 2;
     const totalVerticalSpace = canvasHeight - bgH - marginCount * margin;
     
     // Gutter ratios
@@ -4030,9 +4598,14 @@ const BooklistApp = (function() {
       }
     }
 
+    // Rows as wide as the page allows leave height over, with no bar to take
+    // it: covers grow taller first, then the rows move apart.
+    if (closeUp) slotHeight = Math.min(slotHeightFromVertical, slotWidth / classicNoHeaderAspect);
+
     // Calculate actual gutters
     let vGutter = slotHeight * vGutterRatio;
-    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols + 1);
+    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols - 1 + 2 * sideShare);
+    const sideGutter = hGutter * sideShare;
 
     // Balanced leftover redistribution (targets the 16-count case).
     // After the horizontal rescue above, there may still be vertical
@@ -4088,7 +4661,7 @@ const BooklistApp = (function() {
       let currentY = 0; // Start flush at top
       for (let row = 0; row < rowsAbove && imageIndex < images.length; row++) {
         for (let col = 0; col < numCols && imageIndex < images.length; col++) {
-          const slotX = hGutter + col * (slotWidth + hGutter);
+          const slotX = sideGutter + col * (slotWidth + hGutter);
           drawCoverImage(ctx, images[imageIndex], slotX, currentY, slotWidth, slotHeight, shouldStretch);
           imageIndex++;
         }
@@ -4107,7 +4680,7 @@ const BooklistApp = (function() {
       
       for (let row = 0; row < rowsBelow && imageIndex < images.length; row++) {
         for (let col = 0; col < numCols && imageIndex < images.length; col++) {
-          const slotX = hGutter + col * (slotWidth + hGutter);
+          const slotX = sideGutter + col * (slotWidth + hGutter);
           drawCoverImage(ctx, images[imageIndex], slotX, currentY, slotWidth, slotHeight, shouldStretch);
           imageIndex++;
         }
@@ -4126,7 +4699,7 @@ const BooklistApp = (function() {
   function drawLayoutBookshelf(ctx, canvas, images, styles, shouldStretch, options = {}) {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
-    const position = options.titleBarPosition || 'classic';
+    let position = options.titleBarPosition || 'classic';
     
     const shelfLineWidth = 6 * (CONFIG.PDF_DPI / 72);
     const shelfColor = '#5D4037';
@@ -4137,10 +4710,8 @@ const BooklistApp = (function() {
 
     const bookAspect = 0.75;
     
-    // 12 covers = 3×4, 16 covers = 4×4, 20 covers = 4×5
-    const coverCount = images.length;
-    const numCols = coverCount <= CONFIG.MIN_COVERS_FOR_COLLAGE ? 3 : 4;
-    const numRows = coverCount <= CONFIG.MIN_COVERS_FOR_COLLAGE ? 4 : (coverCount <= 16 ? 4 : 5);
+    // 12 covers = 3×4, 16 covers = 4×4, 20 covers = 4×5 (tri-fold: 15 = 3×5, 18 = 3×6)
+    const { cols: numCols, rows: numRows, sideShare } = BookUtils.getClassicGrid(images.length);
 
     // Determine row distribution
     let rowsAbove, rowsBelow;
@@ -4161,6 +4732,11 @@ const BooklistApp = (function() {
     // Clear it - we'll redraw at correct position
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvasWidth, bgH + 1);
+
+    // No header: no room left for a bar (see drawLayoutClassic).
+    const { classicNoHeaderAspect } = CONFIG.FORMATS[getFormat()];
+    const closeUp = !bgH && !!classicNoHeaderAspect;
+    if (closeUp) { position = 'bottom'; rowsAbove = numRows; rowsBelow = 0; }
     
     // All rows have shelves underneath
     const numShelves = numRows;
@@ -4171,7 +4747,7 @@ const BooklistApp = (function() {
                         (rowsAbove > 0 ? rowsAbove - 1 : 0) + (rowsBelow > 0 ? rowsBelow - 1 : 0);
     
     // Calculate available space
-    const marginCount = (position === 'top' || position === 'bottom') ? 1 : 2;
+    const marginCount = closeUp ? 0 : (position === 'top' || position === 'bottom') ? 1 : 2;
     const totalVerticalSpace = canvasHeight - bgH - marginCount * margin - totalShelfHeight;
     
     // Gutter ratios
@@ -4208,9 +4784,11 @@ const BooklistApp = (function() {
         slotHeight = slotWidth / bookAspect;
       }
     }
+    if (closeUp) slotHeight = Math.min(slotHeightFromVertical, slotWidth / classicNoHeaderAspect);
 
     let vGutter = slotHeight * vGutterRatio;
-    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols + 1);
+    const hGutter = (canvasWidth - numCols * slotWidth) / (numCols - 1 + 2 * sideShare);
+    const sideGutter = hGutter * sideShare;
 
     // Balanced leftover redistribution (see drawLayoutClassic for the
     // full rationale). Split any remaining vertical space between
@@ -4240,18 +4818,23 @@ const BooklistApp = (function() {
     }
 
     // Helper to draw a row with shelf (handles partial rows)
+    const standOnShelf = CONFIG.FORMATS[getFormat()].coversStandOnShelf;
     let globalImageIndex = 0;
     const drawRowWithShelf = (rowY, height) => {
       const coversInRow = Math.min(numCols, images.length - globalImageIndex);
       for (let col = 0; col < coversInRow; col++) {
-        const slotX = hGutter + col * (slotWidth + hGutter);
-        drawCoverImage(ctx, images[globalImageIndex], slotX, rowY, slotWidth, height, shouldStretch);
+        const slotX = sideGutter + col * (slotWidth + hGutter);
+        const img = images[globalImageIndex];
+        // Unstretched, a square or wide cover is shorter than its slot:
+        // give it a slot of its own height, down on the shelf.
+        const h = standOnShelf && !shouldStretch ? Math.min(height, slotWidth * img.height / img.width) : height;
+        drawCoverImage(ctx, img, slotX, rowY + (height - h), slotWidth, h, shouldStretch);
         globalImageIndex++;
       }
       // Shelf under the row
       const shelfY = rowY + height;
       ctx.fillStyle = shelfColor;
-      ctx.fillRect(hGutter - shelfOverhang, shelfY, canvasWidth - 2 * hGutter + 2 * shelfOverhang, shelfLineWidth);
+      ctx.fillRect(sideGutter - shelfOverhang, shelfY, canvasWidth - 2 * sideGutter + 2 * shelfOverhang, shelfLineWidth);
     };
     
     // Calculate title bar position based on uniform slot height
@@ -4302,6 +4885,12 @@ const BooklistApp = (function() {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
     const position = options.titleBarPosition || 'center';
+
+    const planned = CONFIG.FORMATS[getFormat()].staggered;
+    if (planned) {
+      drawPlannedCollage(ctx, canvas, images, styles, page => BookUtils.planStaggered({ ...page, ...planned, position }), shouldStretch);
+      return;
+    }
     
     const bookAspect = 0.667;
     const hGutter = 6 * (CONFIG.PDF_DPI / 72);
@@ -4511,6 +5100,12 @@ const BooklistApp = (function() {
    * Title bar draws ON TOP with white margin background.
    */
   function drawLayoutTilted(ctx, canvas, images, styles, shouldStretch, options = {}) {
+    const coverShare = CONFIG.FORMATS[getFormat()].tiltedCoverShare;
+    if (coverShare) {
+      drawTiltedPlan(ctx, canvas, images, styles, shouldStretch, options, coverShare);
+      return;
+    }
+
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
     const position = options.titleBarPosition || 'center';
@@ -5021,6 +5616,82 @@ const BooklistApp = (function() {
     drawTitleBarAt(ctx, styles, canvasWidth, titleY);
   }
 
+  /**
+   * Tilted for a format with a tiltedCoverShare (the tri-fold): the same
+   * covers, gutters, stagger, bar heights and settings as above, with the
+   * sizes, places and titles from BookUtils.planTilted instead of the
+   * bifold's per-count patterns. With no header text there is no bar and
+   * no white strip.
+   */
+  function drawTiltedPlan(ctx, canvas, images, styles, shouldStretch, options, coverShare) {
+    const W = canvas.width, H = canvas.height;
+    const gutter = 6 * (CONFIG.PDF_DPI / 72);
+    const titleGutter = 8 * (CONFIG.PDF_DPI / 72);
+    const bookAspect = 0.667;
+    const position = options.titleBarPosition || 'center';
+    const tiltDegree = Number.isFinite(options.tiltDegree) ? options.tiltDegree : -25;   // an emptied box is NaN
+
+    const { bgH } = drawTitleBarAt(ctx, styles, W, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, bgH + 1);
+    const barY = floatingTitleBarY(position, bgH, H);
+    const zoneTop = bgH ? Math.max(0, barY - (position === 'top' ? 0 : titleGutter)) : 0;
+    const zoneBottom = bgH ? Math.min(H, barY + bgH + (position === 'bottom' ? 0 : titleGutter)) : 0;
+
+    const { cells } = BookUtils.planTilted({
+      width: W, height: H, zoneTop, zoneBottom, gutter, tiltDegree,
+      offsetDirection: options.tiltOffsetDirection || 'vertical',
+      scale: options.tiltCoverSize, share: coverShare,
+      aspects: images.map(img => (shouldStretch ? bookAspect : img.naturalWidth / img.naturalHeight)),
+    });
+    cells.forEach(c => {
+      ctx.save();
+      ctx.translate(c.cx, c.cy);
+      ctx.rotate(tiltDegree * (Math.PI / 180));
+      ctx.drawImage(images[c.t], -c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    });
+
+    if (bgH) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, zoneTop, W, zoneBottom - zoneTop);
+      drawTitleBarAt(ctx, styles, W, barY);
+    }
+  }
+
+
+  /**
+   * Draws Masonry or Staggered where the format plans them per list
+   * (CONFIG.FORMATS masonry / staggered). plan is given the bar's height
+   * and the gutters, and returns barY plus covers, each cut to its region
+   * (the whole page unless the plan has regions).
+   */
+  function drawPlannedCollage(ctx, canvas, images, styles, plan, stretch) {
+    const W = canvas.width, H = canvas.height;
+    const { bgH } = drawTitleBarAt(ctx, styles, W, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, bgH + 1);
+
+    const { barY, covers, regions = [{ y: 0, h: H }] } = plan({
+      width: W,
+      height: H,
+      barHeight: bgH,
+      gutter: 6 * (CONFIG.PDF_DPI / 72),
+      titleGutter: 8 * (CONFIG.PDF_DPI / 72),
+      aspects: images.map(img => (stretch ? 2 / 3 : collageImageAspect(img))),
+    });
+    regions.forEach((region, r) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, region.y, W, region.h);
+      ctx.clip();
+      // Each box has its cover's own shape, or the stretched one, so the cover fills it.
+      covers.filter(c => (c.region || 0) === r)
+        .forEach(c => drawCoverImage(ctx, images[c.t], c.x, c.y, c.w, c.h, true));
+      ctx.restore();
+    });
+    drawTitleBarAt(ctx, styles, W, barY);
+  }
 
   /**
    * Layout: Masonry
@@ -5034,6 +5705,12 @@ const BooklistApp = (function() {
     const canvasWidth = canvas.width;
     const canvasHeight = canvas.height;
     const position = options.titleBarPosition || 'classic';
+
+    const planned = CONFIG.FORMATS[getFormat()].masonry;
+    if (planned) {
+      drawPlannedCollage(ctx, canvas, images, styles, page => BookUtils.planMasonry({ ...page, ...planned, position }));
+      return;
+    }
     
     // Gutters scale with DPI
     const baseGutter = 6 * (CONFIG.PDF_DPI / 72);
@@ -5265,7 +5942,9 @@ const BooklistApp = (function() {
   function drawLayoutHoneycomb(ctx, canvas, images, styles, options = {}) {
     const W = canvas.width, H = canvas.height, S = W / 750;
     const SQ3 = Math.sqrt(3);
-    const gutter = 6 * (CONFIG.PDF_DPI / 72);
+    const { linePt, phases } = CONFIG.FORMATS[getFormat()].honeycomb;
+    const line = linePt * (CONFIG.PDF_DPI / 72);
+    const gutter = 6 * (CONFIG.PDF_DPI / 72);     // whole cells keep half of this clear of the page's sides
     const margin = styles.outerMarginPx;
     const n = images.length;
     const backdrop = options.honeycombBackdrop || 'soft';
@@ -5278,10 +5957,10 @@ const BooklistApp = (function() {
     const barY = floatingTitleBarY(options.titleBarPosition || 'classic', bgH, H);
     const zoneTop = bgH ? barY - margin : -1, zoneBottom = bgH ? barY + bgH + margin : -1;
 
-    const plan = BookUtils.planHoneycomb({ width: W, height: H, count: n, zoneTop, zoneBottom, gutter, scale: coverSize });
+    const plan = BookUtils.planHoneycomb({ width: W, height: H, count: n, zoneTop, zoneBottom, gutter, scale: coverSize, phases });
     if (plan) {
       const { titles } = BookUtils.assignHoneycombTitles(plan.cells, n, plan.dx);
-      const ri = plan.r - (gutter * 0.9) / SQ3;     // inset so neighbouring cells show a white seam
+      const ri = plan.r - (line * 0.9) / SQ3;     // inset so neighbouring cells show a white seam
       // Every cell of a title looks the same, so each title's cell is drawn
       // once on its own small canvas and stamped wherever that title repeats.
       // Drawing all ~60 cells in place (a hexagon clip, a backdrop, a darken
@@ -5415,7 +6094,7 @@ const BooklistApp = (function() {
     // The bar's tabs grow out of it into the rows beside it and none cut into
     // it, so it needs no room beyond its own padding.
     const barH = textBarH;
-    const plan = BookUtils.planJigsaw(aspects, W, H - barH);
+    const plan = BookUtils.planJigsaw(aspects, W, H - barH, CONFIG.FORMATS[getFormat()].jigsaw);
     const u = 0.8 * plan.pieceHeight * Math.min(1, mean);
     const R = plan.rows, ch = plan.pieceHeight;
     const b = { top: 0, classic: 1, center: Math.floor(R / 2), lower: R - 1, bottom: R }[position] ?? 1;
@@ -5581,6 +6260,9 @@ const BooklistApp = (function() {
   function buildLookTitleStyles(look, rawText) {
     const pxPerPt = CONFIG.PDF_DPI / 72;
     const ct = look.coverTitle;
+    // As applyLook stamps them: short of three lines, the last one repeats.
+    const sizes = BookUtils.getHeaderSizes(getFormat(), [ct.simple.sizePt,
+      ...[0, 1, 2].map(i => ct.lines[Math.min(i, ct.lines.length - 1)].sizePt)], []);
     const layout = {
       bgColor: ct.bgColor,
       bgGradient: !!ct.bgGradient,
@@ -5605,7 +6287,7 @@ const BooklistApp = (function() {
         text: String(rawText || '').trim(),
         font: s.font,
         fontStyle: BookUtils.buildCanvasFontStyle(s.bold, s.italic),
-        fontSizePx: s.sizePt * pxPerPt,
+        fontSizePx: sizes[0] * pxPerPt,
         color: s.color,
       };
     }
@@ -5618,7 +6300,7 @@ const BooklistApp = (function() {
           text,
           font: entry.font,
           fontStyle: BookUtils.buildCanvasFontStyle(entry.bold, entry.italic),
-          sizePx: entry.sizePt * pxPerPt,
+          sizePx: sizes[Math.min(i, 2) + 1] * pxPerPt,
           color: entry.color,
           spacingPx: (i > 0 ? entry.spacingPt : 0) * pxPerPt,
         };
@@ -5666,9 +6348,9 @@ const BooklistApp = (function() {
    * functions run at full collage size on `scratch` with the sample
    * covers and the look's styling, and the result is downscaled to a
    * portrait card thumbnail — what the card shows IS the tool's output
-   * for this look. `scratch` is a full 3000x4800 work canvas owned by
-   * the modal build that requested the render (its ~57 MB backing
-   * store must not outlive the build).
+   * for this look. `scratch` is a full-size work canvas
+   * (sizeCollageCanvas) owned by the modal build that requested the
+   * render (its ~57 MB backing store must not outlive the build).
    */
   function renderLookCoverCanvas(look, rawText, images, scratch) {
     const ctx = scratch.getContext('2d');
@@ -5766,6 +6448,7 @@ const BooklistApp = (function() {
       bgGradientDirection: look.coverTitle.bgGradientDirection || 'to-bottom',
       simple: { ...look.coverTitle.simple },
       lines: [0, 1, 2].map(i => ({ ...lookLines[Math.min(i, lookLines.length - 1)] })),
+      trifoldSizesPt: null, // the look's own sizes, in the tri-fold's proportion
     };
 
     applyState(st, { silent: true });
@@ -5893,8 +6576,7 @@ const BooklistApp = (function() {
       // released with this closure when the fill completes or is
       // cancelled — its backing store must not outlive the build.
       const scratch = document.createElement('canvas');
-      scratch.width = CONFIG.COLLAGE_WIDTH_IN * CONFIG.PDF_DPI;
-      scratch.height = CONFIG.COLLAGE_HEIGHT_IN * CONFIG.PDF_DPI;
+      sizeCollageCanvas(scratch);
       const fill = (i) => {
         if (buildId !== _looksBuildSeq || i >= pending.length) return;
         const item = pending[i];
@@ -5932,200 +6614,211 @@ const BooklistApp = (function() {
   }
 
   // ---------------------------------------------------------------------------
-  // Collage cover count (12 / 16 / 20) + Extra Collage Covers
+  // Collage cover count (bifold 12 / 16 / 20, tri-fold 15 / 18) + Extra
+  // Collage Covers (bifold only; the tri-fold's covers all come from the list)
   // ---------------------------------------------------------------------------
 
-  /**
-   * Reads the currently selected collage cover count from the radio group.
-   * Returns 12 if nothing is selected or the group is missing.
-   */
+  /** The shown format's collage cover count. Each format has its own (_coverCounts). */
   function getCollageCoverCount() {
-    const radios = elements.collageCoverCountRadios;
-    if (!radios || !radios.length) return CONFIG.MIN_COVERS_FOR_COLLAGE;
-    for (const radio of radios) {
-      if (radio.checked) {
-        const n = parseInt(radio.value, 10);
-        if (CONFIG.COLLAGE_COVER_COUNTS.indexOf(n) !== -1) return n;
-      }
-    }
-    return CONFIG.MIN_COVERS_FOR_COLLAGE;
-  }
-
-  /**
-   * Writes a new collage cover count to the radio group without firing
-   * the change event. Caller is responsible for any follow-up work
-   * (e.g. calling setCollageCoverCount to apply the mode change).
-   */
-  function setCollageCoverCountUI(count) {
-    const radios = elements.collageCoverCountRadios;
-    if (!radios || !radios.length) return;
-    for (const radio of radios) {
-      radio.checked = parseInt(radio.value, 10) === count;
-    }
+    return _coverCounts[getFormat()];
   }
 
   /**
    * Derived maximum number of "extra" cover slots in the extras grid,
-   * computed from the current cover count. 12 → 0, 16 → 4, 20 → 8.
+   * computed from a format's cover count. Bifold: 12 → 0, 16 → 4, 20 → 8.
+   * Tri-fold: always 0, it has no grid.
    */
-  function getMaxExtraCovers() {
-    return Math.max(0, getCollageCoverCount() - CONFIG.MIN_COVERS_FOR_COLLAGE);
+  function getMaxExtraCovers(format = getFormat()) {
+    const count = _coverCounts[format];
+    return BookUtils.countUsesExtraCovers(count) ? count - CONFIG.MIN_COVERS_FOR_COLLAGE : 0;
   }
-  
+
   /**
-   * Applies the given collage cover count (12, 16, or 20). Shows/hides
-   * the extras section, auto-stars books up to the allowed cap when
-   * switching into extended mode (16 or 20), trims starred books and
-   * user-added extras when switching down, and auto-regenerates the
-   * collage when enough covers are present.
-   *
-   * When called with isRestoring=true, skips side effects that would
-   * stomp loaded state (placeholder text, auto-generation, debouncedSave).
+   * How many titles are starred on their own as they are added: what the
+   * list has to supply. The bifold's 12 whatever its count, since extra
+   * covers fill the rest; the tri-fold's whole count.
    */
-  function setCollageCoverCount(count, isRestoring = false) {
-    if (CONFIG.COLLAGE_COVER_COUNTS.indexOf(count) === -1) {
-      count = CONFIG.MIN_COVERS_FOR_COLLAGE;
+  function getAutoStarLimit() {
+    return CONFIG.FORMATS[getFormat()].extraCoversGrid ? CONFIG.MIN_COVERS_FOR_COLLAGE : getCollageCoverCount();
+  }
+
+  /**
+   * Whether a title that just got a cover brings the collage to its count,
+   * which redraws an app-made cover. Being past the count redraws too
+   * (hasCoversToSpare): the new cover may be one of those it draws.
+   */
+  function newCoverFillsCollage() {
+    const count = getCollageCoverCount();
+    return BookUtils.countTotalCovers(getFormatBooks(), extraCollageCovers, count) === count || hasCoversToSpare();
+  }
+
+  /** The added covers the shown count uses, and those with no place (BookUtils.placeExtraCovers). */
+  function placeExtraCovers() {
+    return BookUtils.placeExtraCovers({
+      starred: BookUtils.getStarredBooksWithCovers(getFormatBooks()).length,
+      added: extraCollageCovers.length,
+      room: getMaxExtraCovers(),
+    });
+  }
+
+  /**
+   * Whether stars have taken places that added covers held at this count,
+   * as stars given on the tri-fold do on a 16 or 20 cover bifold. False
+   * where the count alone is too small for the added covers (20 picked
+   * down to 16) and where there is no tri-fold: both stay as they always
+   * were on the bifold.
+   */
+  function hasCrowdedExtras() {
+    return _trifoldAvailable && extraCollageCovers.length <= getMaxExtraCovers() && placeExtraCovers().crowdedOut > 0;
+  }
+
+  /**
+   * Whether there are more covers than the count draws, so losing or
+   * changing one on the cover brings in another and the cover must be
+   * redrawn. Only stars given in the other format get there.
+   */
+  function hasCoversToSpare() {
+    const count = getCollageCoverCount();
+    if (BookUtils.countUsesExtraCovers(count)) return hasCrowdedExtras();
+    return BookUtils.countTotalCovers(getFormatBooks(), extraCollageCovers, count) > count;
+  }
+
+  /**
+   * Show the format's cover count and what it asks for: the count buttons
+   * (CONFIG.FORMATS[f].coverCounts), the hint over the layouts, the extra
+   * covers section and the empty front cover box's text. Called by
+   * setFormatState and by every count change.
+   */
+  function updateCoverCountControls() {
+    const { coverCounts } = CONFIG.FORMATS[getFormat()];
+    const count = getCollageCoverCount();
+    const usesExtras = BookUtils.countUsesExtraCovers(count);
+
+    // index.html ships the bifold's buttons; another format's are built.
+    const group = document.querySelector('.collage-cover-count-group');
+    const shown = Array.from(elements.collageCoverCountRadios, radio => Number(radio.value));
+    if (group && String(shown) !== String(coverCounts)) {
+      group.replaceChildren(...coverCounts.map(n => {
+        const label = document.createElement('label');
+        label.className = 'collage-cover-count-option';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'collage-cover-count';
+        radio.value = n;
+        const text = document.createElement('span');
+        text.textContent = n;
+        label.append(radio, text);
+        return label;
+      }));
+      elements.collageCoverCountRadios = group.querySelectorAll('input');
+      elements.collageCoverCountRadios.forEach(bindCoverCountRadio);
     }
-    const isExtended = count > CONFIG.MIN_COVERS_FOR_COLLAGE;
-    setCollageCoverCountUI(count);
+    elements.collageCoverCountRadios.forEach(radio => { radio.checked = Number(radio.value) === count; });
 
     if (elements.extraCoversSection) {
-      elements.extraCoversSection.style.display = isExtended ? 'block' : 'none';
-
-      // Force scroll recalculation for the Front Cover tab panel
-      forceTabScrollRecalc('tab-front-cover');
+      elements.extraCoversSection.style.display = usesExtras ? 'block' : 'none';
     }
     if (elements.collageCoverHint) {
-      elements.collageCoverHint.textContent = isExtended
+      elements.collageCoverHint.textContent = usesExtras
         ? `Add covers 13-${count} below to create collage`
-        : 'Star 12 titles to include in the collage';
+        : `Star ${count} titles to include in the collage`;
     }
     if (elements.extraCoversLabel) {
-      elements.extraCoversLabel.textContent = isExtended
+      elements.extraCoversLabel.textContent = usesExtras
         ? `Additional Covers (Covers 13-${count})`
         : 'Additional Covers';
     }
+    const placeholderText = elements.frontCoverUploader?.querySelector('.placeholder-text');
+    if (placeholderText) {
+      placeholderText.innerHTML = frontCoverPlaceholderHtml(usesExtras
+        ? `Add covers 13-${count} using the Additional Covers section`
+        : `Star ${count} titles to include in the collage`);
+    }
+    // An undo can bring back the tri-fold from behind the open search.
+    if (!CONFIG.FORMATS[getFormat()].extraCoversGrid) closeExtraCoverSearchModal();
+  }
 
-    if (isExtended) {
-      // Only do these things when NOT restoring from saved state
-      if (!isRestoring) {
-        // Clear existing front cover and show placeholder (need more covers message)
-        clearFrontCoverForExtendedMode(count);
+  /**
+   * Set the shown format's cover count; the other format's is untouched.
+   * A count above the default clears the front cover and stars more titles
+   * up to it; the default (12, or the tri-fold's 15) unstars titles past
+   * it. Redraws the collage where there are enough covers.
+   *
+   * With isRestoring=true only the controls and the list are refreshed: a
+   * loaded state's stars and cover are left as they are, and nothing is
+   * drawn or saved.
+   *
+   * Where the format says so (keepsUploadOnCountChange: the tri-fold), an
+   * uploaded cover stays in the box and nothing is drawn over it, unless
+   * Create Cover is already drawing one.
+   */
+  function setCollageCoverCount(count, isRestoring = false) {
+    const spec = CONFIG.FORMATS[getFormat()];
+    if (spec.coverCounts.indexOf(count) === -1) count = spec.defaultCoverCount;
+    _coverCounts[getFormat()] = count;
+    updateCoverCountControls();
 
-        // Auto-star books with covers up to the star cap (TOTAL_SLOTS or count,
-        // whichever is smaller). Cap at TOTAL_SLOTS (15) so the extras grid
-        // retains room for user-added uploads above the starred range.
-        const starCap = Math.min(CONFIG.TOTAL_SLOTS, count);
-        let starredCount = 0;
-        for (let i = 0; i < myBooklist.length; i++) {
-          const book = myBooklist[i];
-          if (book.isBlank) continue;
+    // Force scroll recalculation for the Front Cover tab panel
+    forceTabScrollRecalc('tab-front-cover');
 
-          const hasCover = BookUtils.hasValidCover(book);
-
-          if (hasCover && starredCount < starCap) {
-            book.includeInCollage = true;
-            starredCount++;
-          }
-        }
-
-        // NOTE: previous revisions trimmed extraCollageCovers on
-        // downgrade (20→16, or 16/20→12) to keep the in-memory array
-        // in sync with the visible grid slots. That has been removed
-        // per user request so extras survive mode switches: a user
-        // who has 8 extras in 20-count and drops to 12 keeps all 8
-        // extras hidden in memory, and flipping back to 20 brings
-        // them back unchanged. renderExtraCoversGrid already caps
-        // visible slots at getMaxExtraCovers(), and
-        // generateCoverCollage caps rendered covers at maxCovers
-        // via slice(0, maxCovers), so the hidden entries don't
-        // cause orphan slots or over-full collages.
+    const keepsUpload = spec.keepsUploadOnCountChange && hasUploadedCover();
+    if (!isRestoring) {
+      // Only the format's slots: a title it hides is never starred here
+      // and keeps the star it has.
+      const formatBooks = getFormatBooks();
+      if (count > spec.defaultCoverCount) {
+        if (!keepsUpload) clearFrontCoverForExtendedMode();
+        // The bifold's 15 slots all fit under 16 and 20, leaving the extras
+        // grid room for uploads above the starred range.
+        BookUtils.pickAutoStars(formatBooks, count).forEach(book => { book.includeInCollage = true; });
+        // extraCollageCovers is never trimmed when the count goes down
+        // (or the format has no grid): a user who has 8 extras at 20 and
+        // drops to 12 keeps all 8 in memory, and going back brings them
+        // back unchanged. renderExtraCoversGrid caps the visible slots at
+        // getMaxExtraCovers(), and generateCoverCollage takes only the
+        // count's covers.
       } else {
-        // When restoring, just update the placeholder text (don't clear cover)
-        updateExtendedModePlaceholderText(count);
+        BookUtils.getStarredBooks(formatBooks).slice(count).forEach(book => { book.includeInCollage = false; });
       }
-
-      // Always render booklist and extra covers grid
-      renderBooklist();
-      renderExtraCoversGrid();
-    } else {
-      // When switching back to 12, unstar books beyond 12. Leave the
-      // user-added extraCollageCovers array intact in memory so a
-      // subsequent switch back to 16 or 20 brings them right back.
-      // The grid is hidden (display:none) in 12-count mode and the
-      // count functions ignore extras when count === 12, so keeping
-      // them around has no side effect.
-      let starredCount = 0;
-      for (let i = 0; i < myBooklist.length; i++) {
-        const book = myBooklist[i];
-        if (!book.isBlank && book.includeInCollage) {
-          starredCount++;
-          if (starredCount > CONFIG.MIN_COVERS_FOR_COLLAGE) {
-            book.includeInCollage = false;
-          }
-        }
-      }
-      // Restore default placeholder text
-      restoreFrontCoverPlaceholderText();
-      renderBooklist();
     }
 
-    // Auto-generate if we have enough covers (and not restoring from saved state)
+    renderBooklist();
+    if (BookUtils.countUsesExtraCovers(count)) renderExtraCoversGrid();
+
     if (!isRestoring) {
-      if (BookUtils.hasEnoughCoversForCollage(myBooklist, extraCollageCovers, count)) {
+      if ((!keepsUpload || _collageRegenPromise) && BookUtils.hasEnoughCoversForCollage(getFormatBooks(), extraCollageCovers, count)) {
         generateCoverCollage();
       }
-    }
-
-    if (!isRestoring) {
       debouncedSave();
     }
   }
   
   /**
-   * Clears the front cover when switching to extended mode
+   * The empty front cover box's text, with the shown format's upload
+   * sizes. index.html ships the bifold's 12-cover version of it;
+   * applyFrontCoverLayout keeps the size line right across a switch.
+   * @param {string} howMany - the last line: what Create Cover needs
    */
-  function clearFrontCoverForExtendedMode(count) {
-    const total = (typeof count === 'number' && count > CONFIG.MIN_COVERS_FOR_COLLAGE)
-      ? count
-      : getCollageCoverCount();
-    const frontCoverImg = elements.frontCoverUploader?.querySelector('img');
-    const placeholderText = elements.frontCoverUploader?.querySelector('.placeholder-text');
+  function frontCoverPlaceholderHtml(howMany) {
+    return 'Click to upload a custom cover<br/><span class="cover-size-hint">'
+      + BookUtils.formatUploadHint(CONFIG.FORMATS[getFormat()].frontCoverUploadHint)
+      + '</span><br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(' + howMany + ')';
+  }
 
+  /**
+   * Empty the front cover box when a count above the format's default is
+   * picked: the cover in it no longer matches, and the empty box's text
+   * says what the new count needs.
+   */
+  function clearFrontCoverForExtendedMode() {
+    dropFormatCoverRebuild();
+    const frontCoverImg = elements.frontCoverUploader?.querySelector('img');
     if (frontCoverImg) {
       // Use transparent gif instead of placehold.co URL
       frontCoverImg.src = CONFIG.TRANSPARENT_GIF;
       frontCoverImg.dataset.isPlaceholder = "true";
     }
-
-    if (placeholderText) {
-      placeholderText.innerHTML = 'Click to upload a custom cover<br/>(1500 × 2400 px works, 3000 × 4800 px ideal)<br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(Add covers 13-' + total + ' using the Additional Covers section)';
-    }
-
     elements.frontCoverUploader?.classList.remove('has-image');
-  }
-  
-  /**
-   * Restores the default placeholder text for 12-cover mode
-   */
-  function restoreFrontCoverPlaceholderText() {
-    const placeholderText = elements.frontCoverUploader?.querySelector('.placeholder-text');
-    if (placeholderText) {
-      placeholderText.innerHTML = 'Click to upload a custom cover<br/>(1500 × 2400 px works, 3000 × 4800 px ideal)<br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(Star 12 titles to include in the collage)';
-    }
-  }
-
-  /**
-   * Updates placeholder text for extended mode (16/20) without clearing cover
-   */
-  function updateExtendedModePlaceholderText(count) {
-    const total = (typeof count === 'number' && count > CONFIG.MIN_COVERS_FOR_COLLAGE)
-      ? count
-      : getCollageCoverCount();
-    const placeholderText = elements.frontCoverUploader?.querySelector('.placeholder-text');
-    if (placeholderText) {
-      placeholderText.innerHTML = 'Click to upload a custom cover<br/>(1500 × 2400 px works, 3000 × 4800 px ideal)<br/><br/>OR<br/><br/>Use the Create Cover tool<br/>in the Front Cover tab<br/>(Add covers 13-' + total + ' using the Additional Covers section)';
-    }
   }
   
   /**
@@ -6134,13 +6827,10 @@ const BooklistApp = (function() {
   function updateExtraCoversCount() {
     const maxExtras = getMaxExtraCovers();
     // Count starred books beyond 12
-    const booksWithCovers = BookUtils.getStarredBooksWithCovers(myBooklist);
-    const starredBeyond12 = Math.min(
-      maxExtras,
-      Math.max(0, booksWithCovers.length - CONFIG.MIN_COVERS_FOR_COLLAGE)
-    );
+    const { fromList: starredBeyond12, used } = placeExtraCovers();
     const extraCount = extraCollageCovers.length;
-    const totalExtra = Math.min(maxExtras, starredBeyond12 + extraCount);
+    const totalExtra = starredBeyond12 + used;
+    const crowded = hasCrowdedExtras();
 
     if (elements.extraCoversCount) {
       elements.extraCoversCount.textContent = totalExtra;
@@ -6148,10 +6838,14 @@ const BooklistApp = (function() {
     if (elements.extraCoversMax) {
       elements.extraCoversMax.textContent = maxExtras;
     }
+    if (elements.extraCoversUsed) {
+      elements.extraCoversUsed.textContent = crowded
+        ? `, with ${used} of your ${extraCount} added covers. Unstar titles to use the rest.` : '';
+    }
     const modalCount = document.getElementById('modal-cover-count');
     if (modalCount) {
       if (starredBeyond12 > 0) {
-        modalCount.textContent = `${totalExtra} of ${maxExtras} slots filled (${starredBeyond12} from list, ${extraCount} added)`;
+        modalCount.textContent = `${totalExtra} of ${maxExtras} slots filled (${starredBeyond12} from list, ${crowded ? `${used} of your ${extraCount}` : extraCount} added)`;
       } else {
         modalCount.textContent = `${totalExtra} of ${maxExtras} extra slots filled`;
       }
@@ -6161,8 +6855,9 @@ const BooklistApp = (function() {
   /**
    * Renders the extra covers grid. Slot count is derived from the
    * current collage cover count: 4 for 16-mode, 8 for 20-mode, 0 for
-   * 12-mode (the section is hidden but this function still renders 0
-   * slots defensively). Shows starred books 13+ first (from list, not
+   * 12-mode and the tri-fold, whose section is hidden: setFormat calls
+   * this there and empties the grid, applyState does not and leaves the
+   * old slots in it. Shows starred books 13+ first (from list, not
    * removable), then user-added extras.
    */
   function renderExtraCoversGrid() {
@@ -6172,7 +6867,7 @@ const BooklistApp = (function() {
     elements.extraCoversGrid.innerHTML = '';
 
     // Get starred books with covers, take those beyond position 12
-    const booksWithCovers = BookUtils.getStarredBooksWithCovers(myBooklist);
+    const booksWithCovers = BookUtils.getStarredBooksWithCovers(getFormatBooks());
     const starredBeyond12 = booksWithCovers.slice(CONFIG.MIN_COVERS_FOR_COLLAGE); // Books 13, 14, 15...
 
     let slotIndex = 0;
@@ -6268,7 +6963,7 @@ const BooklistApp = (function() {
       const processExtraCoverFile = (file) => {
         // Check if at max covers total
         const currentCount = getCollageCoverCount();
-        if (BookUtils.isAtCoverLimit(myBooklist, extraCollageCovers, currentCount)) {
+        if (BookUtils.isAtCoverLimit(getFormatBooks(), extraCollageCovers, currentCount)) {
           showNotification(`Maximum ${currentCount} covers reached.`);
           return;
         }
@@ -6309,10 +7004,13 @@ const BooklistApp = (function() {
    */
   function addExtraCover(coverData, preferredSlot = null) {
     pushUndo('add-extra-cover');
-    const currentCount = getCollageCoverCount();
-    const maxExtras = getMaxExtraCovers();
+    // An upload can still be read when the format is switched to one with
+    // no grid; it then joins the bifold's extras, which wait there.
+    const format = CONFIG.FORMATS[getFormat()].extraCoversGrid ? getFormat() : CONFIG.DEFAULT_FORMAT;
+    const currentCount = _coverCounts[format];
+    const maxExtras = getMaxExtraCovers(format);
     // Check if at max
-    if (BookUtils.isAtCoverLimit(myBooklist, extraCollageCovers, currentCount)) {
+    if (BookUtils.isAtCoverLimit(BookUtils.getFormatBooks(myBooklist, format), extraCollageCovers, currentCount)) {
       showNotification(`Maximum ${currentCount} covers reached.`);
       return null;
     }
@@ -6353,8 +7051,8 @@ const BooklistApp = (function() {
 
     // Auto-generate cover when the last slot is filled (if auto-generated image exists)
     const frontCoverImg = elements.frontCoverUploader?.querySelector('img');
-    if (frontCoverImg?.dataset.isAutoGenerated === 'true') {
-      const starredAfterAdd = BookUtils.getStarredBooks(myBooklist).length;
+    if (format === getFormat() && frontCoverImg?.dataset.isAutoGenerated === 'true') {
+      const starredAfterAdd = BookUtils.getStarredBooks(getFormatBooks()).length;
       if (starredAfterAdd + extraCollageCovers.length === currentCount) {
         generateCoverCollage();
       }
@@ -6370,10 +7068,12 @@ const BooklistApp = (function() {
     const index = extraCollageCovers.findIndex(c => c.id === coverId);
     if (index !== -1) {
       pushUndo('remove-extra-cover');
+      const replaced = hasCoversToSpare(); // an added cover that was waiting takes its place
       extraCollageCovers.splice(index, 1);
       renderExtraCoversGrid();
       renderBooklist();
       debouncedSave();
+      if (replaced && hasAutoGeneratedCover()) generateCoverCollage();
       return true;
     }
     return false;
@@ -6558,7 +7258,7 @@ const BooklistApp = (function() {
       // Check if at limit
       {
         const currentCount = getCollageCoverCount();
-        if (BookUtils.isAtCoverLimit(myBooklist, extraCollageCovers, currentCount)) {
+        if (BookUtils.isAtCoverLimit(getFormatBooks(), extraCollageCovers, currentCount)) {
           showNotification(`Maximum ${currentCount} covers reached.`);
           return;
         }
@@ -6636,26 +7336,28 @@ const BooklistApp = (function() {
   }
   
   /**
+   * One cover count button. Radios flip their DOM state BEFORE the
+   * `change` event fires, so capture pre-change state via mousedown/keydown
+   * on each radio input.
+   */
+  function bindCoverCountRadio(radio) {
+    bindPreChangeCapture(radio, 'set-collage-cover-count');
+    radio.addEventListener('change', function() {
+      if (!radio.checked) return;
+      setCollageCoverCount(parseInt(radio.value, 10));
+      // Folio: perk at the mode switch
+      if (window.folio) window.folio.react('perk');
+    });
+  }
+
+  /**
    * Binds events for extra covers feature
    */
   function bindExtraCoversEvents() {
-    // Collage cover count radio group (12 / 16 / 20). Radios flip
-    // their DOM state BEFORE the `change` event fires, so capture
-    // pre-change state via mousedown/keydown on each radio input.
-    if (elements.collageCoverCountRadios && elements.collageCoverCountRadios.length) {
-      elements.collageCoverCountRadios.forEach(function(radio) {
-        bindPreChangeCapture(radio, 'set-collage-cover-count');
-        radio.addEventListener('change', function() {
-          if (!radio.checked) return;
-          const newCount = parseInt(radio.value, 10);
-          if (CONFIG.COLLAGE_COVER_COUNTS.indexOf(newCount) === -1) return;
-          setCollageCoverCount(newCount);
-          // Folio: perk at the mode switch
-          if (window.folio) window.folio.react('perk');
-        });
-      });
-    }
-    
+    // Collage cover count radio group: the bifold's, from index.html.
+    // updateCoverCountControls builds and binds another format's.
+    elements.collageCoverCountRadios.forEach(bindCoverCountRadio);
+
     // Search button
     const searchBtn = document.getElementById('extra-cover-search-btn');
     if (searchBtn) {
@@ -6762,6 +7464,12 @@ const BooklistApp = (function() {
   // fields which need handlePastePlainText).
   // ---------------------------------------------------------------------------
 
+  // True while the Multiple titles box holds rows an add left behind (no
+  // slot, or no Title/Author). Closing the window keeps them, because
+  // switching to the roomier format or freeing a slot means closing it.
+  // They go once they are added or deleted, or the list is replaced.
+  let _quickAddLeftover = false;
+
   function openQuickAddModal() {
     const modal = document.getElementById('quick-add-modal');
     const titleInput = document.getElementById('quick-add-title');
@@ -6786,15 +7494,29 @@ const BooklistApp = (function() {
     updateQuickAddSubmitEnabled();
 
     // Reset Multiple titles pane fields, toggle, and paste status.
-    if (multiText) multiText.value = '';
-    if (multiTitleCase) multiTitleCase.checked = true;
+    const leftover = _quickAddLeftover && multiText ? BookUtils.parseQuickAddTsv(multiText.value) : null;
+    if (leftover) {
+      multiText.select(); // so pasting another list replaces them
+    } else {
+      _quickAddLeftover = false;
+      if (multiText) multiText.value = '';
+      if (multiTitleCase) multiTitleCase.checked = true;
+    }
     if (multiError) {
       multiError.hidden = true;
       multiError.textContent = '';
     }
+    // Off every time, rows left from last time or not: it spends drafts.
+    const draftRow = document.getElementById('quick-add-draft-row');
+    if (draftRow) {
+      draftRow.hidden = !canDraftUnasked();
+      document.getElementById('quick-add-draft').checked = false;
+      updateQuickAddDraftCost();
+    }
     const pasteStatus = document.getElementById('quick-add-paste-status');
     if (pasteStatus) {
-      pasteStatus.textContent = '';
+      const n = leftover ? leftover.rows.length : 0;
+      pasteStatus.textContent = n ? n + (n === 1 ? ' row' : ' rows') + ' from last time ' + (n === 1 ? 'is' : 'are') + ' still here.' : '';
       pasteStatus.classList.remove('is-success', 'is-error');
     }
 
@@ -6807,6 +7529,27 @@ const BooklistApp = (function() {
     // Focus on next tick so the modal is visible first (some browsers
     // refuse focus on display:none → flex transitions in the same tick).
     setTimeout(function() { if (titleInput) titleInput.focus(); }, 0);
+  }
+
+  /** The format's empty slots, in list order. */
+  function emptySlotIndexes() {
+    return myBooklist.map((_, i) => i).filter(i => myBooklist[i].isBlank && i < MAX_BOOKS);
+  }
+
+  /** How many drafts Add would use, under the drafting checkbox while it is ticked. */
+  function updateQuickAddDraftCost() {
+    const box = document.getElementById('quick-add-draft');
+    const line = document.getElementById('quick-add-draft-cost');
+    if (!box || !line) return;
+    line.hidden = !box.checked;
+    if (!box.checked) return;
+    const parsed = BookUtils.parseQuickAddTsv(document.getElementById('quick-add-multi-text').value, {
+      maxRows: CONFIG.QUICK_ADD_MAX_PASTE_ROWS,
+    });
+    const rows = parsed ? parsed.rows.filter(row => row.title && row.author).length : 0;
+    const perPerson = window.LIBRARY_CONFIG?.drafterDailyLimitPerPerson;
+    line.textContent = BookUtils.formatDraftCost(Math.min(rows, emptySlotIndexes().length),
+      Number.isInteger(perPerson) && perPerson >= 0 ? perPerson : CONFIG.DRAFTER_DAILY_LIMIT);
   }
 
   function closeQuickAddModal() {
@@ -6948,7 +7691,7 @@ const BooklistApp = (function() {
       return item.isBlank && index < MAX_BOOKS;
     });
     if (firstBlankIndex === -1) {
-      errorEl.textContent = 'No empty title slots left. Remove a title first, or turn off the QR/branding toggles to free up a slot.';
+      errorEl.textContent = noEmptySlotsMessage('No empty title slots left. Remove a title first, or turn off the QR/branding toggles to free up a slot.');
       errorEl.hidden = false;
       return;
     }
@@ -6957,7 +7700,7 @@ const BooklistApp = (function() {
     // Build authorDisplay so the byline renders "By <author> - <callNumber>",
     // matching the search-added pattern.
     const authorDisplay = 'By ' + author + ' - ' + callNumber;
-    const currentStarredCount = BookUtils.getStarredBooks(myBooklist).length;
+    const currentStarredCount = BookUtils.getStarredBooks(getFormatBooks()).length;
 
     const newBook = {
       key: 'quickadd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
@@ -6970,7 +7713,7 @@ const BooklistApp = (function() {
       cover_ids: [],
       currentCoverIndex: 0,
       customCoverData: CONFIG.PLACEHOLDER_COVER_URL,
-      includeInCollage: currentStarredCount < CONFIG.MIN_COVERS_FOR_COLLAGE,
+      includeInCollage: currentStarredCount < getAutoStarLimit(),
     };
 
     pushUndo('add-book');
@@ -6992,7 +7735,7 @@ const BooklistApp = (function() {
    */
   function celebrateIfSlotsFull() {
     if (!window.folio) return;
-    if (!myBooklist.every(function(b) { return !b.isBlank; })) return;
+    if (!getFormatBooks().every(function(b) { return !b.isBlank; })) return;
     setTimeout(function() {
       if (window.folio) window.folio.celebrate({
         state: 'excited', event: 'slots-full', returnAfter: 5000,
@@ -7052,12 +7795,14 @@ const BooklistApp = (function() {
       return;
     }
 
-    const blanks = [];
-    for (let i = 0; i < myBooklist.length; i++) {
-      if (myBooklist[i].isBlank && i < MAX_BOOKS) blanks.push(i);
-    }
+    // Said wherever the paste is too long for this format and another holds more.
+    const roomier = _trifoldAvailable ? BookUtils.formatRoomierNote(getFormat()) : '';
+    const roomierNote = roomier && ' ' + roomier;
+
+    const blanks = emptySlotIndexes();
     if (blanks.length === 0) {
-      setError('No empty title slots. Remove a title first or turn off the QR / branding toggles.');
+      _quickAddLeftover = true;
+      setError(noEmptySlotsMessage('No empty title slots. Remove a title first or turn off the QR / branding toggles.' + roomierNote));
       return;
     }
 
@@ -7066,7 +7811,7 @@ const BooklistApp = (function() {
     const overflow = valid.length - toAdd;
 
     pushUndo('add-book');
-    let starred = BookUtils.getStarredBooks(myBooklist).length;
+    let starred = BookUtils.getStarredBooks(getFormatBooks()).length;
     const batchStamp = Date.now();
 
     for (let i = 0; i < toAdd; i++) {
@@ -7082,7 +7827,7 @@ const BooklistApp = (function() {
       // parseQuickAddTsv has already reduced it to http(s) or
       // data:image, or empty.
       const coverUrl = row.coverUrl || CONFIG.PLACEHOLDER_COVER_URL;
-      const include = starred < CONFIG.MIN_COVERS_FOR_COLLAGE;
+      const include = starred < getAutoStarLimit();
       if (include) starred++;
 
       myBooklist[blanks[i]] = {
@@ -7099,6 +7844,9 @@ const BooklistApp = (function() {
         includeInCollage: include,
       };
     }
+    const draftAsked = canDraftUnasked() && !!document.getElementById('quick-add-draft')?.checked;
+    const drafting = draftAsked && !isExportingPdf; // the PDF would print "Drafting..."
+    if (drafting) startDraftRun(blanks.slice(0, toAdd).map(i => myBooklist[i]));
 
     // A one-row paste is one title, not "a stack".
     if (window.folio) {
@@ -7110,8 +7858,12 @@ const BooklistApp = (function() {
     celebrateIfSlotsFull();
     renderBooklist();
     debouncedSave();
+    pumpDraftRun();
 
     // Build the outcome message.
+    const added = 'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.'
+      + (drafting ? ' Drafting ' + (toAdd === 1 ? 'its description.' : 'their descriptions.')
+        : draftAsked ? ' No descriptions drafted, because a PDF is being generated.' : '');
     const headerNote = parsed.headerSkipped ? ' Header row skipped.' : '';
     const truncNote = parsed.truncated
       ? ' Only the first ' + parsed.truncatedAt + ' rows were processed this time.'
@@ -7119,11 +7871,11 @@ const BooklistApp = (function() {
 
     if (overflow === 0 && skipped === 0) {
       // Plain success: close modal, success notification.
+      _quickAddLeftover = false;
       closeQuickAddModal();
-      showNotification(
-        'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.' + headerNote,
-        'success'
-      );
+      // The window that had focus is gone; Tab goes on to Stop from here.
+      if (drafting) document.getElementById('draft-run')?.focus({ preventScroll: true });
+      showNotification(added + headerNote, 'success');
     } else {
       // Partial: stay open and trim ONLY the added rows out of the
       // textarea. What remains is exactly what still needs attention —
@@ -7133,12 +7885,17 @@ const BooklistApp = (function() {
       // re-pasting, and can't accidentally re-add what already went in.
       const addedIdx = new Set(valid.slice(0, toAdd).map(function(v) { return v.idx; }));
       textarea.value = BookUtils.removeQuickAddRows(textarea.value, addedIdx, parsed.headerSkipped);
-      let msg = 'Added ' + toAdd + ' title' + (toAdd === 1 ? '' : 's') + '.';
-      if (overflow > 0) msg += ' ' + overflow + ' didn’t fit (no more empty slots).';
+      _quickAddLeftover = true;
+      const pasteStatus = document.getElementById('quick-add-paste-status');
+      if (pasteStatus) pasteStatus.textContent = ''; // its row count is out of date
+      updateQuickAddDraftCost(); // likewise
+      let msg = added;
+      const showRoomier = overflow > 0 && !!roomierNote;
+      if (overflow > 0) msg += ' ' + overflow + ' didn’t fit (no more empty slots).' + roomierNote;
       if (skipped > 0) msg += ' ' + skipped + ' skipped (missing Title or Author).';
       msg += headerNote + truncNote;
       msg += ' The rows that weren’t added are still in the box.';
-      showNotification(msg, 'info');
+      showNotification(msg, 'info', true, showRoomier ? CONFIG.NOTIFICATION_DURATION_LONG_MS : null);
     }
   }
 
@@ -7193,7 +7950,7 @@ const BooklistApp = (function() {
     const transform = TITLE_CASE_TRANSFORMS[mode];
     if (!transform) return;
 
-    const targets = myBooklist.filter(hasTransformableTitle);
+    const targets = getFormatBooks().filter(hasTransformableTitle);
     if (targets.length === 0) {
       showNotification('No titles to convert yet.', 'info');
       return;
@@ -7234,7 +7991,7 @@ const BooklistApp = (function() {
    * undo/redo without needing listeners of its own.
    */
   function updateTitleCaseButtonsState() {
-    const enabled = myBooklist.some(hasTransformableTitle);
+    const enabled = getFormatBooks().some(hasTransformableTitle);
     [elements.applyTitleCaseBtn, elements.applySentenceCaseBtn, elements.applyUpperCaseBtn].forEach((btn) => {
       if (btn) btn.disabled = !enabled;
     });
@@ -7363,7 +8120,7 @@ const BooklistApp = (function() {
     const want = (prefix === null || prefix === undefined) ? '' : String(prefix);
     const label = want || 'no byline word';
 
-    const targets = myBooklist.filter(hasTransformableByline);
+    const targets = getFormatBooks().filter(hasTransformableByline);
     if (targets.length === 0) {
       showNotification('No author lines to change yet.', 'info');
       return;
@@ -7438,7 +8195,7 @@ const BooklistApp = (function() {
    * so that state is legible while the disclosure is closed.
    */
   function updateBylineButtonsState() {
-    const enabled = myBooklist.some(hasTransformableByline);
+    const enabled = getFormatBooks().some(hasTransformableByline);
     if (elements.bylinePrefixSelect) elements.bylinePrefixSelect.disabled = !enabled;
     if (elements.applyBylinePrefixBtn) elements.applyBylinePrefixBtn.disabled = !enabled;
     if (elements.bylinePrefixGroup) {
@@ -7543,7 +8300,7 @@ const BooklistApp = (function() {
     const draftBtn = document.getElementById('book-edit-draft-btn');
     if (draftBtn) {
       draftBtn.hidden = !isDrafterAvailable();
-      draftBtn.disabled = isBlank || _pendingDescriptions.has(book.key);
+      draftBtn.disabled = isBlank || isBeingDrafted(book.key);
     }
     const deleteBtn = document.getElementById('book-edit-delete-btn');
     if (deleteBtn) deleteBtn.disabled = isBlank;
@@ -7603,6 +8360,7 @@ const BooklistApp = (function() {
     renderBooklist();
     debouncedSave();
     closeBookEditSheet();
+    pumpDraftRun(); // its "Drafting..." may be typed over
   }
 
   function bindBookEditSheetEvents() {
@@ -7771,14 +8529,21 @@ const BooklistApp = (function() {
       });
       // Live-update submit-button enablement for Multi tab and clear
       // stale error as the user edits.
-      multiText.addEventListener('input', function() {
+      multiText.addEventListener('input', function(e) {
+        // A paste leaves the caret at the end of the last row, which can
+        // be a whole cover's worth of text off to the right.
+        if (e.inputType === 'insertFromPaste') requestAnimationFrame(() => { multiText.scrollLeft = 0; });
         updateQuickAddSubmitEnabled();
+        updateQuickAddDraftCost();
         if (multiError && !multiError.hidden) {
           multiError.hidden = true;
           multiError.textContent = '';
         }
       });
     }
+
+    document.getElementById('quick-add-draft')?.addEventListener('change', updateQuickAddDraftCost);
+    document.getElementById('draft-run-stop')?.addEventListener('click', () => stopDraftRun());
 
     // "Paste from clipboard" button (Multiple titles tab): reads the
     // clipboard and, if it parses as spreadsheet rows, imports directly
@@ -7945,11 +8710,16 @@ const BooklistApp = (function() {
     return _pdfLibrariesPromise;
   }
 
-  function removeUnfilledPrompts(clonedDoc) {
-    clonedDoc.querySelectorAll('.title-field, .author-field, .description-field').forEach(field => {
+  /** Each title, author and description field holding an unfilled prompt, with the text that prints instead ('' for none). */
+  function fieldsWithPrompts(root) {
+    return Array.from(root.querySelectorAll('.title-field, .author-field, .description-field'), field => {
       const text = field.innerText;
-      const kept = BookUtils.stripUnfilledPrompts(text);
-      if (kept === text) return;
+      return { field, text, kept: BookUtils.stripUnfilledPrompts(text) };
+    }).filter(({ text, kept }) => kept !== text);
+  }
+
+  function removeUnfilledPrompts(clonedDoc) {
+    fieldsWithPrompts(clonedDoc).forEach(({ field, kept }) => {
       if (kept) field.innerText = kept;
       else field.style.display = 'none';
     });
@@ -7957,6 +8727,7 @@ const BooklistApp = (function() {
 
   async function exportPdf() {
     if (isExportingPdf) return;
+    if (refuseDuringDraftRun('Generate the PDF')) return;
     // Fetch jsPDF + html2canvas on first export; say so plainly if the
     // CDN is unreachable rather than failing on an undefined global.
     try {
@@ -7967,7 +8738,9 @@ const BooklistApp = (function() {
       return;
     }
     if (isExportingPdf) return; // a second press landed while the libraries loaded
+    if (refuseDuringDraftRun('Generate the PDF')) return; // or a run started
     isExportingPdf = true;
+    updateExportLocks();
     setLoading(elements.exportPdfButton, true, 'Generating...');
     
     // Get file name from list name input (primary), or fallback to 'booklist'
@@ -7979,6 +8752,26 @@ const BooklistApp = (function() {
     const suggestedName = `${safeBase}.pdf`;
     
     showNotification('Generating PDF, please wait...', 'info', false);
+
+    // A cover still being remade for a format switch lands before anything
+    // is captured, never between the pages. The locks above keep another
+    // from starting. Nothing to wait for otherwise. A redraw that throws
+    // must not end the export here, before the try that lifts the locks.
+    if (_formatCoverRebuild) {
+      await formatCoverSettled().catch(err => console.error('[Booklister] Cover redraw failed:', err));
+    }
+
+    // Measured now, before the export's own changes to the page, so the
+    // finishing message names the panels as they print. Caught here for the
+    // same reason as above.
+    let tightPanels = '';
+    try {
+      await loadListFonts();
+      if (_fitObserver) checkPanelFit();
+      tightPanels = BookUtils.formatFitWarningExport(_fitWarningNames);
+    } catch (err) {
+      console.error('[Booklister] Fonts or fit check before the export failed:', err);
+    }
     
     // Hide elements for print
     const elementsToRestore = [];
@@ -8024,6 +8817,11 @@ const BooklistApp = (function() {
       // started. Resolves silently on broken/missing images so they
       // don't block the export.
       await waitForImagesDecoded('#print-page-1 img, #print-page-2 img');
+      // An app-made cover still in the other format's shape (its redraw
+      // failed, or had too few covers) prints as it is; say so at the end.
+      const coverNote = _trifoldAvailable
+        ? BookUtils.formatCoverExportNotice({ format: getFormat(), madeFor: getMadeCoverFormat() }) : '';
+      const notes = [CONFIG.FORMATS[getFormat()].foldHint, coverNote, tightPanels].filter(Boolean).map(note => ' ' + note).join('');
       
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({
@@ -8067,10 +8865,11 @@ const BooklistApp = (function() {
 
       pdf.save(suggestedName);
       showNotification(
-        'PDF download started. Print at Default or Actual Size scaling for best quality.',
+        'PDF download started. Print at Default or Actual Size scaling for best quality.'
+          + notes,
         'success',
         true,
-        5000
+        notes ? CONFIG.NOTIFICATION_DURATION_LONG_MS : 5000
       );
 
       // Folio: excited about PDF. The 'satisfied' reaction overlays
@@ -8104,13 +8903,49 @@ const BooklistApp = (function() {
       });
     } finally {
       isExportingPdf = false;
+      updateExportLocks();
       elements.previewArea.classList.remove('print-mode');
+      // The fit check skips print mode; catch up on anything it missed.
+      scheduleFitCheck();
       elements.previewArea.style.zoom = savedZoom;
       elementsToRestore.forEach(item => item.el.style.display = item.display || '');
       setLoading(elements.exportPdfButton, false);
+      // Leaving a tour during the export skips this check; catch up. Only
+      // then: retrying a redraw that failed would replace the message above.
+      if (_coverMatchSkipped) matchCoverToFormat();
     }
   }
   
+  /**
+   * While a PDF is being made, nothing may swap the whole page under it:
+   * the two pages are captured a second or more apart, so a format
+   * switch, undo, redo or Load in between gave a PDF of two different
+   * lists. So did Reset and starting the tour (page 2 blank). Their
+   * buttons are disabled; undo(), redo() and refuseDuringExport()'s
+   * callers check isExportingPdf too. Typing is not locked, nor is
+   * leaving a tour. Called when an export starts and when it ends,
+   * failed or not.
+   */
+  function updateExportLocks() {
+    updateFormatControlLock();
+    updateUndoRedoButtons();
+    [elements.loadListButton, elements.resetBlankButton, document.getElementById('tour-button')]
+      .forEach(btn => { if (btn) btn.disabled = isExportingPdf; });
+    syncMobileMenuLocks();
+  }
+
+  /**
+   * For what would replace the whole list: true, with a notice, while a
+   * PDF is being made. The buttons are disabled then; this covers a file,
+   * a dialog or a tour menu that was already open.
+   * @param {string} advice - what to do instead, a sentence
+   */
+  function refuseDuringExport(advice) {
+    if (!isExportingPdf) return false;
+    showNotification('A PDF is being generated. ' + advice, 'info');
+    return true;
+  }
+
   // ---------------------------------------------------------------------------
   // Save/Load System
   // ---------------------------------------------------------------------------
@@ -8139,24 +8974,30 @@ const BooklistApp = (function() {
     // that carries .font-select, .font-size-input, .color-picker,
     // .bold-toggle, .italic-toggle, .line-spacing or .align-toggle will be
     // picked up here as that group's style setting.
+    //
+    // title, author and desc are the bifold's, as in every version; what
+    // was set on the tri-fold is beside them in trifoldListStyles.
     const styles = {};
+    captureListStyles();
     
     document.querySelectorAll('.export-controls .form-group[data-style-group]').forEach(group => {
       const k = group.dataset.styleGroup;
       const lineSpacingInput = group.querySelector('.line-spacing');
       const activeAlign = group.querySelector('.align-toggle.active');
       styles[k] = {
-        font: group.querySelector('.font-select')?.value ?? '',
-        sizePt: parseFloat(group.querySelector('.font-size-input')?.value ?? '12'),
-        color: group.querySelector('.color-picker')?.value ?? '#000000',
-        bold: !!group.querySelector('.bold-toggle')?.classList.contains('active'),
-        italic: !!group.querySelector('.italic-toggle')?.classList.contains('active'),
+        ...(_bifoldListStyles?.[k] || readTypeControls(group)),
         lineSpacing: lineSpacingInput ? parseFloat(lineSpacingInput.value ?? '1.3') : null,
         textAlign: activeAlign ? (activeAlign.dataset.align || null) : null,
       };
     });
     
-    // Cover title styles - shared settings
+    styles.trifoldListStyles = _trifoldListStyles;
+
+    // Cover title styles - shared settings. The sizes in `simple` and
+    // `lines` are the bifold's, as in every version; the tri-fold's own
+    // sit beside them in trifoldSizesPt (null: follows the bifold's).
+    captureHeaderSizes();
+    const headerSizes = getBifoldHeaderSizeValues();
     styles.coverTitle = {
       outerMarginPt: parseFloat(document.getElementById('cover-title-outer-margin')?.value ?? '10'),
       padXPt: parseFloat(document.getElementById('cover-title-pad-x')?.value ?? '0'),
@@ -8169,7 +9010,7 @@ const BooklistApp = (function() {
       // Simple mode styling
       simple: {
         font: elements.coverFontSelect?.value ?? "'Oswald', sans-serif",
-        sizePt: parseFloat(elements.coverFontSize?.value ?? '40'),
+        sizePt: parseFloat(headerSizes[0]),
         color: elements.coverTextColor?.value ?? '#FFFFFF',
         bold: !!elements.coverBoldToggle?.classList.contains('active'),
         italic: !!elements.coverItalicToggle?.classList.contains('active'),
@@ -8177,17 +9018,757 @@ const BooklistApp = (function() {
       // Advanced mode per-line styling with individual spacing
       lines: elements.coverLines.map((line, index) => ({
         font: line.font?.value ?? "'Oswald', sans-serif",
-        sizePt: parseFloat(line.size?.value ?? '24'),
+        sizePt: parseFloat(headerSizes[index + 1]),
         color: line.color?.value ?? '#FFFFFF',
         bold: !!line.bold?.classList.contains('active'),
         italic: !!line.italic?.classList.contains('active'),
         spacingPt: (index > 0 && line.spacing) ? parseFloat(line.spacing.value ?? '10') : 0,
       })),
+      trifoldSizesPt: { simple: _trifoldHeaderSizes[0], lines: _trifoldHeaderSizes.slice(1) },
     };
     
     return styles;
   }
   
+  // ---------------------------------------------------------------------------
+  // Format (bifold / tri-fold; docs/trifold/SPEC.md section 8)
+  // ---------------------------------------------------------------------------
+
+  /** The format the page renders in: the saved one, or the bifold where the tri-fold is unavailable. */
+  function getFormat() {
+    return BookUtils.resolveFormat(_savedFormat, _trifoldAvailable).shown;
+  }
+
+  /**
+   * The slots of myBooklist the current format shows and counts (the
+   * bifold's first 15 of the 20 every list holds; see CONFIG.LIST_SLOTS).
+   * Starring, cover counts, the collage, the extras grid, Folio's context
+   * and the title transforms walk this, never the whole list, so a title
+   * the format hides cannot land on its cover. Same objects, not copies.
+   */
+  function getFormatBooks() {
+    return BookUtils.getFormatBooks(myBooklist, getFormat());
+  }
+
+  /**
+   * Record a format (as read from a state, or picked in the switch) and
+   * mark the page with the one it renders in. Does not re-render;
+   * applyState renders afterwards and setFormat re-renders itself.
+   * #preview-area[data-format] is the marker rendering keys off.
+   */
+  function setFormatState(value) {
+    // Bank the logo on screen against the format it belongs to before
+    // the format changes, then show the new format's. The header's size
+    // boxes and the list text's style boxes likewise.
+    captureShownBranding();
+    captureHeaderSizes();
+    captureListStyles();
+    const bifoldHeaderSizes = getBifoldHeaderSizeValues();
+    const bifoldListStyles = getBifoldListStyles();
+    _savedFormat = BookUtils.resolveFormat(value, _trifoldAvailable).saved;
+    const shown = getFormat();
+    renderHeaderSizes(shown, bifoldHeaderSizes);
+    renderListStyles(shown, bifoldListStyles);
+    if (elements.previewArea) elements.previewArea.dataset.format = shown;
+    applyPageLayout(shown);
+    applyDescriptionWrap();
+    renderBrandingLogo();
+    // The title limit follows the format (bifold 13-15, tri-fold 18-20),
+    // and so does the cover count, with its buttons and texts.
+    updateMaxBooks();
+    updateCoverCountControls();
+    if (elements.formatRadios) {
+      elements.formatRadios.forEach(radio => { radio.checked = radio.value === shown; });
+    }
+  }
+
+  /**
+   * Size the print pages' panels for a format and draw its fold lines,
+   * all from CONFIG.FORMATS via BookUtils.getPageLayout: each panel the
+   * format uses is shown at its width, the other format's panels are
+   * hidden, the bifold's centre .page-divider shows only where a fold is
+   * at the page centre, and every other fold gets a .fold-line (editor
+   * only; print mode hides it like the divider). Then sizes the back
+   * panel's QR block and logo box (applyBackPanelLayout), the title blocks
+   * and the front cover box.
+   */
+  function applyPageLayout(format) {
+    const layout = BookUtils.getPageLayout(format);
+    layout.hiddenPanelIds.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      panel.hidden = true;
+      panel.style.width = '';
+    });
+    layout.pages.forEach(pageLayout => {
+      const pageEl = document.getElementById(pageLayout.id);
+      if (!pageEl) return;
+      pageLayout.panels.forEach(p => {
+        const panel = document.getElementById(p.id);
+        if (!panel) return;
+        panel.hidden = false;
+        panel.style.width = `${p.widthPx}px`;
+      });
+      const divider = pageEl.querySelector(':scope > .page-divider');
+      if (divider) divider.hidden = !pageLayout.centreFold;
+      pageEl.querySelectorAll(':scope > .fold-line').forEach(line => line.remove());
+      pageLayout.foldsPx.forEach(x => {
+        const line = document.createElement('div');
+        line.className = 'fold-line';
+        line.setAttribute('aria-hidden', 'true');
+        line.style.left = `${x}px`;
+        // On screen the dashed line shows the fold; what prints is these.
+        if (pageLayout.foldTicks) {
+          line.classList.add('has-ticks');
+          line.append(...['top', 'bottom'].map(edge => {
+            const tick = document.createElement('span');
+            tick.className = `fold-tick fold-tick-${edge}`;
+            return tick;
+          }));
+        }
+        pageEl.appendChild(line);
+      });
+    });
+    applyBackPanelLayout(format);
+    applyTitleBlockLayout(format);
+    applyFrontCoverLayout(format);
+  }
+
+  /**
+   * Size the front cover box for a format (CONFIG.FORMATS frontCoverBox:
+   * bifold 480 x 768, as styles.css has it; tri-fold 306 x 768) and name
+   * its upload sizes in the empty box. An image in the box is fitted whole
+   * and centered, whatever its shape.
+   */
+  function applyFrontCoverLayout(format) {
+    const spec = CONFIG.FORMATS[format];
+    const box = elements.frontCoverUploader;
+    if (!box) return;
+    box.style.width = `${spec.frontCoverBox.widthPx}px`;
+    box.style.height = `${spec.frontCoverBox.heightPx}px`;
+    const size = BookUtils.formatUploadHint(spec.frontCoverUploadHint);
+    box.querySelectorAll('.cover-size-hint').forEach(el => { el.textContent = size; });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Front cover per format (docs/trifold/DECISIONS.md A25)
+  // ---------------------------------------------------------------------------
+  // A cover the app made (dataset.isAutoGenerated) follows the format: the
+  // switch redraws it in the new format's shape from the titles that format
+  // shows. An uploaded cover is never touched. The redraw pushes no undo
+  // step of its own: the switch's snapshot holds the old format with its old
+  // cover, and Undo waits for a redraw that is still running
+  // (flushCollageRegen), so one step brings back both. It lands with an
+  // autosave, like every rebuild.
+
+  /** Whether the front cover box holds a cover the app made. */
+  function hasAutoGeneratedCover() {
+    const box = elements.frontCoverUploader;
+    return !!box && box.classList.contains('has-image')
+      && box.querySelector('img')?.dataset.isAutoGenerated === 'true';
+  }
+
+  /** Whether the front cover box holds a cover the user uploaded. */
+  function hasUploadedCover() {
+    return !!elements.frontCoverUploader?.classList.contains('has-image') && !hasAutoGeneratedCover();
+  }
+
+  /** The format an app-made cover in the box was drawn for; null for none, an upload, or another size. */
+  function getMadeCoverFormat() {
+    if (!hasAutoGeneratedCover()) return null;
+    const img = elements.frontCoverUploader.querySelector('img');
+    return BookUtils.getCollageFormat(img.naturalWidth, img.naturalHeight);
+  }
+
+  /**
+   * Hold `work` as the rebuild under way until the cover has settled, or a
+   * newer one replaces it. A setting changed meanwhile starts the drawing
+   * over, which ends `work` early with nothing landed; the rebuild is then
+   * that newer drawing, so this holds on until none is running or queued.
+   */
+  function trackFormatCoverRebuild(work) {
+    const settled = work.catch(() => {}).then(async () => {
+      while (_formatCoverRebuild === settled && collageRegenPending()) {
+        await (_collageRegenPromise || afterNextPaint());
+      }
+      if (_formatCoverRebuild === settled) _formatCoverRebuild = null;
+    });
+    _formatCoverRebuild = settled;
+    return settled;
+  }
+
+  /**
+   * Discard a rebuild under way because something newer owns the box: an
+   * upload, the delete button, a loaded or restored state, the tour.
+   * Without this it would land a second later on top of an uploaded cover.
+   * No effect when there is none.
+   */
+  function dropFormatCoverRebuild() {
+    if (!_formatCoverRebuild) return;
+    _formatCoverRebuild = null;
+    debouncedCoverRegen.cancel();
+    discardCollageInFlight();
+  }
+
+  /** Keep a collage being drawn from landing, and count it as not being drawn. */
+  function discardCollageInFlight() {
+    _collageGenId++;
+    _collageRegenPromise = null;
+  }
+
+  /**
+   * Wait until the cover is in the format's shape, including a rebuild
+   * that a style change in the meantime has started over (run at once if
+   * it is still queued).
+   */
+  async function formatCoverSettled() {
+    while (_formatCoverRebuild || collageRegenPending()) {
+      await (collageRegenPending() ? flushCollageRegen() : _formatCoverRebuild);
+    }
+  }
+
+  /** Redraw the cover for the shown format; false where it has too few covers. */
+  function rebuildCoverForFormat() {
+    if (!BookUtils.hasEnoughCoversForCollage(getFormatBooks(), extraCollageCovers, getCollageCoverCount())) return false;
+    trackFormatCoverRebuild(generateCoverCollage());
+    return true;
+  }
+
+  /**
+   * The switch's half: redraw a cover the app made, or one it is drawing
+   * right now for the format just left. Where the new format has too few
+   * covers the old cover stays, as after any refused rebuild. It may well
+   * be the new format's own (switched away while the other was short, and
+   * back), so what it was drawn for is read off its size.
+   * @returns {string} a notice about a cover that is in another shape or
+   *   was not made, or ''
+   */
+  function switchCoverFormat() {
+    const drawing = _collageRegenPromise !== null;
+    if (!drawing && !hasAutoGeneratedCover()) return '';
+    // A queued rebuild would only repeat this one, or its refusal.
+    debouncedCoverRegen.cancel();
+    if (rebuildCoverForFormat()) return '';
+    if (drawing) discardCollageInFlight(); // in the old format's shape
+    const kept = hasAutoGeneratedCover();
+    const madeFor = getMadeCoverFormat();
+    if (madeFor === getFormat()) return '';
+    const count = getCollageCoverCount();
+    return BookUtils.formatCoverShortNotice({
+      format: getFormat(), kept, madeFor, needed: count,
+      have: BookUtils.countTotalCovers(getFormatBooks(), extraCollageCovers, count),
+    });
+  }
+
+  /**
+   * After a state is applied (undo, redo, Load, the draft): redraw an
+   * app-made cover that is in another format's shape. States can hold one:
+   * a draft or an undo step caught between a switch and its rebuild, or a
+   * tri-fold list from before the tri-fold had covers of its own. Told by
+   * the image's size, so an old bifold cover of some other size is left
+   * alone. Does nothing where the tri-fold is unavailable.
+   */
+  function matchCoverToFormat() {
+    _coverMatchSkipped = isExportingPdf;
+    if (!_trifoldAvailable || isExportingPdf || !hasAutoGeneratedCover()) return;
+    const img = elements.frontCoverUploader.querySelector('img');
+    const decoded = typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve();
+    const settled = trackFormatCoverRebuild(decoded.then(() => {
+      if (_formatCoverRebuild !== settled || _tourActive || !hasAutoGeneratedCover()) return null;
+      if (collageRegenPending()) return _collageRegenPromise; // already being redrawn
+      const madeFor = getMadeCoverFormat();
+      if (!madeFor || madeFor === getFormat()) return null;
+      return rebuildCoverForFormat() ? _collageRegenPromise : null;
+    }));
+  }
+
+  /**
+   * Size the title blocks for a format, from CONFIG.FORMATS via
+   * BookUtils.getTitleBlockLayout: the cover box, the block's minimum
+   * height, the gap and the text column, as variables on <body> that the
+   * title-block rules in styles.css read (with the bifold's values as
+   * their fallbacks, so the bifold renders as before). On <body>, not the
+   * preview, so the copy of a title that follows the pointer during a
+   * drag (Sortable puts it on <body>) is sized like the block it copies.
+   * A format with no fixed column (the tri-fold) gets 0 px, which with
+   * the column's flex-grow means "the rest of the panel".
+   */
+  function applyTitleBlockLayout(format) {
+    const layout = BookUtils.getTitleBlockLayout(format);
+    const style = document.body.style;
+    style.setProperty('--title-cover-w', `${layout.coverBox.widthPx}px`);
+    style.setProperty('--title-cover-h', `${layout.coverBox.heightPx}px`);
+    style.setProperty('--title-block-min-h', `${layout.minHeightPx}px`);
+    style.setProperty('--title-block-gap', `${layout.gapPx}px`);
+    style.setProperty('--title-text-column', `${layout.textColumnPx == null ? 0 : layout.textColumnPx}px`);
+  }
+
+  /**
+   * Size the back panel's QR block (and the code inside it) and logo box
+   * for a format, from CONFIG.FORMATS via BookUtils.getBackPanelLayout.
+   * The bifold gets the values styles.css already gives it (480 x 144
+   * block, 144 px code, 480 x 144 logo); the tri-fold a 306 x 144 block
+   * with a 120 px code, an 8 pt empty-blurb hint (the bifold's 230
+   * characters overflow the 144 px block at the blurb's size) and a
+   * 306 x 144 logo. Display stays with
+   * updateBackCoverVisibility, which sets it inline on the same elements.
+   */
+  function applyBackPanelLayout(format) {
+    const layout = BookUtils.getBackPanelLayout(format);
+    const size = (el, w, h) => {
+      if (!el) return;
+      el.style.width = `${w}px`;
+      el.style.height = `${h}px`;
+    };
+    const qrBlock = document.getElementById('qr-code-area');
+    size(qrBlock, layout.qrBlock.widthPx, layout.qrBlock.heightPx);
+    if (qrBlock) qrBlock.style.gap = `${layout.qrGapPx}px`;
+    size(document.getElementById('qr-code-uploader'), layout.qrCodePx, layout.qrCodePx);
+    size(document.getElementById('qr-code-canvas'), layout.qrCodePx, layout.qrCodePx);
+    size(document.getElementById('branding-uploader'), layout.logoBox.widthPx, layout.logoBox.heightPx);
+    // The empty logo box's size hint names this format's logo shape.
+    const logoHint = BookUtils.formatUploadHint(CONFIG.FORMATS[format].logoUploadHint);
+    document.querySelectorAll('#branding-uploader .logo-size-hint').forEach(el => { el.textContent = logoHint; });
+    // The empty blurb's hint (#qr-code-text::before) in a smaller size
+    // where the format asks for one; unset, it takes the blurb's own.
+    const blurb = document.getElementById('qr-code-text');
+    if (blurb) {
+      if (layout.qrPlaceholderFontPt) blurb.style.setProperty('--qr-placeholder-font-size', `${layout.qrPlaceholderFontPt}pt`);
+      else blurb.style.removeProperty('--qr-placeholder-font-size');
+    }
+  }
+
+  /**
+   * Record the logo the uploader shows as the current format's own,
+   * unless it is the tri-fold's fallback (the bifold logo shown because
+   * the tri-fold has none). Reading the uploader keeps paths that write
+   * it directly (the tour's sample logo) working.
+   */
+  function captureShownBranding() {
+    if (!elements.brandingUploader || _brandingShowsFallback) return;
+    _brandingLogos[getFormat()] = getUploaderImageSrc(elements.brandingUploader);
+  }
+
+  /**
+   * Show the current format's logo in the back panel's uploader, or the
+   * bifold's, fitted, with a hint to upload a tri-fold one
+   * (BookUtils.pickBrandingLogo). The fallback hint and the hidden
+   * delete button are editor only; print mode never shows the hint.
+   */
+  function renderBrandingLogo() {
+    const uploader = elements.brandingUploader;
+    if (!uploader) return;
+    const pick = BookUtils.pickBrandingLogo(_brandingLogos, getFormat());
+    applyUploaderImage(uploader, pick.src);
+    _brandingShowsFallback = pick.fallback;
+    uploader.classList.toggle('is-fallback', pick.fallback);
+    const hint = uploader.querySelector('.branding-fallback-hint');
+    if (hint) {
+      hint.hidden = !pick.fallback;
+      // The uploader's name replaces its contents for a screen reader, so
+      // the hint is tied to it as its description.
+      hint.id = 'branding-fallback-hint';
+      if (pick.fallback) uploader.setAttribute('aria-describedby', hint.id);
+      else uploader.removeAttribute('aria-describedby');
+    }
+  }
+
+  /** Make src the current format's own logo (null removes it) and show it. */
+  function setBrandingLogo(format, src) {
+    captureShownBranding();
+    _brandingLogos[format] = src || null;
+    renderBrandingLogo();
+  }
+
+  /**
+   * A library's default logo for a format: brandingImagePath for the
+   * bifold, brandingImagePathTrifold for the tri-fold ('' where the
+   * library has none). Branded instances only.
+   */
+  function libraryBrandingPath(format) {
+    const config = window.LIBRARY_CONFIG;
+    if (!config) return '';
+    return (format === 'trifold' ? config.brandingImagePathTrifold : config.brandingImagePath) || '';
+  }
+
+  /**
+   * Re-mark every search result's Add / checkmark button against the
+   * format's slots. Whether a result counts as added depends on the
+   * format (a title in slot 16-20 is shown in the tri-fold and hidden in
+   * the bifold), and handleAddToList acts on what the button says, so a
+   * stale button would delete a hidden title or add a duplicate. Called
+   * only when the format changes (setFormat, applyState): the bifold's
+   * other paths keep their behavior.
+   */
+  function syncResultButtonsToFormat() {
+    const books = getFormatBooks();
+    document.querySelectorAll('#results-container .add-to-list-button[data-book-key]').forEach(button => {
+      const workKey = button.dataset.bookKey;
+      const added = books.some(item => BookUtils.keyMatchesWork(item.key, workKey));
+      const title = button.closest('.book-card')?.querySelector('.book-title')?.textContent || '';
+      if (added) {
+        button.innerHTML = '&#10003;';
+        button.classList.add('added');
+        if (title) button.setAttribute('aria-label', `Remove "${title}" from booklist`);
+      } else {
+        button.textContent = 'Add to List';
+        button.classList.remove('added');
+        if (title) button.setAttribute('aria-label', `Add "${title}" to booklist`);
+      }
+    });
+  }
+
+  /** Whether the shown blocks wrap their description under the cover box. */
+  function isDescriptionWrapOn() {
+    return BookUtils.wrapsDescription(_descriptionWrap, getFormat(), _trifoldAvailable);
+  }
+
+  /**
+   * Apply the shown format's wrap setting to every title block and its
+   * checkbox. No re-render: the class alone switches the layout, so
+   * fields keep focus and caret.
+   */
+  function applyDescriptionWrap() {
+    const on = isDescriptionWrapOn();
+    document.querySelectorAll('#preview-area .list-item').forEach(item => {
+      item.classList.toggle('wraps-description', on);
+    });
+    if (elements.descriptionWrapToggle) {
+      elements.descriptionWrapToggle.checked = !!_descriptionWrap[getFormat()];
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fit warning (docs/trifold/PLAN.md 4.3)
+  // ---------------------------------------------------------------------------
+  // A title panel whose contents are taller than its space (blocks with
+  // long text, the QR block, the logo), or whose QR blurb runs out of its
+  // block into the title above or the logo below, is outlined on the sheet
+  // (.is-overfull, editor only) and named in the toolbar (#fit-warning).
+  // Non-blocking: nothing is stopped or changed. Both formats, but only
+  // where the tri-fold is available, so booklister.org shows no change
+  // before launch. Never in print mode, so never in the PDF.
+
+  let _fitObserver = null;
+  let _fitCheckFrame = 0;
+  let _fitCheckTimer = null;
+  let _fitWarningMessage = '';
+  let _fitWarningNames = []; // the panels it names, for the export's message
+
+  /** Watch every title panel, its pieces and their text fields for size changes. */
+  function initFitWarning() {
+    if (!_trifoldAvailable || typeof window.ResizeObserver === 'undefined') return;
+    _fitObserver = new window.ResizeObserver(() => scheduleFitCheck());
+    // The QR blurb's box never changes size, so typing in it and a font
+    // arriving for it need their own triggers (applyStyles is the third).
+    elements.previewArea.addEventListener('input', scheduleFitCheck);
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', scheduleFitCheck);
+    observePanelFit();
+  }
+
+  /**
+   * (Re)observe the title panels, their direct children (title blocks, QR
+   * block, logo) and every editable field in them: typing, a style
+   * change, a font arriving, wrapping or a QR / logo toggle all change one
+   * of those sizes. A squeezed block keeps its size while its text grows,
+   * so the fields are what catch typing. Called after every render.
+   */
+  function observePanelFit() {
+    if (!_fitObserver) return;
+    _fitObserver.disconnect();
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      _fitObserver.observe(panel);
+      Array.from(panel.children).forEach(child => _fitObserver.observe(child));
+      panel.querySelectorAll('.editable-field').forEach(field => _fitObserver.observe(field));
+    });
+    scheduleFitCheck();
+  }
+
+  /**
+   * Run checkPanelFit once things settle: CONFIG.FIT_CHECK_DELAY_MS after
+   * the last change (a check at a zoom other than 1 costs a few
+   * relayouts of the preview, so it waits out a burst of typing rather
+   * than running per keystroke), then before the next paint.
+   */
+  function scheduleFitCheck() {
+    if (!_fitObserver) return;
+    clearTimeout(_fitCheckTimer);
+    _fitCheckTimer = setTimeout(() => {
+      if (_fitCheckFrame) return;
+      _fitCheckFrame = requestAnimationFrame(() => {
+        _fitCheckFrame = 0;
+        checkPanelFit();
+      });
+    }, CONFIG.FIT_CHECK_DELAY_MS);
+  }
+
+  /**
+   * Measure each of the format's shown title panels and mark the ones
+   * whose pieces, each at its natural height, need more than the panel's
+   * content height (BookUtils.getPanelFit). The panel squeezes its pieces
+   * when they do not fit, so they are measured with .fit-measuring on
+   * (no shrinking), and at zoom 1, the zoom exportPdf captures at (text
+   * laid out at another zoom lands up to ~1 px differently). Both are set
+   * and undone in this one task: there is no paint in between, and the
+   * ResizeObserver sees only the final sizes. Sizes are converted to
+   * sheet px through the panel's own computed height. Skipped in print
+   * mode (the PDF export) and mid-drag; both schedule a check when they
+   * end. The scroll position is written back only if the zoom change
+   * moved it: writing it, even unchanged, stops a smooth scroll that is
+   * under way.
+   */
+  function checkPanelFit() {
+    const preview = elements.previewArea;
+    if (!preview || preview.classList.contains('print-mode')) return;
+    if (document.body.classList.contains('is-dragging-title')) return;
+    const savedZoom = preview.style.zoom;
+    const scroller = preview.closest('.main-content');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    const scrollLeft = scroller ? scroller.scrollLeft : 0;
+    if (savedZoom && Number(savedZoom) !== 1) preview.style.zoom = 1;
+    try {
+      measurePanelFit();
+    } finally {
+      if (preview.style.zoom !== savedZoom) {
+        preview.style.zoom = savedZoom;
+        if (scroller && Math.abs(scroller.scrollTop - scrollTop) > 1) scroller.scrollTop = scrollTop;
+        if (scroller && Math.abs(scroller.scrollLeft - scrollLeft) > 1) scroller.scrollLeft = scrollLeft;
+      }
+    }
+  }
+
+  /** checkPanelFit's measurement and marking, at whatever zoom it set. */
+  function measurePanelFit() {
+    const format = getFormat();
+    const panels = getTitlePanelElements().map(panel => {
+      const cs = window.getComputedStyle(panel);
+      const rect = panel.getBoundingClientRect();
+      if (cs.display === 'none' || !rect.height) return null;
+      const height = parseFloat(cs.height) || 0;
+      return {
+        panel,
+        scale: height / rect.height,
+        available: height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+          - (parseFloat(cs.borderTopWidth) || 0) - (parseFloat(cs.borderBottomWidth) || 0),
+      };
+    }).filter(Boolean);
+
+    // Unfilled prompts do not print (removeUnfilledPrompts), so each such
+    // field steps out of the layout and a copy holding what does print
+    // stands in. The field itself is not edited: its caret and the
+    // browser's own undo stay as they are.
+    const prompts = panels.flatMap(p => Array.from(p.panel.querySelectorAll('.list-item[data-is-blank="false"]')))
+      .flatMap(fieldsWithPrompts);
+    prompts.forEach(entry => {
+      entry.field.classList.add('fit-not-printed');
+      if (!entry.kept) return;
+      entry.standIn = entry.field.cloneNode(false);
+      entry.standIn.classList.remove('fit-not-printed');
+      entry.standIn.innerText = entry.kept;
+      entry.field.after(entry.standIn);
+    });
+    panels.forEach(p => p.panel.classList.add('fit-measuring'));
+    panels.forEach(p => {
+      p.blurb = null;
+      p.pieces = [];
+      Array.from(p.panel.children).forEach(child => {
+        const cs = window.getComputedStyle(child);
+        if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return;
+        // Blank titles are left out of the PDF (exportPdf's own test).
+        if (child.dataset.isBlank === 'true') return;
+        if (child.id === 'qr-code-area') p.blurb = measureBlurb(child, p.scale, p.pieces.length);
+        p.pieces.push(child.getBoundingClientRect().height * p.scale
+          + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0));
+      });
+    });
+    panels.forEach(p => p.panel.classList.remove('fit-measuring'));
+    prompts.forEach(({ field, standIn }) => {
+      field.classList.remove('fit-not-printed');
+      if (standIn) standIn.remove();
+    });
+
+    const over = new Set();
+    const names = [];
+    const tenth = n => (Math.round(n * 10) / 10).toString();
+    let blurbCrosses = false;
+    let anyOverfull = false;
+    panels.forEach(p => {
+      const fit = BookUtils.getPanelFit(p.available, p.pieces);
+      const blurb = p.blurb
+        ? BookUtils.getBlurbFit({ ...p.blurb, availablePx: p.available, piecesPx: p.pieces })
+        : { crosses: false };
+      if (fit.overfull) p.panel.dataset.fitOverPx = tenth(fit.overPx);
+      else delete p.panel.dataset.fitOverPx;
+      if (blurb.crosses) p.panel.dataset.fitBlurbPx = tenth(blurb.overPx);
+      else delete p.panel.dataset.fitBlurbPx;
+      if (!fit.overfull && !blurb.crosses) return;
+      over.add(p.panel);
+      names.push(BookUtils.getPanelName(format, p.panel.id));
+      anyOverfull = anyOverfull || fit.overfull;
+      blurbCrosses = blurbCrosses || blurb.crosses;
+    });
+    // Clear the other panels, the other format's included.
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      panel.classList.toggle('is-overfull', over.has(panel));
+      if (!over.has(panel)) { delete panel.dataset.fitOverPx; delete panel.dataset.fitBlurbPx; }
+    });
+
+    _fitWarningNames = names;
+    const message = BookUtils.formatFitWarning(names, {
+      blurb: !blurbCrosses ? null : anyOverfull ? 'also' : 'only',
+    });
+    if (message === _fitWarningMessage) return;
+    _fitWarningMessage = message;
+    // The line shows the panel names first and holds only the hint's box
+    // (styles.css), so a narrow toolbar cuts the end of the list rather
+    // than the names; the whole sentence is on hover and in the status.
+    // Phones show the whole sentence instead (#fit-warning-full), wrapped.
+    if (elements.fitWarningText) elements.fitWarningText.textContent = BookUtils.formatFitWarningShort(names);
+    if (elements.fitWarningFull) elements.fitWarningFull.textContent = message;
+    if (elements.fitWarning) {
+      elements.fitWarning.hidden = !message;
+      elements.fitWarning.title = message;
+    }
+    // Spoken once per change of the panels named, not on every keystroke.
+    if (elements.fitStatus) elements.fitStatus.textContent = message;
+  }
+
+  /**
+   * How far the QR blurb's text passes its block above and below, in
+   * sheet px (BookUtils.getBlurbFit's input); null with no blurb (the
+   * editor's hint never prints). An empty logo box prints nothing, so its
+   * height counts as room.
+   */
+  function measureBlurb(block, scale, index) {
+    const text = elements.qrCodeTextArea;
+    if (!text || text.classList.contains('is-empty')) return null;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const rect = range.getBoundingClientRect();
+    if (!rect.height) return null;
+    const box = block.getBoundingClientRect();
+    const logo = elements.brandingUploader;
+    const emptyLogoPx = logo && !logo.classList.contains('has-image') ? logo.getBoundingClientRect().height * scale : 0;
+    return {
+      index,
+      abovePx: (box.top - rect.top) * scale,
+      belowPx: (rect.bottom - box.bottom) * scale,
+      freeBelowPx: emptyLogoPx,
+    };
+  }
+
+  /**
+   * The Description box's "Wrap under the cover" checkbox. Shown only
+   * where the tri-fold is available (no trace of it on booklister.org
+   * before launch); it sets the shown format's own value (SPEC.md
+   * section 3: each format remembers its own).
+   */
+  function initDescriptionWrapControl() {
+    const toggle = elements.descriptionWrapToggle;
+    if (!toggle) return;
+    applyDescriptionWrap();
+    if (!_trifoldAvailable) return;
+    if (elements.descriptionWrapRow) elements.descriptionWrapRow.hidden = false;
+    bindPreChangeCapture(toggle, 'change-style');
+    toggle.addEventListener('change', () => {
+      _descriptionWrap[getFormat()] = toggle.checked;
+      applyDescriptionWrap();
+      debouncedSave();
+    });
+  }
+
+  let _switchNotice = ''; // the last one shown, to take down when stale
+
+  /**
+   * Say so when the switch just hid titles, starred some (how many), had
+   * to keep the other format's cover (coverNotice, '' when it did not) or
+   * left added covers without a place because of stars given on the
+   * tri-fold, and take that notice
+   * down when the next switch has nothing to say. From the switch only:
+   * undo, Load and the draft restore go through applyState.
+   */
+  function noticeAfterSwitch(before, shownBefore, starred, coverNotice) {
+    const hidden = BookUtils.countHiddenTitles(myBooklist, MAX_BOOKS);
+    const seen = hidden - BookUtils.countHiddenTitles(myBooklist, shownBefore);
+    const titlesNotice = seen > 0 ? BookUtils.formatHiddenTitlesNotice({
+      format: getFormat(), from: before, room: MAX_BOOKS, hidden, seen,
+    }) : '';
+    const extrasNotice = BookUtils.formatCrowdedExtrasNotice({
+      ...placeExtraCovers(),
+      starred: BookUtils.getStarredBooksWithCovers(getFormatBooks()).length,
+    });
+    const starsNotice = BookUtils.formatSwitchStarsNotice(getFormat(), starred);
+    const notice = [titlesNotice, starsNotice, coverNotice, extrasNotice].filter(Boolean).join(' ');
+    if (notice) {
+      _switchNotice = notice;
+      showNotification(notice, 'info', true, CONFIG.NOTIFICATION_DURATION_LONG_MS);
+    } else if (_switchNotice && elements.notificationArea?.textContent === _switchNotice) {
+      hideNotification();
+    }
+  }
+
+  /**
+   * Star what the new format's cover still needs (starsOnSwitch,
+   * BookUtils.pickSwitchStars). Not where the list has added covers: the
+   * bifold's cover would lose them to the new stars. Nor under an uploaded
+   * cover, which uses no stars.
+   * @returns {number} how many were starred
+   */
+  function starForSwitch(before) {
+    if (!CONFIG.FORMATS[getFormat()].starsOnSwitch || extraCollageCovers.length || hasUploadedCover()) return 0;
+    const picks = BookUtils.pickSwitchStars(getFormatBooks(), getCollageCoverCount(), CONFIG.FORMATS[before].defaultCoverCount);
+    picks.forEach(book => { book.includeInCollage = true; });
+    return picks.length;
+  }
+
+  /** The switch: change format and re-render. */
+  function setFormat(value) {
+    if (_tourActive || isExportingPdf || !_trifoldAvailable) return;
+    const before = getFormat();
+    const shownBefore = MAX_BOOKS;
+    setFormatState(value);
+    if (getFormat() === before) return;
+    const starred = starForSwitch(before);
+    renderBooklist();
+    // The format decides which slots count, so the extras grid's
+    // "from list" covers and its count, and the search results'
+    // added marks, change with it.
+    renderExtraCoversGrid();
+    updateExtraCoversCount();
+    forceTabScrollRecalc('tab-front-cover'); // the extras section may have come or gone
+    syncResultButtonsToFormat();
+    const coverNotice = switchCoverFormat();
+    debouncedSave();
+    noticeAfterSwitch(before, shownBefore, starred, coverNotice);
+  }
+
+  /**
+   * Locked during the tour, which keeps the format it started in, and while
+   * a PDF is being made (updateExportLocks). Either can end while the other
+   * is still on, so both ends call this rather than enabling the switch.
+   */
+  function updateFormatControlLock() {
+    if (!elements.formatRadios) return;
+    elements.formatRadios.forEach(radio => { radio.disabled = _tourActive || isExportingPdf; });
+  }
+
+  /** Mark the page's format and reveal the switch where the tri-fold is available. */
+  function initFormatControl() {
+    setFormatState(_savedFormat);
+    if (!_trifoldAvailable || !elements.formatControl) return;
+    elements.formatControl.hidden = false;
+    elements.formatRadios.forEach(radio => {
+      bindPreChangeCapture(radio, 'set-format');
+      radio.addEventListener('change', () => {
+        if (radio.checked) setFormat(radio.value);
+      });
+    });
+  }
+
   function serializeState() {
     const books = myBooklist.map(b => ({
       key: b.key,
@@ -8239,10 +9820,13 @@ const BooklistApp = (function() {
     // user. Flag that case so isDraftStateEffectivelyEmpty doesn't treat
     // the library logo as user content and fire a spurious "Draft
     // restored" toast on an otherwise-empty branded instance.
-    const brandingSrc = getUploaderImageSrc(elements.brandingUploader);
-    const libBrandingPath = (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.brandingImagePath) || '';
-    const brandingIsLibraryDefault = !!(brandingSrc && libBrandingPath
-      && brandingSrc.replace(/^\//, '') === String(libBrandingPath).replace(/^\//, ''));
+    // Each format has its own logo (SPEC.md section 6), each flagged the
+    // same way against its own library default.
+    captureShownBranding();
+    const brandingSrc = _brandingLogos.bifold;
+    const brandingIsLibraryDefault = BookUtils.isLibraryLogo(brandingSrc, libraryBrandingPath('bifold'));
+    const brandingTrifoldSrc = _brandingLogos.trifold;
+    const brandingTrifoldIsLibraryDefault = BookUtils.isLibraryLogo(brandingTrifoldSrc, libraryBrandingPath('trifold'));
 
     return {
       schema: 'booklist-v1',
@@ -8256,6 +9840,10 @@ const BooklistApp = (function() {
         coverData: ec.coverData
       })),
       ui: {
+        // The saved format, not the shown one: see _savedFormat.
+        format: _savedFormat,
+        // Each format's own value, kept even where it does not render.
+        descriptionWrap: { ..._descriptionWrap },
         stretchCovers: !!elements.stretchCoversToggle?.checked,
         stretchBlockCovers: !!elements.stretchBlockCoversToggle?.checked,
         showQr: !!elements.toggleQrCode?.checked,
@@ -8282,7 +9870,10 @@ const BooklistApp = (function() {
           direction: elements.honeycombGradientDirection?.value || 'to-bottom',
         },
         honeycombCoverSizePct: readHoneycombCoverSizePct(),
-        collageCoverCount: getCollageCoverCount(),
+        // Each format's own count, as with descriptionWrap. The bifold's
+        // keeps the name older versions read.
+        collageCoverCount: _coverCounts.bifold,
+        collageCoverCountTrifold: _coverCounts.trifold,
         qrCodeUrl: elements.qrUrlInput?.value || '',
         qrCodeText: qrTextContent,
       },
@@ -8292,6 +9883,10 @@ const BooklistApp = (function() {
         frontCoverIsAutoGenerated: elements.frontCoverUploader?.querySelector('img')?.dataset.isAutoGenerated === 'true',
         branding: brandingSrc,
         brandingIsLibraryDefault,
+        // The tri-fold's own logo; null while it has none (the tri-fold
+        // then shows the bifold one). Files without it open as before.
+        brandingTrifold: brandingTrifoldSrc,
+        brandingTrifoldIsLibraryDefault,
         // customQr is the user-uploaded override of the auto-generated QR.
         // Null when no custom upload — the auto-generated QR (driven by
         // ui.qrCodeUrl) renders instead.
@@ -8320,6 +9915,10 @@ const BooklistApp = (function() {
   
   function applyStyleGroups(loadedStyles) {
     if (!loadedStyles) return;
+
+    // The styles below are the bifold's, and a missing one keeps what its
+    // box holds, so its boxes come back first.
+    renderListStyles('bifold', getBifoldListStyles());
     
     document.querySelectorAll('.export-controls .form-group[data-style-group]').forEach(group => {
       const s = loadedStyles[group.dataset.styleGroup];
@@ -8351,6 +9950,9 @@ const BooklistApp = (function() {
         });
       }
     });
+    
+    _trifoldListStyles = BookUtils.readOwnListStyles(loadedStyles.trifoldListStyles);
+    renderListStyles(getFormat(), readListStyleBoxes());
     
     // Cover title styles
     const ct = loadedStyles.coverTitle || {};
@@ -8388,18 +9990,18 @@ const BooklistApp = (function() {
     // Simple mode styling
     const simple = ct.simple || {};
     if (elements.coverFontSelect) elements.coverFontSelect.value = simple.font ?? elements.coverFontSelect.value;
-    if (elements.coverFontSize) elements.coverFontSize.value = simple.sizePt ?? 40;
     if (elements.coverTextColor) elements.coverTextColor.value = simple.color ?? '#FFFFFF';
     if (elements.coverBoldToggle) elements.coverBoldToggle.classList.toggle('active', simple.bold !== false);
     if (elements.coverItalicToggle) elements.coverItalicToggle.classList.toggle('active', !!simple.italic);
     
     // Advanced mode per-line styling with individual spacing
     const savedLines = ct.lines || [];
-    const defaultSizes = [35, 25, 20];
+    const savedLineSizes = CONFIG.FORMATS.bifold.headerSizesPt.lines.map((size, i) => savedLines[i]?.sizePt ?? size);
+    _trifoldHeaderSizes = BookUtils.readOwnHeaderSizes(ct.trifoldSizesPt);
+    renderHeaderSizes(getFormat(), [simple.sizePt ?? CONFIG.FORMATS.bifold.headerSizesPt.simple, ...savedLineSizes].map(String));
     elements.coverLines.forEach((line, i) => {
       const saved = savedLines[i] || {};
       if (line.font) line.font.value = saved.font ?? "'Oswald', sans-serif";
-      if (line.size) line.size.value = saved.sizePt ?? defaultSizes[i];
       if (line.color) line.color.value = saved.color ?? '#FFFFFF';
       if (line.bold) line.bold.classList.toggle('active', i === 0 ? saved.bold !== false : !!saved.bold);
       if (line.italic) line.italic.classList.toggle('active', !!saved.italic);
@@ -8476,6 +10078,8 @@ const BooklistApp = (function() {
       if (!silent) showNotification('Invalid or unsupported booklist file.', 'error');
       return;
     }
+
+    dropFormatCoverRebuild(); // it was for the cover this state replaces
     
     // Restore list name (with backwards compatibility for older files)
     const listName = loaded.meta?.listName || loaded.meta?.fileNameHint || '';
@@ -8488,6 +10092,15 @@ const BooklistApp = (function() {
     if (elements.toggleBranding) elements.toggleBranding.checked = !!loaded.ui?.showBranding;
     if (elements.stretchCoversToggle) elements.stretchCoversToggle.checked = !!loaded.ui?.stretchCovers;
     if (elements.stretchBlockCoversToggle) elements.stretchBlockCoversToggle.checked = !!loaded.ui?.stretchBlockCovers;
+
+    // Format. A file from before the tri-fold has none: bifold. Set
+    // before the render below so it renders in the right format. The
+    // wrap setting and the cover counts first, so setFormatState shows
+    // the loaded values.
+    _descriptionWrap = BookUtils.readDescriptionWrap(loaded.ui?.descriptionWrap);
+    _coverCounts = BookUtils.readCoverCounts(loaded.ui);
+    const formatBefore = getFormat();
+    setFormatState(loaded.ui?.format);
     
     // Restore cover text + style mode. States without the
     // coverTextModel marker predate the unified model: in their
@@ -8589,20 +10202,6 @@ const BooklistApp = (function() {
     // Show/hide tilted settings based on layout
     updateTiltedSettingsVisibility();
     
-    // Restore collage cover count (12 / 16 / 20) with backward compat
-    // for the legacy boolean `extendedCollageMode` field.
-    let loadedCoverCount = loaded.ui?.collageCoverCount;
-    if (typeof loadedCoverCount !== 'number') {
-      loadedCoverCount = loaded.ui?.extendedCollageMode
-        ? CONFIG.MAX_COVERS_FOR_COLLAGE
-        : CONFIG.MIN_COVERS_FOR_COLLAGE;
-    }
-    if (CONFIG.COLLAGE_COVER_COUNTS.indexOf(loadedCoverCount) === -1) {
-      loadedCoverCount = CONFIG.MIN_COVERS_FOR_COLLAGE;
-    }
-    const isExtendedMode = loadedCoverCount > CONFIG.MIN_COVERS_FOR_COLLAGE;
-    setCollageCoverCountUI(loadedCoverCount);
-
     // Load extra collage covers (will be rendered after books are loaded)
     extraCollageCovers = Array.isArray(loaded.extraCollageCovers)
       ? loaded.extraCollageCovers.map(ec => ({
@@ -8675,7 +10274,16 @@ const BooklistApp = (function() {
     if (frontCoverImg) {
       frontCoverImg.dataset.isAutoGenerated = loaded.images?.frontCoverIsAutoGenerated ? 'true' : 'false';
     }
-    applyUploaderImage(elements.brandingUploader, normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.branding)));
+    // Both formats' logos; a file from before the tri-fold has one, the
+    // bifold's (and gets the library's tri-fold logo if that one is the
+    // library's: BookUtils.pickLoadedTrifoldLogo). The uploader shows the
+    // current format's.
+    _brandingLogos.bifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(loaded.images?.branding)) || null;
+    _brandingLogos.trifold = normalizeBrandingUrl(BookUtils.sanitizeImageSrc(
+      BookUtils.pickLoadedTrifoldLogo(loaded.images, libraryBrandingPath('bifold'), libraryBrandingPath('trifold'))
+    )) || null;
+    _brandingShowsFallback = false;
+    renderBrandingLogo();
 
     // Custom QR override (if any). _applyCustomQr / _clearCustomQr are
     // populated by setupQrUploaderHandler() at init; safe to call
@@ -8690,14 +10298,19 @@ const BooklistApp = (function() {
     // Books
     const incoming = Array.isArray(loaded.books) ? loaded.books : [];
     let starCount = 0;
-    // In extended mode (16 or 20), allow up to TOTAL_SLOTS (15) starred
-    // books so the extras grid can show "from list" entries above the
-    // standard 12. In 12-count mode, cap at 12.
-    const maxStars = isExtendedMode ? CONFIG.TOTAL_SLOTS : CONFIG.MIN_COVERS_FOR_COLLAGE;
-    myBooklist = incoming.slice(0, CONFIG.TOTAL_SLOTS).map(b => {
+    // States from older, bifold-only versions are capped at 12 stars, or
+    // 15 where the count takes extra covers; every other state keeps the
+    // stars it has (BookUtils.getRestoredStarLimit). The cap counts only
+    // the slots the format shows; a title it hides keeps its star.
+    const maxStars = BookUtils.getRestoredStarLimit(loaded.ui);
+    const formatSlots = BookUtils.getFormatSlotCount(getFormat());
+    // Every list holds CONFIG.LIST_SLOTS (20); a file from before the
+    // tri-fold holds 15 and is padded below. Never cut to a format's count.
+    myBooklist = incoming.slice(0, CONFIG.LIST_SLOTS).map((b, i) => {
       const wasStarred = b.includeInCollage !== false;
-      const shouldStar = wasStarred && !b.isBlank && starCount < maxStars;
-      if (shouldStar) starCount++;
+      const shown = i < formatSlots;
+      const shouldStar = wasStarred && !b.isBlank && (!shown || starCount < maxStars);
+      if (shouldStar && shown) starCount++;
       
       return {
         // A file can carry anything here; coerce so later string calls
@@ -8716,18 +10329,22 @@ const BooklistApp = (function() {
       };
     });
     
-    while (myBooklist.length < CONFIG.TOTAL_SLOTS) {
-      myBooklist.push(BookUtils.createBlankBook());
-    }
+    myBooklist = BookUtils.padBooklist(myBooklist);
+    settleDraftingText();
     
     handleLayoutChange();
     renderBooklist();
+    pumpDraftRun(); // some of its titles may have gone, or come back
     applyStyles();
     applyBlockCoverStyle();
     updateBackCoverVisibility();
 
     // Apply collage cover count AFTER books are loaded so renderExtraCoversGrid sees the correct data
-    setCollageCoverCount(loadedCoverCount, true);
+    setCollageCoverCount(getCollageCoverCount(), true);
+
+    // A state in another format (a load, undo/redo across the switch,
+    // the tour's exit) changes which slots count as added.
+    if (getFormat() !== formatBefore) syncResultButtonsToFormat();
 
     // Auto-generate cover collage if:
     // 1. All required covers are present
@@ -8737,10 +10354,12 @@ const BooklistApp = (function() {
     const hasFrontCover = elements.frontCoverUploader?.classList.contains('has-image');
     const wasAutoGenerated = loaded.images?.frontCoverIsAutoGenerated === true;
 
-    if (!silent && BookUtils.hasEnoughCoversForCollage(myBooklist, extraCollageCovers, loadedCoverCount) && !hasFrontCover && wasAutoGenerated) {
+    if (!silent && BookUtils.hasEnoughCoversForCollage(getFormatBooks(), extraCollageCovers, getCollageCoverCount()) && !hasFrontCover && wasAutoGenerated) {
       // Small delay to ensure DOM is ready
       setTimeout(() => generateCoverCollage(), 150);
     }
+
+    matchCoverToFormat();
 
     if (!silent) showNotification('Booklist loaded.', 'success');
   }
@@ -8801,6 +10420,13 @@ const BooklistApp = (function() {
       // Older drafts carry images inline; newer ones point at '__draftimg:'
       // entries. _unpackDraft handles both (it is a no-op on the old shape).
       const parsed = await _unpackDraft(JSON.parse(raw));
+      if (parsed.startFormat) {
+        // Left by "Reset everything": the page as it opens, in that format.
+        const blank = serializeState();
+        blank.ui.format = parsed.startFormat;
+        applyState(blank, { silent: true });
+        return;
+      }
       applyState(parsed, { silent: true });
       if (!BookUtils.isDraftStateEffectivelyEmpty(parsed)) {
         showNotification('Draft restored from this browser.', 'success');
@@ -8816,6 +10442,7 @@ const BooklistApp = (function() {
   }
 
   async function resetToBlank() {
+    if (refuseDuringExport('Reset the list again when it finishes.')) return;
     // Block any further autosave and cancel a pending debounced save, so a
     // stale timer can't write the still-populated in-memory state back into
     // the draft slot during the awaits below (which would survive reload).
@@ -8836,9 +10463,15 @@ const BooklistApp = (function() {
     // request blocked by another tab) can't strand the reset: _resetting
     // stays true until the page reloads, so the reload MUST happen. Worst
     // case the clear didn't finish, but the reload re-runs cleanup anyway.
+    //
+    // The format is how someone is working, not part of the list, so it
+    // outlives the reset: a draft holding nothing else goes in the emptied
+    // store, which restoreDraftLocalIfPresent opens as a blank list.
+    const format = getFormat();
     try {
       await Promise.race([
-        _clearImageDB(),
+        _clearImageDB().then(() => (format === CONFIG.DEFAULT_FORMAT ? null
+          : _putImageIDB('draft', JSON.stringify({ schema: 'booklist-v1', startFormat: format })))),
         new Promise(resolve => setTimeout(resolve, 1500)),
       ]);
     } catch { /* best-effort; reload regardless */ }
@@ -8863,6 +10496,7 @@ const BooklistApp = (function() {
    */
   function clearContentKeepStyles() {
     if (_tourActive) return;
+    if (refuseDuringExport('Reset the list again when it finishes.')) return;
     pushUndo('clear-content');
 
     const st = serializeState();
@@ -8879,6 +10513,7 @@ const BooklistApp = (function() {
 
     debouncedCoverRegen.cancel();
     applyState(st, { silent: true });
+    _quickAddLeftover = false;
     debouncedSave();
     showNotification('Content cleared, styles kept. Undo brings it back.', 'success');
     // Ears up at the empty shelf: a fresh start, not an alarm.
@@ -8951,12 +10586,19 @@ const BooklistApp = (function() {
     // Shared handler for processing an image file
     const processImageFile = (file) => {
       pushUndo('upload-branding');
+      // The upload is the current format's logo (SPEC.md section 6),
+      // decided when it starts.
+      const format = getFormat();
       const reader = new FileReader();
       reader.onload = (event) => {
         compressImage(event.target.result, { maxDimension: 3000 }).then(compressed => {
-          imgElement.src = compressed;
-          imgElement.dataset.isPlaceholder = "false";
-          uploaderElement.classList.add('has-image');
+          if (uploaderElement === elements.brandingUploader) {
+            setBrandingLogo(format, compressed);
+          } else {
+            imgElement.src = compressed;
+            imgElement.dataset.isPlaceholder = "false";
+            uploaderElement.classList.add('has-image');
+          }
           debouncedSave();
         });
       };
@@ -9098,6 +10740,7 @@ const BooklistApp = (function() {
       const reader = new FileReader();
       reader.onload = (event) => {
         compressImage(event.target.result, { maxDimension: 4800 }).then(compressed => {
+          dropFormatCoverRebuild();
           frontCoverImgElement.src = compressed;
           frontCoverImgElement.dataset.isPlaceholder = "false";
           frontCoverImgElement.dataset.isAutoGenerated = "false";
@@ -9195,17 +10838,38 @@ const BooklistApp = (function() {
       // onStart passes the zoom along so the copy still matches in size.
       fallbackOnBody: true,
       // The placeholder moved: show every block's landing number now, and
-      // put its controls on the side its current page uses (the right
-      // inside page carries them on the right).
+      // put its controls on the side its current panel uses (the inside
+      // right, last on its page, carries them on the right).
       onChange: function(evt) {
         const controls = evt.item.querySelector('.list-item-controls');
-        if (controls) controls.classList.toggle('controls-right', evt.item.parentElement === elements.insideRightPanel);
+        if (controls) controls.classList.toggle('controls-right', controlsGoRight(evt.item.parentElement));
         renumberListItems();
+      },
+      // Only the current format's panels take a title. The others still
+      // carry a Sortable (one set for both formats, made once at init),
+      // and a hidden panel is empty with a 0 x 0 box at the window's
+      // top-left corner, which Sortable's empty-list detection (within
+      // emptyInsertThreshold of the box, shown or not) would otherwise
+      // offer as a drop position when the pointer passes that corner.
+      onMove: function(evt) {
+        return getTitlePanelElements().includes(evt.to);
       },
       onEnd: function(evt) {
         document.body.classList.remove('is-dragging-title');
+        // The fit check skips mid-drag (a page briefly holds a sixth
+        // block); a drop that does not re-render still needs one.
+        scheduleFitCheck();
         if (window.folio) window.folio.stopWatch();
-        const newBooklist = getListItemsInOrder()
+        const items = getListItemsInOrder();
+        // Dropped outside the current format's panels (onMove should make
+        // this impossible): treat it as cancelled rather than appending the
+        // title after the rendered blocks, where it could land in a hidden
+        // slot.
+        if (!items.includes(evt.item)) {
+          renderBooklist();
+          return;
+        }
+        const newBooklist = items
           .map(item => myBooklist.find(b => b.key === item.dataset.id))
           .filter(Boolean);
         myBooklist.forEach(b => { if (!newBooklist.includes(b)) newBooklist.push(b); });
@@ -9233,8 +10897,12 @@ const BooklistApp = (function() {
       },
     };
     
-    [elements.insideLeftPanel, elements.insideRightPanel, elements.backCoverPanel].forEach(panel => {
-      keepDragInTitleColumn(new Sortable(panel, sortableOptions));
+    // Every panel any format puts titles in, so one group spans the
+    // bifold's three and the tri-fold's five. A panel the current format
+    // hides is display: none, and onMove refuses it as a drop position.
+    ALL_TITLE_PANEL_IDS.forEach(id => {
+      const panel = document.getElementById(id);
+      if (panel) keepDragInTitleColumn(new Sortable(panel, sortableOptions));
     });
     
     // Extra covers sortable (only for draggable-extra items, not from-list)
@@ -9680,6 +11348,26 @@ const BooklistApp = (function() {
     // stopped working. The main loop handles all of these elements correctly
     // (with the pre-edit pattern for undo and debouncedSave() on every edit).
 
+    // A header size emptied on the tri-fold, or set to 0 or less, follows
+    // the bifold's again: show the size it goes back to.
+    headerSizeInputs().forEach(input => {
+      input?.addEventListener('change', () => {
+        if (!_bifoldHeaderSizes || parseFloat(input.value) > 0) return;
+        captureHeaderSizes();
+        renderHeaderSizes(getFormat(), _bifoldHeaderSizes);
+      });
+    });
+
+    // The list text's size boxes likewise.
+    listStyleBoxes().forEach(([, box]) => {
+      const input = box.querySelector('.font-size-input');
+      input.addEventListener('change', () => {
+        if (!_bifoldListStyles || parseFloat(input.value) > 0) return;
+        captureListStyles();
+        renderListStyles(getFormat(), _bifoldListStyles);
+      });
+    });
+
     // Per-line style controls
     elements.coverLines.forEach((line, lineIdx) => {
       // Font select — pre-edit pattern.
@@ -9797,7 +11485,11 @@ const BooklistApp = (function() {
       // so a plain pushUndo in the handler would capture the post-change state.)
       // debouncedSave() is called on every change so style edits persist across
       // refresh/tab-close even when nothing else triggers a save.
-      group.querySelectorAll('select, input').forEach(input => {
+      // The Description box's wrap checkbox is a setting, not a style,
+      // and takes its undo step through bindPreChangeCapture
+      // (initDescriptionWrapControl); also binding it here would push a
+      // second, identical step.
+      group.querySelectorAll('select, input:not(#description-wrap-toggle)').forEach(input => {
         input.addEventListener('focus', capturePreEditSnapshot);
         input.addEventListener('blur', clearPreEditSnapshot);
         input.addEventListener('change', () => {
@@ -9903,6 +11595,11 @@ const BooklistApp = (function() {
       }
       const file = e.target.files?.[0];
       if (!file) return;
+      const blockedByExport = () => refuseDuringExport('Load the file again when it finishes.');
+      if (blockedByExport()) {
+        e.target.value = '';
+        return;
+      }
       // Snapshot the current state so a malformed file can be rolled
       // back instead of leaving a half-applied UI that the next
       // autosave would write over the intact draft.
@@ -9910,6 +11607,7 @@ const BooklistApp = (function() {
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
+        if (blockedByExport()) return;
         applyState(parsed);
         // Clear undo history only AFTER applyState succeeds.
         // clearUndoHistory() wipes the entire IndexedDB image store —
@@ -9919,6 +11617,7 @@ const BooklistApp = (function() {
         // nothing to replace it: refresh after the error toast lost
         // all of the user's work.
         clearUndoHistory();
+        _quickAddLeftover = false; // those rows belonged to the other list
         // Direct save (not debounced) so the IndexedDB draft reflects
         // the just-loaded file immediately. The previous code used
         // debouncedSave() which scheduled a write 400ms later — if the
@@ -9974,11 +11673,11 @@ const BooklistApp = (function() {
       brandingDeleteBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        // Removes only the current format's logo. The tri-fold's fallback
+        // (the bifold logo, shown while it has none) has no delete button.
+        if (_brandingShowsFallback) return;
         pushUndo('upload-branding');
-        const imgElement = elements.brandingUploader.querySelector('img');
-        imgElement.src = CONFIG.TRANSPARENT_GIF;
-        imgElement.dataset.isPlaceholder = 'true';
-        elements.brandingUploader.classList.remove('has-image');
+        setBrandingLogo(getFormat(), null);
         debouncedSave();
       });
     }
@@ -9995,13 +11694,15 @@ const BooklistApp = (function() {
       brandingDefaultBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const libraryBranding = window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.brandingImagePath;
+        // The current format's library logo. A tri-fold whose library has
+        // no tri-fold logo restores the bifold one, which it then shows
+        // as its fallback.
+        let format = getFormat();
+        if (!libraryBrandingPath(format)) format = 'bifold';
+        const libraryBranding = libraryBrandingPath(format);
         if (!libraryBranding) return;
         pushUndo('upload-branding');
-        const imgElement = elements.brandingUploader.querySelector('img');
-        imgElement.src = libraryBranding;
-        imgElement.dataset.isPlaceholder = 'false';
-        elements.brandingUploader.classList.add('has-image');
+        setBrandingLogo(format, libraryBranding);
         debouncedSave();
       });
     }
@@ -10013,6 +11714,7 @@ const BooklistApp = (function() {
         e.preventDefault();
         e.stopPropagation();
         pushUndo('upload-front-cover');
+        dropFormatCoverRebuild();
         const imgElement = elements.frontCoverUploader.querySelector('img');
         imgElement.src = CONFIG.TRANSPARENT_GIF;
         imgElement.dataset.isPlaceholder = 'true';
@@ -10676,9 +12378,11 @@ const BooklistApp = (function() {
     const btnRedo = document.getElementById('btn-redo');
     // During the tour, undo()/redo() are no-ops (guarded on _tourActive),
     // so show the buttons as disabled instead of clickable-but-dead.
-    // exitTourMode calls this again after clearing the flag.
-    if (btnUndo) btnUndo.disabled = _tourActive || _undoStack.length === 0;
-    if (btnRedo) btnRedo.disabled = _tourActive || _redoStack.length === 0;
+    // exitTourMode calls this again after clearing the flag. The same
+    // while a PDF is being made (updateExportLocks).
+    const locked = _tourActive || isExportingPdf;
+    if (btnUndo) btnUndo.disabled = locked || _undoStack.length === 0;
+    if (btnRedo) btnRedo.disabled = locked || _redoStack.length === 0;
   }
 
   /**
@@ -10781,7 +12485,12 @@ const BooklistApp = (function() {
     // merging while never matching a different control. Radio groups
     // share a `name`, so they intentionally still coalesce as one unit.
     const key = group + ':' + (element.name || element.id || '');
-    const capture = () => pushUndo(key);
+    const capture = () => {
+      // A press on the format switch while an export locks it changes
+      // nothing, so it must not cost a no-op undo step (and the redo stack).
+      if (isExportingPdf && element.disabled) return;
+      pushUndo(key);
+    };
 
     // Direct interactions with the input itself.
     element.addEventListener('mousedown', capture);
@@ -10875,7 +12584,7 @@ const BooklistApp = (function() {
     debouncedSave.cancel();
     debouncedCoverRegen.cancel();
     debouncedPreviewRegen.cancel();
-    _collageGenId++; // Invalidate any in-flight collage generation
+    discardCollageInFlight();
 
     const state = JSON.parse(jsonString);
     return _restoreImages(state).then(resolved => {
@@ -10933,7 +12642,7 @@ const BooklistApp = (function() {
   }
 
   function undo() {
-    if (_tourActive || _undoRedoBusy || _undoStack.length === 0) return;
+    if (_tourActive || isExportingPdf || _undoRedoBusy || _undoStack.length === 0) return;
     if (collageRegenPending()) {
       // Finish the pending render so this undo reverts a change the user can
       // actually see, then run the real undo. Guarded so overlapping presses
@@ -10949,7 +12658,7 @@ const BooklistApp = (function() {
   }
 
   function _undoNow() {
-    if (_undoStack.length === 0 || _tourActive) return;
+    if (_undoStack.length === 0 || _tourActive || isExportingPdf) return;
 
     // Compute current state once so we can skip no-op entries and
     // avoid calling serializeState multiple times.
@@ -10983,7 +12692,7 @@ const BooklistApp = (function() {
   }
 
   function redo() {
-    if (_tourActive || _undoRedoBusy || _redoStack.length === 0) return;
+    if (_tourActive || isExportingPdf || _undoRedoBusy || _redoStack.length === 0) return;
     if (collageRegenPending()) {
       // Mirror undo(): let the pending collage render settle so this redo
       // reapplies a visible change, guarded against overlapping presses.
@@ -10998,7 +12707,7 @@ const BooklistApp = (function() {
   }
 
   function _redoNow() {
-    if (_redoStack.length === 0 || _tourActive) return;
+    if (_redoStack.length === 0 || _tourActive || isExportingPdf) return;
 
     // Same de-dup dance as undo() — skip any top-of-stack redo
     // entries that already match current, so redo doesn't flash.
@@ -11084,10 +12793,14 @@ const BooklistApp = (function() {
   /**
    * Enter tour mode: snapshot current state + undo history to IndexedDB,
    * then reset the app to a blank slate.  Suppresses undo/autosave while active.
-   * Returns a Promise<boolean> — false if backup failed (tour should not start).
+   * Returns a Promise<boolean> — false if backup failed or a PDF is being
+   * generated (tour should not start).
    */
   async function enterTourMode() {
     if (_tourActive) return false;
+    const blockedByExport = () => refuseDuringExport('Start the tour again when it finishes.');
+    if (blockedByExport()) return false;
+    if (refuseDuringDraftRun('Start the tour')) return false;
 
     // 1. Capture current state (full serialization, images inline)
     const snapshot = serializeState();
@@ -11108,12 +12821,24 @@ const BooklistApp = (function() {
       showNotification('Could not back up your current work. Save as a .booklist file before starting the tour.', 'error');
       return false;
     }
+    if (blockedByExport()) { // it started while the backup was being written
+      _deleteImageIDB(TOUR_BACKUP_IDB_KEY);
+      return false;
+    }
 
     // 4. Activate tour guard (suppresses pushUndo + autosave)
     _tourActive = true;
     _isRestoring = true; // Also suppress side-effects during the blank reset
+    dropFormatCoverRebuild(); // exitTourMode's applyState starts it again
 
-    // 5. Reset to blank
+    // 5. Reset to blank, in the format on screen: the tour runs in it. The
+    // user's wrap settings and cover counts are in the backup and come back
+    // in exitTourMode, with the format itself (it can be a tri-fold where
+    // only the bifold can show).
+    _descriptionWrap = BookUtils.readDescriptionWrap(null);
+    _coverCounts = BookUtils.readCoverCounts(null);
+    setFormatState(getFormat());
+    updateFormatControlLock();
     initializeBooklist();
 
     // Reset UI controls to defaults
@@ -11127,8 +12852,7 @@ const BooklistApp = (function() {
       elements.coverAdvancedToggle.checked = true;
       toggleCoverMode(true);
     }
-    setCollageCoverCountUI(CONFIG.MIN_COVERS_FOR_COLLAGE);
-    setCollageCoverCount(CONFIG.MIN_COVERS_FOR_COLLAGE, true);
+    setCollageCoverCount(getCollageCoverCount(), true);
     extraCollageCovers = [];
 
     // Reset collage layout to classic
@@ -11155,7 +12879,10 @@ const BooklistApp = (function() {
 
     // Clear front cover and branding images
     applyUploaderImage(elements.frontCoverUploader, null);
-    applyUploaderImage(elements.brandingUploader, null);
+    _brandingLogos.bifold = null;
+    _brandingLogos.trifold = null;
+    _brandingShowsFallback = false;
+    renderBrandingLogo();
 
     // Reset QR — clear URL, restore the placeholder image, and drop
     // any custom QR override.
@@ -11199,7 +12926,7 @@ const BooklistApp = (function() {
 
     // Invalidate any in-flight collage generation and cancel debounced ops
     // so tour callbacks don't fire after state is restored
-    _collageGenId++;
+    discardCollageInFlight();
     debouncedSave.cancel();
     debouncedCoverRegen.cancel();
 
@@ -11227,6 +12954,7 @@ const BooklistApp = (function() {
     _deleteImageIDB(TOUR_BACKUP_IDB_KEY);
     _tourActive = false;
     _isRestoring = false;
+    updateFormatControlLock();
 
     // Re-sync draft with restored state
     saveDraftLocal();
@@ -11550,7 +13278,7 @@ const BooklistApp = (function() {
     if (document.body.dataset.mobileView !== 'preview') return;
     try { if (localStorage.getItem(EDIT_HINT_SEEN_KEY) === 'true') return; } catch { /* storage blocked */ }
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const book = myBooklist.find(b => !b.isBlank);
+    const book = getFormatBooks().find(b => !b.isBlank);
     if (!book) return;
     const item = Array.from(document.querySelectorAll('#preview-area .list-item'))
       .find(el => el.dataset.id === book.key);
@@ -11575,7 +13303,7 @@ const BooklistApp = (function() {
     const badge = document.getElementById('mobile-view-count');
     const btn = document.querySelector('.mobile-view-btn[data-view="preview"]');
     if (!badge || !btn) return;
-    const count = myBooklist.filter(b => !b.isBlank).length;
+    const count = getFormatBooks().filter(b => !b.isBlank).length;
     badge.textContent = String(count);
     badge.hidden = count === 0;
     const hint = document.getElementById('toolbar-hint-phone');
@@ -11604,6 +13332,17 @@ const BooklistApp = (function() {
     { id: 'auth-signout-button', icon: 'fa-right-from-bracket', label: () => 'Sign out' },
   ];
 
+  /**
+   * A menu item is disabled exactly while the control it clicks is (Load,
+   * Reset and the tour during a PDF export), also when that changes with
+   * the menu open.
+   */
+  function syncMobileMenuLocks() {
+    document.querySelectorAll('#mobile-more-menu [data-control]').forEach(item => {
+      item.disabled = !!document.getElementById(item.dataset.control)?.disabled;
+    });
+  }
+
   function buildMobileMoreMenu(menu, close) {
     menu.textContent = '';
     MOBILE_MENU_CONTROLS.forEach(({ id, icon, label }) => {
@@ -11612,6 +13351,7 @@ const BooklistApp = (function() {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'mobile-more-item';
+      item.dataset.control = id;
       item.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
       item.append(document.createTextNode(label(target)));
       item.addEventListener('click', () => {
@@ -11620,6 +13360,7 @@ const BooklistApp = (function() {
       });
       menu.appendChild(item);
     });
+    syncMobileMenuLocks();
     // The tool page's footer is hidden on phones; its links live here.
     const links = document.querySelectorAll('.site-footer-nav a');
     if (links.length) {
@@ -11690,7 +13431,7 @@ const BooklistApp = (function() {
       buildMobileMoreMenu(menu, close);
       menu.hidden = false;
       moreBtn.setAttribute('aria-expanded', 'true');
-      const first = menu.querySelector('.mobile-more-item');
+      const first = menu.querySelector('.mobile-more-item:not(:disabled)');
       if (first) first.focus();
     });
     document.addEventListener('keydown', (e) => {
@@ -11764,8 +13505,9 @@ const BooklistApp = (function() {
       document.body.classList.add('library-' + window.LIBRARY_ID);
     }
 
-    // Libraries only own two per-library fields: displayName and
-    // brandingImagePath. Fonts, layout, and extended mode are per-USER
+    // Libraries own their displayName and their logos
+    // (brandingImagePath, and brandingImagePathTrifold where the library
+    // has a tri-fold logo). Fonts, layout, and extended mode are per-USER
     // preferences that start from the Booklister defaults — not
     // per-library — so we don't touch them here.
 
@@ -11783,12 +13525,23 @@ const BooklistApp = (function() {
     // letting them restore the library default.
     if (config.brandingImagePath && elements.brandingUploader) {
       document.body.classList.add('has-library-branding');
-      const img = elements.brandingUploader.querySelector('img');
-      if (img && img.dataset.isPlaceholder !== 'false') {
-        img.src = config.brandingImagePath;
-        img.dataset.isPlaceholder = 'false';
-        elements.brandingUploader.classList.add('has-image');
-      }
+      // The bifold's logo (a tri-fold with none shows it as its fallback).
+      captureShownBranding();
+      if (!_brandingLogos.bifold) setBrandingLogo('bifold', config.brandingImagePath);
+    }
+    // The tri-fold's own library logo (SPEC.md section 6), applied the
+    // same way: only where the tri-fold has none, and the body class lets
+    // Use Default bring it back, over the bifold fallback included.
+    if (config.brandingImagePathTrifold && elements.brandingUploader) {
+      document.body.classList.add('has-library-branding-trifold');
+      captureShownBranding();
+      // Not beside a bifold logo of the user's own: a draft with one and
+      // no tri-fold logo shows the user's in both formats, whether it is
+      // restored after the config, before it, or loaded as a file
+      // (BookUtils.pickLoadedTrifoldLogo).
+      const usersOwn = _brandingLogos.bifold
+        && !BookUtils.isLibraryLogo(_brandingLogos.bifold, config.brandingImagePath);
+      if (!_brandingLogos.trifold && !usersOwn) setBrandingLogo('trifold', config.brandingImagePathTrifold);
     }
 
     // Auto-draft description toggle — only meaningful on branded
@@ -11931,6 +13684,9 @@ const BooklistApp = (function() {
     initUndoRedoControls();
     initMobileAutoFit();
     initMobileChrome();
+    initFormatControl();
+    initDescriptionWrapControl();
+    initFitWarning();
 
     // Sync the style panels to the checkbox's shipped default (checked:
     // per-line styling); also syncs the per-line group labels with the
@@ -11993,7 +13749,7 @@ const BooklistApp = (function() {
         // Phones open on Edit (search is where a list begins) unless a
         // restored draft already has titles to look at. A view the user
         // picked while the restore was running wins.
-        if (!_mobileViewChosenByUser && myBooklist.some(b => !b.isBlank)) {
+        if (!_mobileViewChosenByUser && getFormatBooks().some(b => !b.isBlank)) {
           setMobileView('preview');
           pulseFirstEntryOnce();
         }
@@ -12005,10 +13761,10 @@ const BooklistApp = (function() {
     // never reaches into app internals.
     if (window.folio && window.folio.setContextProvider) {
       window.folio.setContextProvider(() => ({
-        bookCount: myBooklist.filter(b => !b.isBlank).length,
+        bookCount: getFormatBooks().filter(b => !b.isBlank).length,
         maxBooks: MAX_BOOKS,
         starredCovers: BookUtils.countTotalCovers(
-          myBooklist, extraCollageCovers, getCollageCoverCount()
+          getFormatBooks(), extraCollageCovers, getCollageCoverCount()
         ),
         requiredCovers: BookUtils.getRequiredCovers(getCollageCoverCount()),
         listName: (elements.listNameInput?.value || '').trim(),
