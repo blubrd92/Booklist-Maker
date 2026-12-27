@@ -258,9 +258,7 @@ try {
         brandingImagePath: 'assets/img/libraries/test/logo.png',
         brandingImagePathTrifold: 'assets/img/libraries/test/logo-trifold.png',
       });
-      const applied = await page.evaluate(() => ['has-library-branding', 'has-library-branding-trifold']
-        .filter(c => document.body.classList.contains(c)));
-      check(applied.length === 2, `the library config was applied, both logos (${shown} on screen)`, `body classes: ${applied.join(', ') || 'neither'}`);
+      check(await page.evaluate(() => document.body.classList.contains('has-library-branding')), `the library config was applied (${shown} on screen)`, 'no has-library-branding class');
       const after = (await saveBooklist(page)).images;
       const isUpload = s => typeof s === 'string' && s.startsWith('data:image/');
       check(isUpload(mine.branding) && isUpload(mine.brandingTrifold) && mine.branding !== mine.brandingTrifold,

@@ -100,6 +100,9 @@ export default [
         // when adding new files; keep this list narrow.
         crypto: "readonly",
         fetch: "readonly",
+        AbortController: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
         confirm: "readonly",
         location: "readonly",
         requestAnimationFrame: "readonly",

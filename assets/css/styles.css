@@ -2629,18 +2629,6 @@ body.is-dragging-title .star-button:disabled { pointer-events: none; }
 body.has-library-branding #branding-uploader:not(.has-image) .branding-default-btn {
   display: flex;
 }
-/* A library with a tri-fold logo (body.has-library-branding-trifold):
-   Use Default also shows over the tri-fold's fallback (the bifold logo
-   shown because the tri-fold has none of its own, .is-fallback), at the
-   top so it clears the fallback hint along the foot. */
-body.has-library-branding-trifold #branding-uploader:not(.has-image) .branding-default-btn,
-body.has-library-branding-trifold #branding-uploader.is-fallback .branding-default-btn {
-  display: flex;
-}
-body.has-library-branding-trifold #branding-uploader.is-fallback .branding-default-btn {
-  top: 6px;
-  bottom: auto;
-}
 #branding-uploader.has-image { border: none; background: none; }
 #branding-uploader.has-image.drag-over { border: 2px solid var(--primary-color); border-style: solid; }
 
@@ -2661,8 +2649,7 @@ body.has-library-branding-trifold #branding-uploader.is-fallback .branding-defau
 /* Tri-fold with no logo of its own: the bifold logo is shown fitted
    (renderBrandingLogo adds .is-fallback) with this editor-only hint
    suggesting a tri-fold upload. The box is the upload label, so a
-   click anywhere, hint included, uploads. No delete button: there is
-   no tri-fold logo to remove, and the bifold one is not this format's. */
+   click anywhere, hint included, uploads. */
 .branding-fallback-hint {
   position: absolute;
   left: 6px;
@@ -2677,7 +2664,6 @@ body.has-library-branding-trifold #branding-uploader.is-fallback .branding-defau
   text-align: center;
   pointer-events: none;
 }
-#branding-uploader.is-fallback .branding-delete-btn,
 .print-mode .branding-fallback-hint {
   display: none !important;
 }

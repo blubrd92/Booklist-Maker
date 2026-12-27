@@ -3185,6 +3185,9 @@ describe('BookUtils.pickBrandingLogo', () => {
 
   it('is blank only when neither format has a logo', () => {
     expect(BookUtils.pickBrandingLogo({ bifold: null, trifold: null }, 'trifold')).toEqual({ src: null, fallback: false });
+    // Deleted in the tri-fold: empty there, and the bifold's is untouched.
+    expect(BookUtils.pickBrandingLogo({ bifold: B, trifold: null, trifoldRemoved: true }, 'trifold')).toEqual({ src: null, fallback: false });
+    expect(BookUtils.pickBrandingLogo({ bifold: B, trifold: null, trifoldRemoved: true }, 'bifold')).toEqual({ src: B, fallback: false });
     expect(BookUtils.pickBrandingLogo(null, 'bifold')).toEqual({ src: null, fallback: false });
   });
 });
@@ -3387,11 +3390,13 @@ describe('BookUtils.pickLoadedTrifoldLogo', () => {
 
   it('takes the logo the state carries; null there means deleted', () => {
     expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: 'data:image/png;base64,x' }, LOGO, TRI)).toBe('data:image/png;base64,x');
-    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: null }, LOGO, TRI)).toBe(null);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: null, brandingTrifoldRemoved: true }, LOGO, TRI)).toBe(null);
   });
 
   it('gives a state from before the tri-fold the library logo only if it uses the library\'s bifold one', () => {
     expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO }, LOGO, TRI)).toBe(TRI);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: null }, LOGO, TRI)).toBe(TRI);
+    expect(BookUtils.pickLoadedTrifoldLogo({ branding: LOGO, brandingTrifold: null, brandingTrifoldRemoved: false }, LOGO, TRI)).toBe(TRI);
     expect(BookUtils.pickLoadedTrifoldLogo({ branding: `/${LOGO}` }, LOGO, TRI)).toBe(TRI);
     expect(BookUtils.pickLoadedTrifoldLogo({ branding: 'data:image/png;base64,x' }, LOGO, TRI)).toBe(null);
     expect(BookUtils.pickLoadedTrifoldLogo({ branding: null }, LOGO, TRI)).toBe(null);

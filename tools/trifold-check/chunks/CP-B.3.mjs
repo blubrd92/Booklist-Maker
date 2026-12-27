@@ -234,7 +234,7 @@ try {
       await page.reload();
       await page.waitForFunction(() => document.querySelector('#preview-area')?.dataset.format === 'trifold');
       await settle(page, 300);
-      const applied = () => page.evaluate(() => document.body.classList.contains('has-library-branding-trifold'));
+      const applied = () => page.evaluate(() => document.body.classList.contains('has-library-branding'));
       if (await applied() !== isEarly) throw new Error(`the config was ${isEarly ? 'not ' : ''}applied before the restore`);
       if (!isEarly) await dispatchLibraryConfig(page, CONFIG);
       return readLogo(page);
@@ -262,14 +262,14 @@ try {
       check(libraryTri(l), `draft from before the tri-fold, the library's logo, config ${when} the restore: the library's tri-fold logo`, show(l));
     }
 
-    // 5. Deleted: the key is there and null. The config is in place
+    // 5. Deleted: saved as brandingTrifoldRemoved. The config is in place
     // (`early` from the last reload), so the draft has the last word.
-    const deleted = l => l.src.endsWith(LOGO) && l.fallback;
+    const deleted = l => !l.hasImage && !l.fallback;
     await page.evaluate(() => document.querySelector('.branding-delete-btn').click());
     await settle(page, 1300);
-    check(deleted(await readLogo(page)), 'set-up: the tri-fold logo deleted, the bifold\'s shows', show(await readLogo(page)));
+    check(deleted(await readLogo(page)), 'set-up: the tri-fold logo deleted, its box empty', show(await readLogo(page)));
     const raw = JSON.parse(await store(page, 'draft'));
-    check(raw.images.brandingTrifold === null, 'deleted: the draft says null', J(raw.images.brandingTrifold));
+    check(raw.images.brandingTrifold === null && raw.images.brandingTrifoldRemoved === true, 'deleted: the draft says so', J([raw.images.brandingTrifold, raw.images.brandingTrifoldRemoved]));
     await reloadDraft(page, { format: 'trifold' });
     check(deleted(await readLogo(page)) && (await saveBooklist(page)).images.brandingTrifold === null, 'deleted: still deleted after a draft reload', show(await readLogo(page)));
     await page.evaluate(() => document.querySelector('#description-wrap-toggle').click());

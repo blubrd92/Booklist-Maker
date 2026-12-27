@@ -28,6 +28,32 @@ function deriveLibraryId(hostname) {
   return parts[0] || null;
 }
 
+// A tri-fold logo is a file named like the library's logo with "-trifold"
+// before the extension ("logo.png" -> "logo-trifold.png"). Nobody has to say
+// there is one: this asks the site, and puts its path on the config as
+// brandingImagePathTrifold, which app.js reads. That field is never read
+// from Firestore. Without the file, or if the answer is slow or fails, the
+// config has no such path and the tri-fold shows the bifold logo, fitted.
+const TRIFOLD_LOGO_TIMEOUT_MS = 3000;
+async function findTrifoldLogo(config) {
+  delete config.brandingImagePathTrifold;
+  const logo = config.brandingImagePath;
+  if (typeof logo !== 'string' || !/\.[a-z0-9]+$/i.test(logo)) return;
+  const path = logo.replace(/(\.[a-z0-9]+)$/i, '-trifold$1');
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), TRIFOLD_LOGO_TIMEOUT_MS);
+  try {
+    // HEAD: only whether it is there, not the image itself. The type is
+    // checked in case a host answers a missing file with a page.
+    const res = await fetch(path, { method: 'HEAD', signal: giveUp.signal });
+    if (res.ok && /^image\//.test(res.headers.get('content-type') || '')) config.brandingImagePathTrifold = path;
+  } catch (err) {
+    console.warn('[library-config] could not look for a tri-fold logo:', err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function dispatch(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
@@ -75,7 +101,8 @@ function dispatch(name, detail) {
         });
         return;
       }
-      window.LIBRARY_CONFIG = snap.data();
+      const config = snap.data();
+      const logoLookup = findTrifoldLogo(config);
 
       // Best-effort: read the signed-in user's own memberships doc to
       // surface their role. Permission-denied or missing doc both fall
@@ -99,8 +126,10 @@ function dispatch(name, detail) {
         console.warn('[library-config] could not read own membership:', roleErr);
       }
 
+      await logoLookup;
+      window.LIBRARY_CONFIG = config;
       dispatch('library-config-ready', {
-        config: snap.data(),
+        config,
         role: window.LIBRARY_USER_ROLE
       });
     } catch (err) {
@@ -133,9 +162,11 @@ function dispatch(name, detail) {
   try {
     const publicSnap = await getDoc(doc(db, 'libraries-public', libraryId));
     if (publicSnap.exists()) {
-      window.LIBRARY_CONFIG = publicSnap.data();
+      const config = publicSnap.data();
+      await findTrifoldLogo(config);
+      window.LIBRARY_CONFIG = config;
       window.LIBRARY_REQUIRES_AUTH = false;
-      dispatch('library-config-ready', { config: publicSnap.data() });
+      dispatch('library-config-ready', { config });
       return;
     }
   } catch (err) {

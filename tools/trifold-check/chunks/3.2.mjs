@@ -128,7 +128,7 @@ try {
   check(m.hint && m.hint.x >= m.box.x - TOL && m.hint.x + m.hint.w <= m.box.x + m.box.w + TOL
       && m.hint.y >= m.box.y - TOL && m.hint.y + m.hint.h <= m.box.y + m.box.h + TOL,
     'the hint sits inside the logo box', m.hint ? `hint ${m.hint.w.toFixed(1)} x ${m.hint.h.toFixed(1)}` : 'no hint');
-  check(m.deleteDisplay === 'none', 'the fallback has no delete button (it is the bifold\'s logo)', m.deleteDisplay);
+  check(m.deleteDisplay !== 'none', 'the fallback has a delete button too (A74)', m.deleteDisplay);
   const pm = await readLogo(page, { printMode: true });
   check(!pm.hintShown && pm.imgShown && pm.src === A, 'print mode shows the fallback logo without the hint',
     `hint ${pm.hintShown}, image ${pm.imgShown}`);
@@ -244,8 +244,8 @@ try {
   /* ---------------------------------------------------------------- */
   await clickDelete(page);
   m = await readLogo(page);
-  check(m.src === A && m.fallback && m.hintShown, 'tri-fold delete removes its logo; the bifold one shows as the fallback',
-    `same A ${m.src === A}, fallback ${m.fallback}`);
+  check(!m.hasImage && !m.fallback && !m.hintShown, 'tri-fold delete empties its box (A74)',
+    `hasImage ${m.hasImage}, fallback ${m.fallback}`);
   await switchTo(page, 'bifold');
   check((await readLogo(page)).src === A, 'tri-fold delete leaves the bifold logo');
   let saved = await saveBooklist(page);
@@ -270,14 +270,13 @@ try {
   m = await readLogo(page);
   check(!m.hasImage && !m.fallback, 'the bifold never borrows the tri-fold logo', `hasImage ${m.hasImage}`);
 
-  // A fallback cannot be deleted from the tri-fold (no delete button, and a
-  // click that reaches it anyway changes nothing).
+  // Deleting the fallback empties the tri-fold's box, not the bifold's.
   await loadBooklist(page, legacy);
   await clickDelete(page);
   m = await readLogo(page);
   saved = await saveBooklist(page);
-  check(m.src === A && m.fallback && saved.images.branding === A,
-    'a delete that reaches the fallback leaves the bifold logo alone', `branding is A ${saved.images.branding === A}`);
+  check(!m.hasImage && saved.images.branding === A,
+    'deleting the fallback empties the tri-fold\'s box and leaves the bifold logo alone', `branding is A ${saved.images.branding === A}`);
 
   /* ---------------------------------------------------------------- */
   /* Tour round trip: a blank box, then both logos back           */

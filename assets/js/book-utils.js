@@ -1856,11 +1856,11 @@
     },
 
     /**
-     * The tri-fold logo a loaded state gives the list. Normally the one
-     * it carries: null there means the user deleted it. A state from
-     * before the tri-fold has no `brandingTrifold` key at all; if its
-     * bifold logo is this library's own, the list was using the library's
-     * logos, so it gets the library's tri-fold one too.
+     * The tri-fold logo a loaded state gives the list: the one it
+     * carries, or none if it was deleted (`brandingTrifoldRemoved`).
+     * Otherwise (saved before the tri-fold, or before the library had a
+     * tri-fold logo) a list using the library's own bifold logo gets its
+     * tri-fold one too.
      * @param {?Object} images - the state's `images`
      * @param {?string} libraryBifold - the library's logo path, '' or null for none
      * @param {?string} libraryTrifold - its tri-fold logo path
@@ -1868,7 +1868,8 @@
      */
     pickLoadedTrifoldLogo: function(images, libraryBifold, libraryTrifold) {
       const im = images || {};
-      if (Object.prototype.hasOwnProperty.call(im, 'brandingTrifold')) return im.brandingTrifold || null;
+      if (im.brandingTrifold) return im.brandingTrifold;
+      if (im.brandingTrifoldRemoved === true) return null;
       return this.isLibraryLogo(im.branding, libraryBifold) ? (libraryTrifold || null) : null;
     },
 
@@ -2048,9 +2049,10 @@
      * Which logo the back panel shows in a format (SPEC.md section 6).
      * Each format has its own; a format other than the bifold with none
      * shows the bifold's, fitted, as a fallback (never blank while the
-     * bifold has one).
-     * @param {{bifold: ?string, trifold: ?string}} logos - each format's
-     *   own logo (a data URL or path), null where it has none
+     * bifold has one), unless its logo was deleted.
+     * @param {{bifold: ?string, trifold: ?string, trifoldRemoved: ?boolean}} logos -
+     *   each format's own logo (a data URL or path), null where it has
+     *   none; trifoldRemoved: the tri-fold's was deleted, so show nothing
      * @param {string} format - 'bifold' | 'trifold'
      * @returns {{src: ?string, fallback: boolean}}
      */
@@ -2058,7 +2060,7 @@
       const l = logos || {};
       const own = l[format] || null;
       if (own) return { src: own, fallback: false };
-      if (format !== 'bifold' && l.bifold) return { src: l.bifold, fallback: true };
+      if (format !== 'bifold' && l.bifold && !l.trifoldRemoved) return { src: l.bifold, fallback: true };
       return { src: null, fallback: false };
     },
 

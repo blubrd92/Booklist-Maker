@@ -472,8 +472,10 @@ try {
     check(r.logo.src.endsWith(TRI) && !r.logo.fallback && r.saved.brandingTrifoldIsLibraryDefault, 'file from before the tri-fold, library logo: the tri-fold shows the library\'s tri-fold logo', J(r.logo));
     r = await triLogo(im => { old(im); im.branding = `https://test.booklister.org/${LOGO}`; });
     check(r.logo.src.endsWith(TRI) && !r.logo.fallback, '...also when the file holds the logo\'s full address', J(r.logo));
-    r = await triLogo(im => { im.brandingTrifold = null; im.brandingTrifoldIsLibraryDefault = false; });
-    check(r.logo.src.endsWith(LOGO) && r.logo.fallback && r.saved.brandingTrifold === null, 'a tri-fold logo saved as null was deleted: the fallback shows', J(r.logo));
+    r = await triLogo(im => { im.brandingTrifold = null; im.brandingTrifoldIsLibraryDefault = false; im.brandingTrifoldRemoved = false; });
+    check(r.logo.src.endsWith(TRI) && !r.logo.fallback, 'a file saved before the library had a tri-fold logo gets it (A74)', J(r.logo));
+    r = await triLogo(im => { im.brandingTrifold = null; im.brandingTrifoldIsLibraryDefault = false; im.brandingTrifoldRemoved = true; });
+    check(!r.logo.hasImage && r.saved.brandingTrifold === null && r.saved.brandingTrifoldRemoved === true, 'a deleted tri-fold logo stays deleted in a file', J(r.logo));
     r = await triLogo(im => { old(im); im.branding = own; im.brandingIsLibraryDefault = false; });
     check(r.logo.src.startsWith('data:') && r.logo.fallback && r.saved.brandingTrifold === null, 'an old file with its own uploaded logo: the tri-fold shows that one, not the library\'s', J({ ...r.logo, src: r.logo.src.slice(0, 30) }));
     r = await triLogo(im => { old(im); im.branding = null; });
