@@ -539,6 +539,10 @@ review page must also say:
   (Save keeps them), and a tri-fold cover the app made showing and printing
   narrow in the bifold's box until they press Create Cover. The sentences below
   would name a tri-fold nobody can make, so change them back too.
+- **San Rafael's tri-fold logo is in the repo** (`assets/img/libraries/sanrafael/
+  logo-trifold.png`, made from its bifold logo December 27, 2026, both with
+  sanrafael.gov/library). It shows only once "Has a tri-fold logo" is checked for
+  San Rafael in the admin console, after the launch.
 - Add tri-fold logos to real libraries only after the new admin console is
   live, and refresh open admin tabs: today's console erases the field when a
   library is saved.
