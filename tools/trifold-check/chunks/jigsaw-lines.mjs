@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Jigsaw's "Show Jigsaw Lines" (January 2027), in both formats.
+ * Jigsaw's "Jigsaw-Shaped Lines" (January 2027), in both formats.
  *   1. on by default, and for files saved before it existed
- *   2. off: no line and no pale gap anywhere between the covers or beside the
- *      title bar, for covers of many shapes, and no Recut
+ *   2. off: the same line between every two covers and beside the title bar,
+ *      but every bit of it straight, for covers of many shapes, and no Recut
  *   3. turning it back on, or Undo, gives the very same cover as before
  *   4. it is saved in the file and the draft
  */
@@ -20,15 +20,36 @@ const { server, origin } = await serveRepo(8994);
 const browser = await launchBrowser();
 
 const coverOf = page => page.evaluate(() => document.querySelector('#front-cover-uploader img').src);
-/** Pixels of the front cover that are not dark, leaving out JPEG's own noise. */
-const pale = page => page.evaluate(async () => {
+/**
+ * The cover's light pixels (its lines: the covers and the header are dark),
+ * and how many of them are in no straight line,
+ * one that runs on for 300 px or more.
+ */
+const readLines = page => page.evaluate(async () => {
   const img = new Image(); img.src = document.querySelector('#front-cover-uploader img').src; await img.decode();
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const W = img.width, H = img.height;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-  const d = x.getImageData(0, 0, c.width, c.height).data;
-  let n = 0;
-  for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) > 130) n++;
-  return n;
+  const d = x.getImageData(0, 0, W, H).data;
+  const light = new Uint8Array(W * H);
+  for (let i = 0; i < light.length; i++) light[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 200 ? 1 : 0;
+  const across = new Uint16Array(W * H), down = new Uint16Array(W * H);
+  const runs = (out, n, len, at) => { for (let a = 0; a < n; a++) for (let b = 0; b < len;) {
+    let e = b; while (e < len && light[at(a, e)]) e++;
+    // A line that runs off the page is cut short by it, so it counts as long.
+    for (let k = b; k < e; k++) out[at(a, k)] = e - b + (b === 0 || e === len ? 300 : 0);
+    b = Math.max(e, b + 1);
+  } };
+  runs(across, H, W, (y, x) => y * W + x);
+  runs(down, W, H, (x, y) => y * W + x);
+  let total = 0, bent = 0;
+  for (let i = 0; i < light.length; i++) if (light[i]) {
+    total++;
+    // A line's soft edge flickers around "light", so its pixels count as the line they touch.
+    const straight = k => across[k] >= 300 || down[k] >= 300;
+    if (!straight(i) && ![1, 2, 3].some(n => [i - n, i + n, i - n * W, i + n * W].some(k => k >= 0 && k < light.length && straight(k)))) bent++;
+  }
+  return { total, bent };
 });
 const flip = async page => {
   const before = await coverOf(page);
@@ -58,13 +79,14 @@ async function run(format, n) {
   await page.evaluate(() => document.querySelector('[aria-controls="tab-front-cover"]').click());
   await createCover(page, JIGSAW);
   let c = await controls(page);
-  check(c.on && c.shown && c.recut, `${format}: a file without the setting opens with the lines on, Recut offered`, J(c));
+  check(c.on && c.shown && c.recut, `${format}: a file without the setting opens jigsaw-shaped, Recut offered`, J(c));
   const withLines = await coverOf(page);
-  const linePixels = await pale(page);
+  const shaped = await readLines(page);
   await flip(page);
   c = await controls(page);
-  const left = await pale(page);
-  check(linePixels > 100000 && left === 0, `${format}: off, no line or pale gap is left between the covers`, `${linePixels} pale pixels with lines, ${left} without`);
+  const straight = await readLines(page);
+  check(shaped.bent > 20000, `${format}: jigsaw-shaped, the lines bend`, J(shaped));
+  check(straight.total > 50000 && straight.bent === 0, `${format}: off, there are lines and every one is straight`, J(straight));
   check(!c.on && c.shown && !c.recut, `${format}: off, Recut is put away`, J(c));
   await flip(page);
   check(await coverOf(page) === withLines, `${format}: back on, the cover is the very same`);
@@ -72,7 +94,7 @@ async function run(format, n) {
 
   // With a title bar (dark on dark), at each of its places.
   const withBar = await saveBooklist(page);
-  check(withBar.ui.jigsawLines === false, `${format}: the file says the lines are off`, J(withBar.ui.jigsawLines));
+  check(withBar.ui.jigsawLines === false, `${format}: the file says the lines are straight`, J(withBar.ui.jigsawLines));
   withBar.ui.coverTitle = 'Staff Picks\nFor Winter';
   const ct = withBar.styles.coverTitle;
   ct.simple.color = '#202020'; ct.lines.forEach(l => { l.color = '#202020'; });
@@ -81,14 +103,14 @@ async function run(format, n) {
     withBar.ui.titleBarPosition = bar;
     await loadBooklist(page, withBar);
     await createCover(page, JIGSAW);
-    const p = await pale(page);
-    if (p) gaps.push(`${bar}: ${p}`);
+    const l = await readLines(page);
+    if (l.total < 50000 || l.bent) gaps.push(`${bar}: ${J(l)}`);
   }
-  check(!gaps.length, `${format}: no pale gap beside the title bar, wherever it sits`, gaps.join(', '));
-  check(!(await controls(page)).on, `${format}: a loaded file keeps the lines off`);
+  check(!gaps.length, `${format}: straight beside the title bar too, wherever it sits`, gaps.join(', '));
+  check(!(await controls(page)).on, `${format}: a loaded file keeps them straight`);
 
   await reloadDraft(page, { format });
-  check(!(await controls(page)).on, `${format}: the draft keeps them off over a reload`);
+  check(!(await controls(page)).on, `${format}: the draft keeps them straight over a reload`);
   await page.evaluate(() => document.querySelector('[aria-controls="tab-front-cover"]').click());
   await flip(page);
   await page.click('#btn-undo');

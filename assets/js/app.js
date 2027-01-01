@@ -6082,8 +6082,8 @@ const BooklistApp = (function() {
    * and repeats fill the rest in Staggered's rhythm. The title bar is a
    * full-width piece whose tabs grow out of both its edges into the rows
    * beside it, so nothing cuts into it and it needs no extra padding.
-   * options.jigsawSeed fixes the cut. options.jigsawLines false leaves the
-   * seams out: the same covers in the same places, edge to edge.
+   * options.jigsawSeed fixes the cut. options.jigsawLines false makes the
+   * seams straight: the same covers, places and lines, without the tabs.
    * Covers are drawn whole and the tabs are seams over them, so no tab ever
    * hides part of a neighbouring cover.
    */
@@ -6093,7 +6093,6 @@ const BooklistApp = (function() {
     const aspects = images.map(collageImageAspect);
     const mean = aspects.reduce((s, v) => s + v, 0) / n;
     const position = options.titleBarPosition || 'classic';
-    const lines = options.jigsawLines !== false;
 
     const { bgH: textBarH } = drawTitleBarAt(ctx, styles, W, 0);
     ctx.fillStyle = '#FFFFFF';
@@ -6131,7 +6130,10 @@ const BooklistApp = (function() {
     const all = strips.flatMap((s) => s.pieces);
     const minX = Math.min(...all.map((p) => p.x)), maxX = Math.max(...all.map((p) => p.x + p.w));
     strips.forEach((s) => { if (s.bar) s.pieces.push({ x: minX, w: maxX - minX, y: s.y, h: s.h, bar: true }); });
-    BookUtils.cutJigsawSeams(strips, BookUtils.seededRandom((options.jigsawSeed || 1) * 7919 + n * 131), u);
+    // Without a cut no piece has a tab, and every seam below is straight.
+    if (options.jigsawLines !== false) {
+      BookUtils.cutJigsawSeams(strips, BookUtils.seededRandom((options.jigsawSeed || 1) * 7919 + n * 131), u);
+    }
 
     // Every cover is drawn whole in its own rectangle, and the puzzle is cut
     // as seams on top. A tab is an outline over whatever it sits on, so it
@@ -6143,21 +6145,13 @@ const BooklistApp = (function() {
         drawTitleBarAt(ctx, barStyles, W, p.y);
         return;
       }
-      // Pieces meet at fractions of a pixel, which shows as a pale hairline
-      // where no seam covers it, so without seams each grows to whole pixels.
-      const box = lines ? p : { x: Math.floor(p.x), y: Math.floor(p.y) };
-      if (!lines) {
-        box.w = Math.ceil(p.x + p.w) - box.x;
-        box.h = Math.ceil(p.y + p.h) - box.y;
-      }
       ctx.save();
       ctx.beginPath();
-      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.rect(p.x, p.y, p.w, p.h);
       ctx.clip();
-      drawCoverCropped(ctx, p.img, box.x, box.y, box.w, box.h);
+      drawCoverCropped(ctx, p.img, p.x, p.y, p.w, p.h);
       ctx.restore();
     });
-    if (!lines) return;
     const pieces = strips.flatMap((s) => s.pieces);
     ctx.lineJoin = 'round';
     // One white cut with a soft shadow, which keeps it visible between two
@@ -10222,7 +10216,7 @@ const BooklistApp = (function() {
     _jigsawSeed = (typeof loaded.ui?.jigsawSeed === 'number' && isFinite(loaded.ui.jigsawSeed))
       ? loaded.ui.jigsawSeed
       : 1;
-    // Its lines are on unless the save says off.
+    // Its lines are jigsaw-shaped unless the save says straight.
     if (elements.jigsawLinesToggle) elements.jigsawLinesToggle.checked = loaded.ui?.jigsawLines !== false;
     
     // Show/hide tilted settings based on layout
@@ -11141,7 +11135,7 @@ const BooklistApp = (function() {
       }));
     }
 
-    // Jigsaw: with or without the puzzle lines
+    // Jigsaw: puzzle-shaped lines or straight ones
     if (elements.jigsawLinesToggle) {
       bindPreChangeCapture(elements.jigsawLinesToggle, 'change-style');
       elements.jigsawLinesToggle.addEventListener('change', () => {
