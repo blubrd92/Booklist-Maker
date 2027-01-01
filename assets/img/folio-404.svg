@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-262 30 1030 432" width="1030" height="432">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-262 30 1030 432" width="1030" height="432" id="still">
   <!-- The picture on 404.html: Folio as the zero between two fours, on a
        shelf with a gap where the missing page should be. He glances at it.
        Folio is the drawing in index.html (#folio), so if that is ever
@@ -27,6 +27,10 @@
     @keyframes blink { 0%, 12%, 15%, 48%, 51%, 78%, 81%, 84%, 100% { transform: scaleY(1); } 13.5%, 49.5%, 79.5%, 82.5% { transform: scaleY(0.08); } }
     @keyframes sway { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
     @keyframes ear { 0%, 64%, 70%, 100% { transform: rotate(0deg); } 66% { transform: rotate(8deg); } 68% { transform: rotate(-3deg); } }
+    /* Asked for as folio-404.svg#still, he sits still. 404.html does that for
+       visitors who prefer less motion: a browser may not pass that setting
+       on to a picture. */
+    #still:target * { animation: none !important; }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <rect x="-256" y="445" width="1018" height="14" rx="3" fill="#7a6548" stroke="#5a4a35"/>

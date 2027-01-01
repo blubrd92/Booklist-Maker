@@ -268,8 +268,9 @@ assets/
                                 hand-edit the raster.
     folio-404.svg               The picture on 404.html: Folio as the zero in
                                 404. A copy of his drawing in index.html with
-                                its own CSS motion (none under reduced motion);
-                                redraw him in both.
+                                its own CSS motion; `#still` after the address
+                                stops it, which the page uses for reduced
+                                motion. Redraw him in both.
     libraries/<id>/logo.png     Per-library branding images. Each branded library's
                                 Firestore doc points at its path here.
 admin/                          Separate admin console app served at
