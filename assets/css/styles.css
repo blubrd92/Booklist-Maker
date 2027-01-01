@@ -278,6 +278,27 @@ body.has-library-config .header-credit {
   color: var(--primary-hover);
 }
 
+/* 404.html: the picture, its words and a button, centered. Each rule is
+   scoped under .not-found to outrank .content-article's own h1, p and a. */
+.not-found { text-align: center; }
+.not-found-picture { display: block; width: 100%; max-width: 620px; height: auto; margin: 0 auto 28px; }
+.not-found.content-article h1 { margin-bottom: 14px; }
+.not-found.content-article p { max-width: 540px; margin-left: auto; margin-right: auto; text-wrap: balance; }
+.not-found.content-article .not-found-button {
+  display: inline-block;
+  margin: 8px 0;
+  padding: 12px 24px;
+  border-radius: var(--radius);
+  background: var(--primary-color);
+  color: white;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--transition-fast);
+}
+.not-found.content-article .not-found-button:hover { background: var(--primary-hover); color: white; }
+.not-found.content-article .not-found-button:focus-visible { outline: 3px solid var(--primary-color); outline-offset: 3px; }
+.not-found.content-article .not-found-more { font-size: 0.95rem; color: var(--text-light); }
+
 /* Site Footer (About / For Libraries / Contact) */
 .site-footer {
   height: 32px;
