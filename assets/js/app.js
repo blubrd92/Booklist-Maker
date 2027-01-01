@@ -691,6 +691,7 @@ const BooklistApp = (function() {
       honeycombGradientDirection: document.getElementById('honeycomb-gradient-direction'),
       honeycombCoverSize: document.getElementById('honeycomb-cover-size'),
       jigsawSettings: document.getElementById('jigsaw-settings'),
+      jigsawLinesToggle: document.getElementById('jigsaw-lines-toggle'),
       jigsawRecutButton: document.getElementById('jigsaw-recut-button'),
       tiltDegree: document.getElementById('tilt-degree'),
       tiltOffsetDirection: document.getElementById('tilt-offset-direction'),
@@ -2135,6 +2136,8 @@ const BooklistApp = (function() {
     if (elements.jigsawSettings) {
       elements.jigsawSettings.style.display = selectedLayout === 'jigsaw' ? 'block' : 'none';
     }
+    const recutSettings = document.getElementById('jigsaw-recut-settings');
+    if (recutSettings) recutSettings.hidden = elements.jigsawLinesToggle?.checked === false;
     
     // Layouts that always keep each cover's proportions: disable the stretch
     // toggle and say why. (The hint element keeps its masonry-era id.)
@@ -4266,6 +4269,7 @@ const BooklistApp = (function() {
       tiltOffsetDirection,
       tiltCoverSize,
       jigsawSeed: _jigsawSeed,
+      jigsawLines: elements.jigsawLinesToggle?.checked !== false,
       honeycombBackdrop: elements.honeycombBackdrop?.value || 'soft',
       honeycombFill: readHoneycombFill(styles),
       honeycombCoverSize: readHoneycombCoverSizePct() / 100,
@@ -6078,7 +6082,8 @@ const BooklistApp = (function() {
    * and repeats fill the rest in Staggered's rhythm. The title bar is a
    * full-width piece whose tabs grow out of both its edges into the rows
    * beside it, so nothing cuts into it and it needs no extra padding.
-   * options.jigsawSeed fixes the cut.
+   * options.jigsawSeed fixes the cut. options.jigsawLines false leaves the
+   * seams out: the same covers in the same places, edge to edge.
    * Covers are drawn whole and the tabs are seams over them, so no tab ever
    * hides part of a neighbouring cover.
    */
@@ -6088,6 +6093,7 @@ const BooklistApp = (function() {
     const aspects = images.map(collageImageAspect);
     const mean = aspects.reduce((s, v) => s + v, 0) / n;
     const position = options.titleBarPosition || 'classic';
+    const lines = options.jigsawLines !== false;
 
     const { bgH: textBarH } = drawTitleBarAt(ctx, styles, W, 0);
     ctx.fillStyle = '#FFFFFF';
@@ -6137,13 +6143,21 @@ const BooklistApp = (function() {
         drawTitleBarAt(ctx, barStyles, W, p.y);
         return;
       }
+      // Pieces meet at fractions of a pixel, which shows as a pale hairline
+      // where no seam covers it, so without seams each grows to whole pixels.
+      const box = lines ? p : { x: Math.floor(p.x), y: Math.floor(p.y) };
+      if (!lines) {
+        box.w = Math.ceil(p.x + p.w) - box.x;
+        box.h = Math.ceil(p.y + p.h) - box.y;
+      }
       ctx.save();
       ctx.beginPath();
-      ctx.rect(p.x, p.y, p.w, p.h);
+      ctx.rect(box.x, box.y, box.w, box.h);
       ctx.clip();
-      drawCoverCropped(ctx, p.img, p.x, p.y, p.w, p.h);
+      drawCoverCropped(ctx, p.img, box.x, box.y, box.w, box.h);
       ctx.restore();
     });
+    if (!lines) return;
     const pieces = strips.flatMap((s) => s.pieces);
     ctx.lineJoin = 'round';
     // One white cut with a soft shadow, which keeps it visible between two
@@ -9868,6 +9882,7 @@ const BooklistApp = (function() {
         tiltOffsetDirection,
         tiltCoverSizePct,
         jigsawSeed: _jigsawSeed,
+        jigsawLines: elements.jigsawLinesToggle?.checked !== false,
         honeycombBackdrop: elements.honeycombBackdrop?.value || 'soft',
         honeycombFill: {
           match: elements.honeycombColorMatch?.checked !== false,
@@ -10207,6 +10222,8 @@ const BooklistApp = (function() {
     _jigsawSeed = (typeof loaded.ui?.jigsawSeed === 'number' && isFinite(loaded.ui.jigsawSeed))
       ? loaded.ui.jigsawSeed
       : 1;
+    // Its lines are on unless the save says off.
+    if (elements.jigsawLinesToggle) elements.jigsawLinesToggle.checked = loaded.ui?.jigsawLines !== false;
     
     // Show/hide tilted settings based on layout
     updateTiltedSettingsVisibility();
@@ -11122,6 +11139,16 @@ const BooklistApp = (function() {
         debouncedSave();
         debouncedCoverRegen();
       }));
+    }
+
+    // Jigsaw: with or without the puzzle lines
+    if (elements.jigsawLinesToggle) {
+      bindPreChangeCapture(elements.jigsawLinesToggle, 'change-style');
+      elements.jigsawLinesToggle.addEventListener('change', () => {
+        updateTiltedSettingsVisibility();
+        debouncedSave();
+        autoRegenerateCoverIfAble();
+      });
     }
 
     // Jigsaw: Recut cuts a new set of tabs (the repeats follow the pattern and stay put)
@@ -12882,6 +12909,7 @@ const BooklistApp = (function() {
     if (elements.tiltOffsetDirection) elements.tiltOffsetDirection.value = 'vertical';
     if (elements.tiltCoverSize) elements.tiltCoverSize.value = 100;
     _jigsawSeed = 1;
+    if (elements.jigsawLinesToggle) elements.jigsawLinesToggle.checked = true;
     if (elements.honeycombBackdrop) elements.honeycombBackdrop.value = 'soft';
     if (elements.honeycombColorMatch) elements.honeycombColorMatch.checked = true;
     if (elements.honeycombColor) elements.honeycombColor.value = '#1a202c';
